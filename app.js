@@ -15662,14 +15662,32 @@ function machtileFinishGoodTotal(order = selectedOrder) {
 // A05 把「暫停」誤按成「完工」→ 該道被關站、平板找不到單。完工送出前若實做＜工單量，先問「還差 N 件…還要做請按停工」。
 // 旗標關（enableCloseShortGuard≠true 或機台不在 closeShortGuardMachines）＝第一行就 return true，行為與以前一模一樣。
 const machtileCloseShortGuardCore = window.MachTileCloseShortGuardCore || null;
-const machtileCloseShortGuardState = { ack: "", open: null };
+const machtileCloseShortGuardState = { ack: "", open: null, reasonScope: "" };
 
 function machtileCloseShortGuardEnabled(machineCode) {
   return Boolean(machtileCloseShortGuardCore?.enabledFor(config, machineCode));
 }
 
+// 短交原因只算「在這張單、這道、這個完工畫面」選的：選的當下記 token|processId；換單／換道／重開畫面後不符 → 視為沒選（並清掉殘留勾選）。
+function machtileCloseShortGuardReasonScope(order) {
+  return `${machtileReportSheetOpenToken}|${order?.processId ?? ""}`;
+}
+document.addEventListener("change", event => {
+  const radio = event.target;
+  if (!radio?.matches?.('input[name="shortCompletionReason"]')) return;
+  machtileCloseShortGuardState.reasonScope = radio.value ? machtileCloseShortGuardReasonScope(selectedOrder) : "";
+});
 function machtileCloseShortGuardReasonSelected(order) {
-  try { return Boolean(machtileShortCompletionValue(order)); } catch { return false; }
+  try {
+    const section = document.getElementById("shortCompletionSection");
+    const checked = section?.querySelector('input[name="shortCompletionReason"]:checked');
+    if (checked?.value && machtileCloseShortGuardState.reasonScope !== machtileCloseShortGuardReasonScope(order)) {
+      section.querySelector('input[name="shortCompletionReason"][value=""]')?.click();
+      if (checked.value) checked.checked = false;
+      return false;
+    }
+    return Boolean(machtileShortCompletionValue(order));
+  } catch { return false; }
 }
 
 // 確認卡：回傳 "stop"／"finish"／"cancel"

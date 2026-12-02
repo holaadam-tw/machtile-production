@@ -95,3 +95,9 @@ test("wiring: script loaded before app.js; guard runs at form submit, preview an
   assert.match(app, /!options\.background && activeReportType === "finish" && \(await machtileCloseShortGuardCheck\(code, order\)\) !== "proceed"/,
     "background previews never ask");
 });
+
+test("wiring: selected short reason is bound to sheet token + process (P2: no inheriting the previous order's reason)", () => {
+  assert.match(app, /machtileCloseShortGuardReasonScope\(order\)\s*\{\s*return `\$\{machtileReportSheetOpenToken\}\|\$\{order\?\.processId \?\? ""\}`/);
+  assert.match(app, /reasonScope !== machtileCloseShortGuardReasonScope\(order\)/);
+  assert.match(app, /reasonScope = radio\.value \? machtileCloseShortGuardReasonScope\(selectedOrder\) : ""/);
+});

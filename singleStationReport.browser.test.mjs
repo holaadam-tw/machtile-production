@@ -763,6 +763,27 @@ assert.equal(guardWriteCount(), guardWrites, "final-stage need-reason sends noth
 console.log("PASS close-short guard: final (after background preview) asks too; cancel / need-reason send nothing");
 await resetGuardFinish(guardOn);
 
+// (5) P2 回歸：A 單選了短交原因 → 關掉 → 再開另一張（新畫面）不足量 → 不可沿用舊原因，必須再跳確認
+await openGuardFinish(guardOn, 950);
+guardWrites = guardWriteCount();
+await guardOn.locator('#singleStationReportPanel [data-station-report-preview="A04"]').click();
+await guardOn.locator(guardDialog).waitFor();
+await guardOn.locator(`${guardDialog} [data-close-short-guard-choice="finish"]`).click();
+await guardOn.waitForFunction(() => document.querySelector("#reportSubmitError")?.textContent.includes("請選短交原因"));
+await guardOn.locator('input[name="shortCompletionReason"][value="SCRAP"]').check();
+assert.equal(await guardOn.evaluate(() => machtileCloseShortGuardReasonSelected(selectedOrder)), true, "reason chosen on this sheet counts");
+assert.equal(await guardOn.evaluate(() => { const o = { ...selectedOrder, processId: "other-process" }; return machtileCloseShortGuardReasonSelected(o); }), false, "a different process does not inherit the reason");
+await guardOn.locator('input[name="shortCompletionReason"][value="SCRAP"]').check();
+await resetGuardFinish(guardOn);
+await openGuardFinish(guardOn, 950);
+assert.equal(await guardOn.evaluate(() => machtileCloseShortGuardReasonSelected(selectedOrder)), false, "new sheet does not inherit the previous order's reason");
+guardWrites = guardWriteCount();
+await guardOn.locator('#singleStationReportPanel [data-station-report-preview="A04"]').click();
+await guardOn.locator(guardDialog).waitFor();
+assert.equal(guardWriteCount(), guardWrites, "second order is asked again before any write");
+await guardOn.locator(`${guardDialog} [data-close-short-guard-choice="cancel"]`).click();
+await resetGuardFinish(guardOn);
+console.log("PASS close-short guard: reason chosen on order A does not bypass the guard on the next sheet");
 // (4) 確定完工 → 接既有短交完工：沒選原因先擋；選原因後同一數量不重問 → close 帶 p_short_completion
 await openGuardFinish(guardOn, 950);
 guardWrites = guardWriteCount();
