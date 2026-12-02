@@ -38,6 +38,8 @@ const previewResult = {
 const calls = { commands: [], reports: [], closeCommands: [], prevStepNotify: [], prevStepResolve: [] };
 // 「上一道擋住」旗標（預設空字串＝config 不帶＝全關）；prevStepBoardRows＝看板 RPC 回的列
 let prevStepFlags = "";
+// close-short guard flags (empty = off)
+let closeShortGuardFlags = "";
 let prevStepBoardRows = [];
 const requestUrls = [];
 let currentMachine = "A04";
@@ -194,7 +196,7 @@ await context.route("**/*", async route => {
     return json([]);
   }
   if (url.origin === base.slice(0, -1)) {
-    if (url.pathname === "/config.js") return route.fulfill({ contentType: "text/javascript", body: `window.MACHTILE_CONFIG={authMode:"dev-nologin",supabaseUrl:"${fake}",supabaseAnonKey:"test",useSupabase:true,enableStationReport:true,stationReportMachines:["A04"],outsourceReceiptDialogEnabled:${outsourceReceiptEnabled},enableMissingDoc4DeferAck:${missingDoc4AckEnabled},enableFinishButton:${finishButtonEnabled},enableFinishClose:true,finishCloseMachines:["A04"],enableShortCompletion:true,shortCompletionMachines:["A04"],stationCommandMachines:["A04"],enablePickStartFlow:${pickStartEnabled},pickStartFlowMachines:${pickStartEnabled ? '["A04"]' : "[]"},${prevStepFlags}disableServiceWorker:true};` });
+    if (url.pathname === "/config.js") return route.fulfill({ contentType: "text/javascript", body: `window.MACHTILE_CONFIG={authMode:"dev-nologin",supabaseUrl:"${fake}",supabaseAnonKey:"test",useSupabase:true,enableStationReport:true,stationReportMachines:["A04"],outsourceReceiptDialogEnabled:${outsourceReceiptEnabled},enableMissingDoc4DeferAck:${missingDoc4AckEnabled},enableFinishButton:${finishButtonEnabled},enableFinishClose:true,finishCloseMachines:["A04"],enableShortCompletion:true,shortCompletionMachines:["A04"],stationCommandMachines:["A04"],enablePickStartFlow:${pickStartEnabled},pickStartFlowMachines:${pickStartEnabled ? '["A04"]' : "[]"},${prevStepFlags}${closeShortGuardFlags}disableServiceWorker:true};` });
     return route.continue();
   }
   return route.abort();
@@ -653,6 +655,178 @@ assert.deepEqual(pausedClose.p_short_completion, { reason_code: "MATERIAL_SHORT"
 await pausedFinish.close();
 pickStartEnabled = false; assignedPausedA04 = false;
 console.log("PASS paused-card finish → short completion → p_short_completion");
+
+// ---- 完工防呆（owner 2026-12-02「完工防呆照建議」）：A05 把暫停誤按成完工 ----
+// 實做（已報良品＋這次）＜工單量 → 送出前先問「還差 N 件…還要做請按停工」；改按停工＝不送完工、開停工確認卡；
+// 確定完工＝接既有短交完工（沒選原因先擋）；數量足夠不跳；旗標關不跳。
+async function openGuardFinishPage(flags) {
+  closeShortGuardFlags = flags;
+  currentMachine = "A04"; pickStartEnabled = false; assignedPausedA04 = false; finishButtonEnabled = true;
+  const guardPage = await context.newPage();
+  guardPage.on("pageerror", error => errors.push(`close-short-guard: ${error.message}`));
+  await guardPage.goto(base, { waitUntil: "domcontentloaded" });
+  await guardPage.waitForFunction(() => document.getElementById("dataSourceLabel")?.textContent.includes("Supabase"));
+  await guardPage.waitForFunction(() => state.workOrders?.length && state.machines?.length);
+  await guardPage.waitForFunction(() => machtileDeferredLoadsSettled === true, null, { timeout: 15000 });
+  await guardPage.evaluate(async () => { machtileAuthState.role = "operator"; await loadFromSupabase({ preserveDepartmentOnFailure: true }); deriveMachines(); renderAll(); });
+  return guardPage;
+}
+async function renderGuardCard(guardPage) {
+  await guardPage.evaluate(() => {
+    const machine = state.machines.find(item => String(item.code || item.name).toUpperCase() === "A04") || state.machines[0];
+    // 卡片「停工」鍵要有舊 MES 道次（派工橋同步的工序都有）；這個 fixture 的工單列沒帶，補上第 2 道
+    state.workOrders[0].stationStep = state.workOrders[0].stationStep || 2;
+    machine.order = state.workOrders[0];
+    state.assignedCardOrders = [state.workOrders[0]];
+    document.querySelector("#workOrderGrid").innerHTML = renderMachineCard(machine);
+  });
+}
+async function openGuardFinish(guardPage, total) {
+  await renderGuardCard(guardPage);
+  await guardPage.locator('#workOrderGrid .machine-finish-button[data-report-machine="A04"]').first().click();
+  await guardPage.waitForFunction(() => document.querySelector("#finishSheet")?.classList.contains("is-open"));
+  await guardPage.waitForFunction(() => document.querySelector("#completedQty")?.value === "920");
+  await guardPage.evaluate(operatorId => {
+    document.getElementById("machtileOperatorList")?.remove();
+    const list = document.createElement("div");
+    list.id = "machtileOperatorList";
+    list.innerHTML = `<input type="checkbox" value="${operatorId}" data-mapped="1" checked>`;
+    document.body.append(list);
+  }, id(901));
+  await guardPage.locator("#completedQty").fill(String(total));
+  await guardPage.locator("#defectQty").fill("0");
+  await guardPage.waitForFunction(() => document.querySelector('#singleStationReportPanel [data-station-report-preview="A04"]'));
+}
+async function resetGuardFinish(guardPage) {
+  await guardPage.evaluate(() => {
+    const flow = machtileStationReportState(machtileBatchRow("A04"));
+    Object.assign(flow, { phase: "idle", result: null, preview: null, args: null, error: "", close: null, singleReport: null });
+    if (typeof machtileStationCmdCloseSheet === "function") machtileStationCmdCloseSheet();
+    document.getElementById("machtileStationCmdSheet")?.remove();
+    if (document.querySelector("#finishSheet")?.classList.contains("is-open")) closeReport();
+  });
+}
+const guardDialog = "#machtileCloseShortGuard";
+const guardWriteCount = () => calls.commands.length + calls.reports.length + calls.closeCommands.length;
+
+// (1) 短少 → 跳確認；(2) 改按停工 → 完工畫面關掉、開停工確認卡、零寫入
+const guardOn = await openGuardFinishPage('enableCloseShortGuard:true,closeShortGuardMachines:["A04"],');
+assert.equal(await guardOn.evaluate(() => machtileCloseShortGuardEnabled("A04")), true, "flag on enables the guard for A04");
+assert.equal(await guardOn.evaluate(() => machtileCloseShortGuardEnabled("A05")), false, "machine not listed stays off");
+await openGuardFinish(guardOn, 950);
+let guardWrites = guardWriteCount();
+await guardOn.locator("#reportForm .submit-report").click();
+await guardOn.locator(guardDialog).waitFor();
+assert.match(await guardOn.locator(`${guardDialog} [data-close-short-guard-title]`).innerText(), /還差 50 件，確定這台不再做這張單了嗎/, "short finish asks with the plan gap");
+assert.match(await guardOn.locator(`${guardDialog} [data-close-short-guard-body]`).innerText(), /還要做請按「停工」/);
+assert.equal(await guardOn.locator(`${guardDialog} [data-close-short-guard-choice="stop"]`).innerText(), "改按停工");
+assert.equal(await guardOn.locator(`${guardDialog} [data-close-short-guard-choice="finish"]`).innerText(), "確定完工");
+assert.equal(guardWriteCount(), guardWrites, "guard dialog shows before any command or report");
+await guardOn.locator(`${guardDialog} [data-close-short-guard-choice="stop"]`).click();
+await guardOn.waitForFunction(() => !document.querySelector("#finishSheet")?.classList.contains("is-open"));
+await guardOn.locator("#machtileStationCmdSheet").waitFor({ timeout: 5000 });
+assert.equal(await guardOn.evaluate(() => machtileStationCmd.sheet?.type), "stop", "改按停工 opens the same stop confirmation as the card stop button");
+assert.equal(await guardOn.locator(guardDialog).count(), 0, "guard dialog is gone after choosing stop");
+await guardOn.waitForTimeout(300);
+assert.equal(guardWriteCount(), guardWrites, "改按停工 sends no finish, report or close");
+console.log("PASS close-short guard: short → dialog; 改按停工 → stop sheet, zero writes");
+await resetGuardFinish(guardOn);
+
+// (3) 數量足夠 → 不跳，照原流程預覽
+await openGuardFinish(guardOn, 1000);
+guardWrites = calls.commands.length;
+await guardOn.locator('#singleStationReportPanel [data-station-report-preview="A04"]').click();
+await guardOn.waitForFunction(() => document.querySelector('#singleStationReportPanel [data-station-report-confirm="A04"]'));
+assert.equal(await guardOn.locator(guardDialog).count(), 0, "enough quantity never shows the guard");
+assert.equal(calls.commands.length, guardWrites + 1, "enough quantity previews normally");
+console.log("PASS close-short guard: enough quantity → no dialog");
+await resetGuardFinish(guardOn);
+
+// (5) 背景預覽後長按送出（final 階段）也要問；返回＝不送；確定完工沒原因＝退回重新預覽
+await openGuardFinish(guardOn, 950);
+await guardOn.evaluate(() => { config.enableCloseShortGuard = false; });
+await guardOn.locator('#singleStationReportPanel [data-station-report-preview="A04"]').click();
+await guardOn.waitForFunction(() => document.querySelector('#singleStationReportPanel [data-station-report-confirm="A04"]'));
+await guardOn.evaluate(() => { config.enableCloseShortGuard = true; });
+guardWrites = guardWriteCount();
+await guardOn.locator('#singleStationReportPanel [data-station-report-confirm="A04"]').dispatchEvent("pointerdown", { pointerType: "mouse", button: 0 });
+await guardOn.locator(guardDialog).waitFor({ timeout: 5000 });
+await guardOn.locator(`${guardDialog} [data-close-short-guard-choice="cancel"]`).click();
+await guardOn.waitForTimeout(300);
+assert.equal(guardWriteCount(), guardWrites, "final-stage guard cancel sends nothing");
+await guardOn.locator('#singleStationReportPanel [data-station-report-confirm="A04"]').dispatchEvent("pointerdown", { pointerType: "mouse", button: 0 });
+await guardOn.locator(guardDialog).waitFor({ timeout: 5000 });
+await guardOn.locator(`${guardDialog} [data-close-short-guard-choice="finish"]`).click();
+await guardOn.waitForFunction(() => machtileBatchRow("A04").stationReport.phase === "blocked");
+assert.match(await guardOn.evaluate(() => machtileBatchRow("A04").stationReport.error), /請選短交原因/, "final-stage 確定完工 without reason asks for the short reason and drops the preview");
+assert.equal(guardWriteCount(), guardWrites, "final-stage need-reason sends nothing");
+console.log("PASS close-short guard: final (after background preview) asks too; cancel / need-reason send nothing");
+await resetGuardFinish(guardOn);
+
+// (5) P2 回歸：A 單選了短交原因 → 關掉 → 再開另一張（新畫面）不足量 → 不可沿用舊原因，必須再跳確認
+await openGuardFinish(guardOn, 950);
+guardWrites = guardWriteCount();
+await guardOn.locator('#singleStationReportPanel [data-station-report-preview="A04"]').click();
+await guardOn.locator(guardDialog).waitFor();
+await guardOn.locator(`${guardDialog} [data-close-short-guard-choice="finish"]`).click();
+await guardOn.waitForFunction(() => document.querySelector("#reportSubmitError")?.textContent.includes("請選短交原因"));
+await guardOn.locator('input[name="shortCompletionReason"][value="SCRAP"]').check();
+assert.equal(await guardOn.evaluate(() => machtileCloseShortGuardReasonSelected(selectedOrder)), true, "reason chosen on this sheet counts");
+assert.equal(await guardOn.evaluate(() => { const o = { ...selectedOrder, processId: "other-process" }; return machtileCloseShortGuardReasonSelected(o); }), false, "a different process does not inherit the reason");
+await guardOn.locator('input[name="shortCompletionReason"][value="SCRAP"]').check();
+await resetGuardFinish(guardOn);
+await openGuardFinish(guardOn, 950);
+assert.equal(await guardOn.evaluate(() => machtileCloseShortGuardReasonSelected(selectedOrder)), false, "new sheet does not inherit the previous order's reason");
+guardWrites = guardWriteCount();
+await guardOn.locator('#singleStationReportPanel [data-station-report-preview="A04"]').click();
+await guardOn.locator(guardDialog).waitFor();
+assert.equal(guardWriteCount(), guardWrites, "second order is asked again before any write");
+await guardOn.locator(`${guardDialog} [data-close-short-guard-choice="cancel"]`).click();
+await resetGuardFinish(guardOn);
+console.log("PASS close-short guard: reason chosen on order A does not bypass the guard on the next sheet");
+// (4) 確定完工 → 接既有短交完工：沒選原因先擋；選原因後同一數量不重問 → close 帶 p_short_completion
+await openGuardFinish(guardOn, 950);
+guardWrites = guardWriteCount();
+await guardOn.locator('#singleStationReportPanel [data-station-report-preview="A04"]').click();
+await guardOn.locator(guardDialog).waitFor();
+await guardOn.locator(`${guardDialog} [data-close-short-guard-choice="finish"]`).click();
+await guardOn.waitForFunction(() => document.querySelector("#reportSubmitError")?.textContent.includes("請選短交原因"));
+assert.equal(await guardOn.locator("#shortCompletionSection").isVisible(), true, "確定完工 leads to the existing short-completion reasons");
+assert.equal(guardWriteCount(), guardWrites, "確定完工 without a reason sends nothing");
+await guardOn.locator('input[name="shortCompletionReason"][value="MATERIAL_SHORT"]').check();
+const guardCloseBefore = calls.closeCommands.length;
+await guardOn.locator('#singleStationReportPanel [data-station-report-preview="A04"]').click();
+await guardOn.waitForFunction(() => document.querySelector('#singleStationReportPanel [data-station-report-confirm="A04"]'));
+assert.equal(await guardOn.locator(guardDialog).count(), 0, "after 確定完工 + reason the same quantity is not asked again");
+await guardOn.locator('#singleStationReportPanel [data-station-report-confirm="A04"]').dispatchEvent("pointerdown", { pointerType: "mouse", button: 0 });
+await guardOn.waitForFunction(() => machtileBatchRow("A04").stationReport.close?.phase === "applied", null, { timeout: 10000 });
+assert.equal(await guardOn.locator(guardDialog).count(), 0, "final send after acknowledgement does not ask again");
+assert.equal(calls.closeCommands.length, guardCloseBefore + 1, "確定完工 + reason closes exactly once");
+assert.deepEqual(calls.closeCommands.at(-1).p_short_completion, { reason_code: "MATERIAL_SHORT", note: "" }, "確定完工 goes through the existing short completion payload");
+console.log("PASS close-short guard: 確定完工 → short-completion reason → close with p_short_completion");
+// 越南文：每個防呆字串都有翻譯
+const guardViText = await guardOn.evaluate(() => {
+  const before = document.documentElement.lang;
+  MachTileI18n.setLanguage("vi");
+  const texts = Object.values(MachTileCloseShortGuardCore.KEYS).map(key => machtileTranslate(key, { quantity: 50 }));
+  MachTileI18n.setLanguage(before && before.startsWith("vi") ? "vi" : "zh-Hant");
+  return texts;
+});
+assert.ok(guardViText.every(text => text && !/[一-鿿]/.test(text)), `guard texts translated to Vietnamese: ${guardViText.join(" | ")}`);
+await guardOn.close();
+
+// (6) 旗標關 → 不跳（短少照舊直接預覽）
+const guardOff = await openGuardFinishPage("");
+await openGuardFinish(guardOff, 950);
+guardWrites = calls.commands.length;
+await guardOff.locator('#singleStationReportPanel [data-station-report-preview="A04"]').click();
+await guardOff.waitForFunction(() => document.querySelector('#singleStationReportPanel [data-station-report-confirm="A04"]'));
+assert.equal(await guardOff.locator(guardDialog).count(), 0, "flag off never shows the guard");
+assert.equal(calls.commands.length, guardWrites + 1, "flag off short finish previews exactly as before");
+await resetGuardFinish(guardOff);
+await guardOff.close();
+closeShortGuardFlags = "";
+console.log("PASS close-short guard: flag off → no dialog (unchanged)");
 
 currentMachine = "A04"; guardEnabled = false;
 const disabledGuard = await context.newPage();
@@ -1514,6 +1688,12 @@ await defectTotal.locator("#defectQty").fill("1");
 const shortGap = await defectTotal.evaluate(() => ({ hidden: document.getElementById("shortCompletionSection")?.hidden, text: document.querySelector("[data-short-completion-gap]")?.textContent || "" }));
 assert.equal(shortGap.hidden, false, "short completion shows when good total 755 < planned 1000");
 assert.match(shortGap.text, /245/, `差幾件 = 1000 - (761 - 5 - 1) = 245: ${shortGap.text}`);
+// 完工防呆在「機台總數含不良」語意下用同一個良品合計（已報良品＋這次良品）→ 差 245
+const guardTotalSemantics = await defectTotal.evaluate(() => {
+  const { planned, total } = machtileFinishGoodTotal(selectedOrder);
+  return MachTileCloseShortGuardCore.decide({ reportType: "finish", planned, total });
+});
+assert.deepEqual([guardTotalSemantics.action, guardTotalSemantics.gap], ["ask", 245], "close-short guard uses reported good + this-time good under total semantics");
 await defectTotal.evaluate(() => { activeReportType = "noon"; });
 await defectTotal.close();
 reportedOutput = 920; reportedFail = 0; freshReadEnabled = false; noStartCounter = false;

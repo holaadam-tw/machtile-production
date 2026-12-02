@@ -283,6 +283,13 @@
       short_completion_not_needed: "實做數未少於計畫，不需短交完工。",
       short_completion_reason_invalid: "短交原因或說明不符合規則，未關站。",
       short_completion_warning: "下一道已有人接，數量未調整，請通知生管。",
+      close_short_guard_title: "還差 {{quantity}} 件，確定這台不再做這張單了嗎？",
+      close_short_guard_body: "還要做請按「停工」；按「完工」會關站，平板就找不到這張單了。",
+      close_short_guard_stop: "改按停工",
+      close_short_guard_finish: "確定完工",
+      close_short_guard_cancel: "返回修改數量",
+      close_short_guard_need_reason: "數量少於工單量：請選短交原因後再送出。",
+      close_short_guard_no_stop: "這台卡片上沒有「停工」鍵，請回卡片按停工或找主管。",
       standard_finish_same_title: "下一道可在這台接著做",
       standard_finish_same_body: "下一道 {{name}}（{{class}}）已可接單。",
       standard_finish_other_title: "下一道交給其他課別",
@@ -1014,6 +1021,13 @@
       short_completion_not_needed: "Số thực tế không ít hơn kế hoạch; không cần giao thiếu.", // _draft
       short_completion_reason_invalid: "Lý do hoặc mô tả giao thiếu không hợp lệ; công đoạn chưa đóng.", // _draft
       short_completion_warning: "Công đoạn tiếp theo đã được nhận; số lượng chưa điều chỉnh. Vui lòng báo kế hoạch sản xuất.", // _draft
+      close_short_guard_title: "Còn thiếu {{quantity}} sản phẩm. Chắc chắn máy này không làm tiếp lệnh này nữa?", // _draft
+      close_short_guard_body: "Nếu còn làm tiếp, hãy bấm “Dừng máy”; bấm “Hoàn tất” sẽ đóng công đoạn và máy tính bảng sẽ không thấy lệnh này nữa.", // _draft
+      close_short_guard_stop: "Đổi sang Dừng máy", // _draft
+      close_short_guard_finish: "Xác nhận hoàn tất", // _draft
+      close_short_guard_cancel: "Quay lại sửa số lượng", // _draft
+      close_short_guard_need_reason: "Số lượng ít hơn lệnh sản xuất: vui lòng chọn lý do giao thiếu rồi gửi lại.", // _draft
+      close_short_guard_no_stop: "Thẻ máy này không có nút “Dừng máy”; hãy quay lại thẻ máy bấm Dừng máy hoặc báo quản lý.", // _draft
       standard_finish_same_title: "Có thể tiếp tục công đoạn kế tiếp trên máy này",
       standard_finish_same_body: "Công đoạn kế tiếp {{name}} ({{class}}) đã sẵn sàng để nhận.",
       standard_finish_other_title: "Công đoạn kế tiếp thuộc bộ phận khác",

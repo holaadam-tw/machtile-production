@@ -1020,5 +1020,12 @@
   "asm_err_operator_list_member_inactive": { "value": "Có người được chọn đã bị khóa tài khoản; hãy bỏ chọn hoặc báo quản lý.", "_draft": true },
   "asm_err_operator_list_member_legacy_missing": { "value": "Có người được chọn chưa có mã nhân viên MES cũ; hãy báo quản lý cài đặt.", "_draft": true },
   "asm_err_operator_list_member_legacy_invalid": { "value": "Có người được chọn có mã nhân viên MES cũ sai định dạng; hãy báo quản lý sửa.", "_draft": true },
-  "asm_err_operator_legacy_invalid": { "value": "Mã nhân viên MES cũ của bạn sai định dạng nên không báo công nhiều người được; hãy báo quản lý sửa.", "_draft": true }
+  "asm_err_operator_legacy_invalid": { "value": "Mã nhân viên MES cũ của bạn sai định dạng nên không báo công nhiều người được; hãy báo quản lý sửa.", "_draft": true },
+  "close_short_guard_title": { "value": "Còn thiếu {{quantity}} sản phẩm. Chắc chắn máy này không làm tiếp lệnh này nữa?", "_draft": true },
+  "close_short_guard_body": { "value": "Nếu còn làm tiếp, hãy bấm “Dừng máy”; bấm “Hoàn tất” sẽ đóng công đoạn và máy tính bảng sẽ không thấy lệnh này nữa.", "_draft": true },
+  "close_short_guard_stop": { "value": "Đổi sang Dừng máy", "_draft": true },
+  "close_short_guard_finish": { "value": "Xác nhận hoàn tất", "_draft": true },
+  "close_short_guard_cancel": { "value": "Quay lại sửa số lượng", "_draft": true },
+  "close_short_guard_need_reason": { "value": "Số lượng ít hơn lệnh sản xuất: vui lòng chọn lý do giao thiếu rồi gửi lại.", "_draft": true },
+  "close_short_guard_no_stop": { "value": "Thẻ máy này không có nút “Dừng máy”; hãy quay lại thẻ máy bấm Dừng máy hoặc báo quản lý.", "_draft": true }
 }

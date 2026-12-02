@@ -672,5 +672,12 @@
   "asm_err_operator_list_member_inactive": "勾選的報工人裡有人帳號已停用，請拿掉他或找主管。",
   "asm_err_operator_list_member_legacy_missing": "勾選的報工人裡有人沒有對照舊 MES 工號，請找主管設定。",
   "asm_err_operator_list_member_legacy_invalid": "勾選的報工人裡有人的舊 MES 工號格式不對，請找主管修正。",
-  "asm_err_operator_legacy_invalid": "你自己的舊 MES 工號格式不對，不能多人報工，請找主管修正。"
+  "asm_err_operator_legacy_invalid": "你自己的舊 MES 工號格式不對，不能多人報工，請找主管修正。",
+  "close_short_guard_title": "還差 {{quantity}} 件，確定這台不再做這張單了嗎？",
+  "close_short_guard_body": "還要做請按「停工」；按「完工」會關站，平板就找不到這張單了。",
+  "close_short_guard_stop": "改按停工",
+  "close_short_guard_finish": "確定完工",
+  "close_short_guard_cancel": "返回修改數量",
+  "close_short_guard_need_reason": "數量少於工單量：請選短交原因後再送出。",
+  "close_short_guard_no_stop": "這台卡片上沒有「停工」鍵，請回卡片按停工或找主管。"
 }
