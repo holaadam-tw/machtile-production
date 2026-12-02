@@ -85,6 +85,10 @@ window.MACHTILE_CONFIG = {
   enableShortCompletion: false,
   enableOverPreviousReasonPrompt: false,
   shortCompletionMachines: [],
+  // 完工防呆（owner 2026-12-02「完工防呆照建議」；closeShortGuardCore.js）：按完工送出時實做＜工單量 →
+  // 先問「還差 N 件，確定這台不再做這張單了嗎？還要做請按停工」（改按停工／確定完工）。預設關；關＝零差異。
+  enableCloseShortGuard: false,
+  closeShortGuardMachines: [],
   // 組裝站平板報工（owner 2026-10-31 三週計畫）：false＝入口與畫面都不出現、不讀任何組裝資料。
   // 開之前要先有：派工橋同步這些站的工序（含 manufacture_ii_id）、雲端 machines 有這些站、Factory ReportPilotStations／
   // 站別目錄須為 MultiOrder 組裝站（不等於 CNC DispatchMulti）。assemblyStations 只接受 D01 D03 E01 F01 G01 H01；G01 依品名分閥件／幫浦測試。

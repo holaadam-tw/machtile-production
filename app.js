@@ -15640,6 +15640,117 @@ function machtileShortCompletionValue(order = selectedOrder) {
   return { reason_code: reason, note };
 }
 
+// 完工畫面目前的「計畫數」與「實做良品＝已報良品＋這次良品」（短交區與完工防呆共用；讀不到＝total undefined）
+function machtileFinishGoodTotal(order = selectedOrder) {
+  const planned = Number(order?.total || order?.quantity || 0);
+  let total;
+  if (config.reportTotalSemanticsEnabled === true) {
+    // 機台總數含不良（owner 2026-10-31）：短交比的是良品＝已報良品＋這次良品（機台總數－已報不良－這次不良）
+    const counter = activeReportType === "finish" && String(order?.processId || "") === String(selectedOrder?.processId || "") ? reportCounterCalculation() : null;
+    total = counter?.valid ? Number(counter.reported) + Number(counter.delta) : undefined;
+  } else {
+    const finish = window.MachTileReportCounterCore?.finishTotal(
+      document.getElementById("completedQty")?.value,
+      machtileFinishReportedQty(order),
+    );
+    total = finish?.total;
+  }
+  return { planned, total };
+}
+
+// ---- 完工防呆（owner 2026-12-02「完工防呆照建議」；closeShortGuardCore.js）----
+// A05 把「暫停」誤按成「完工」→ 該道被關站、平板找不到單。完工送出前若實做＜工單量，先問「還差 N 件…還要做請按停工」。
+// 旗標關（enableCloseShortGuard≠true 或機台不在 closeShortGuardMachines）＝第一行就 return true，行為與以前一模一樣。
+const machtileCloseShortGuardCore = window.MachTileCloseShortGuardCore || null;
+const machtileCloseShortGuardState = { ack: "", open: null };
+
+function machtileCloseShortGuardEnabled(machineCode) {
+  return Boolean(machtileCloseShortGuardCore?.enabledFor(config, machineCode));
+}
+
+function machtileCloseShortGuardReasonSelected(order) {
+  try { return Boolean(machtileShortCompletionValue(order)); } catch { return false; }
+}
+
+// 確認卡：回傳 "stop"／"finish"／"cancel"
+function machtileCloseShortGuardAsk(code, gap) {
+  const keys = machtileCloseShortGuardCore.KEYS;
+  machtileCloseShortGuardState.open?.("cancel");
+  return new Promise((resolve) => {
+    const holder = document.createElement("div");
+    holder.id = "machtileCloseShortGuard";
+    holder.className = "station-cmd-overlay close-short-guard-overlay";
+    holder.dataset.machine = code;
+    holder.setAttribute("role", "dialog");
+    holder.setAttribute("aria-modal", "true");
+    holder.setAttribute("aria-labelledby", "machtileCloseShortGuardTitle");
+    holder.innerHTML = `<section class="station-cmd-panel is-stop close-short-guard-panel">
+        <h2 id="machtileCloseShortGuardTitle" data-close-short-guard-title>${escapeHtml(machtileTranslate(keys.title, { quantity: gap }))}</h2>
+        <p class="station-cmd-notice is-warn" data-close-short-guard-body>${escapeHtml(machtileTranslate(keys.body))}</p>
+        <div class="station-cmd-actions">
+          <button type="button" class="station-cmd-confirm" data-close-short-guard-choice="stop">${escapeHtml(machtileTranslate(keys.stop))}</button>
+          <button type="button" class="station-cmd-secondary close-short-guard-finish" data-close-short-guard-choice="finish">${escapeHtml(machtileTranslate(keys.finish))}</button>
+          <button type="button" class="station-cmd-secondary" data-close-short-guard-choice="cancel">${escapeHtml(machtileTranslate(keys.cancel))}</button>
+        </div>
+      </section>`;
+    const done = (choice) => {
+      if (machtileCloseShortGuardState.open !== done) return;
+      machtileCloseShortGuardState.open = null;
+      holder.remove();
+      resolve(machtileCloseShortGuardCore.CHOICES.includes(choice) ? choice : "cancel");
+    };
+    machtileCloseShortGuardState.open = done;
+    holder.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const button = event.target.closest("[data-close-short-guard-choice]");
+      if (button) done(button.dataset.closeShortGuardChoice);
+    });
+    document.body.appendChild(holder);
+    holder.querySelector('[data-close-short-guard-choice="stop"]')?.focus();
+  });
+}
+
+// 「改按停工」：關掉完工畫面（不送任何完工），走卡片上同一顆「停工」鍵的流程
+function machtileCloseShortGuardGoStop(code) {
+  const machine = String(code || "").trim().toUpperCase();
+  const flow = machine ? machtileStationReportState(machtileBatchRow(machine)) : null;
+  if (flow && !machtileStationReportFlowBusy(flow)) {
+    flow.phase = "idle"; flow.result = null; flow.preview = null; flow.args = null; flow.error = ""; flow.singleReport = null;
+  }
+  closeReport();
+  const stopButton = [...document.querySelectorAll('#workOrderGrid [data-station-cmd="stop"]')]
+    .find((button) => String(button.dataset.stationCmdMachine || "").trim().toUpperCase() === machine && !button.disabled);
+  if (stopButton) { stopButton.click(); return; }
+  showToast(machtileTranslate(machtileCloseShortGuardCore.KEYS.noStop));
+}
+
+// 完工送出前的防呆。回 "proceed"＝照原流程繼續送；"stop"＝已改走停工；"cancel"＝回完工畫面；"need_reason"＝要先選短交原因。
+async function machtileCloseShortGuardCheck(code, order = selectedOrder) {
+  if (!machtileCloseShortGuardEnabled(code)) return "proceed";
+  const core = machtileCloseShortGuardCore;
+  const shortCompletionEnabled = Boolean(machtileShortCompletionEnabled(code));
+  const { planned, total } = machtileFinishGoodTotal(order);
+  const key = core.ackKey({ token: machtileReportSheetOpenToken, machineCode: code, processId: order?.processId, total });
+  const needReason = () => {
+    machtileRenderShortCompletion(order);
+    const section = document.getElementById("shortCompletionSection");
+    machtileShowReportSubmitError(machtileTranslate(core.KEYS.needReason),
+      section?.querySelector('input[name="shortCompletionReason"][value="MATERIAL_SHORT"]') || section);
+    return "need_reason";
+  };
+  const decision = core.decide({ reportType: activeReportType, planned, total,
+    reasonSelected: machtileCloseShortGuardReasonSelected(order), acked: machtileCloseShortGuardState.ack === key, shortCompletionEnabled });
+  if (decision.action === "proceed") return "proceed";
+  if (decision.action === "need_reason") return needReason();
+  const choice = await machtileCloseShortGuardAsk(code, decision.gap);
+  const next = core.afterChoice({ choice, shortCompletionEnabled, reasonSelected: machtileCloseShortGuardReasonSelected(order) });
+  if (next.action === "stop") { machtileCloseShortGuardGoStop(code); return "stop"; }
+  if (next.action === "cancel") return "cancel";
+  machtileCloseShortGuardState.ack = key;
+  if (next.action === "need_reason") return needReason();
+  return "proceed";
+}
+
 function machtileRenderShortCompletion(order = selectedOrder) {
   const form = document.getElementById("reportForm");
   if (!form) return;
@@ -15660,19 +15771,7 @@ function machtileRenderShortCompletion(order = selectedOrder) {
       <label><input type="radio" name="shortCompletionReason" value="OTHER"> ${escapeHtml(machtileTranslate("short_completion_other"))}</label></div>
       <textarea id="shortCompletionNote" maxlength="500" hidden placeholder="${escapeHtml(machtileTranslate("short_completion_note"))}"></textarea>`;
   }
-  const planned = Number(order?.total || order?.quantity || 0);
-  let total;
-  if (config.reportTotalSemanticsEnabled === true) {
-    // 機台總數含不良（owner 2026-10-31）：短交比的是良品＝已報良品＋這次良品（機台總數－已報不良－這次不良）
-    const counter = activeReportType === "finish" && String(order?.processId || "") === String(selectedOrder?.processId || "") ? reportCounterCalculation() : null;
-    total = counter?.valid ? Number(counter.reported) + Number(counter.delta) : undefined;
-  } else {
-    const finish = window.MachTileReportCounterCore?.finishTotal(
-      document.getElementById("completedQty")?.value,
-      machtileFinishReportedQty(order),
-    );
-    total = finish?.total;
-  }
+  const { planned, total } = machtileFinishGoodTotal(order);
   const visible = activeReportType === "finish" && machtileShortCompletionEnabled(order?.machine)
     && Number.isFinite(total) && planned > 0 && total < planned;
   section.hidden = !visible;
@@ -28493,6 +28592,8 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
   } catch (error) { block(machtileTranslate("report_total_unavailable")); return; }
   if (singleOrder) {
     if (!backgroundStillOwns()) return;
+    // 完工防呆：背景預覽不問（不寫入）；作業員自己按預覽／送出才問（旗標關＝直接通過）
+    if (!options.background && activeReportType === "finish" && (await machtileCloseShortGuardCheck(code, order)) !== "proceed") return;
     const reportType = activeReportType === "finish" ? "finish" : "noon";
     let shortCompletion = null;
     try { if (reportType === "finish") shortCompletion = machtileShortCompletionValue(order); }
@@ -28749,6 +28850,20 @@ async function machtileStationReportSubmitFinal(code, options = {}) {
     expectedSimulationId: flow.args.p_expected_simulation_id,
   } : machtileStationReportContext(order, code);
   if (!context) { flow.error = "工序識別資料不完整；已阻擋正式送出。"; machtileRenderStationReportSurfaces(); return; }
+  // 完工防呆（背景預覽後長按送出也要問；同一畫面同一數量已確認過就不重問）。旗標關＝整段不跑。
+  if (!options.batch && flow.singleReport?.reportType === "finish" && activeReportType === "finish"
+    && machtileCloseShortGuardEnabled(code)) {
+    const outcome = await machtileCloseShortGuardCheck(code, order);
+    // 要先選短交原因，或原因是背景預覽之後才選的（沒進這次預覽）→ 退回重新預覽，原因才會跟著送出
+    const reasonMissedPreview = outcome === "proceed" && machtileShortCompletionEnabled(code)
+      && !flow.singleReport.shortCompletion && machtileCloseShortGuardReasonSelected(order);
+    if (outcome === "need_reason" || reasonMissedPreview) {
+      flow.phase = "blocked"; flow.preview = null; flow.error = machtileTranslate(machtileCloseShortGuardCore.KEYS.needReason);
+      machtileRenderStationReportSurfaces();
+      return;
+    }
+    if (outcome !== "proceed") { machtileRenderStationReportSurfaces(); return; }
+  }
   try {
     if (await machtileHasPendingReport(code, order)) { flow.error = "這台還有報工在送出中，請等它送完再報"; machtileRenderStationReportSurfaces(); return; }
     if (config.reportTotalSemanticsEnabled === true) {
@@ -30982,6 +31097,7 @@ function bindEvents() {
         machtileBatchState.stationReportSettings.machines, selectedOrder.machine
       );
     if (["noon", "finish"].includes(activeReportType) && !machtileConfirmReportQtyJump()) return;
+    if (activeReportType === "finish" && (await machtileCloseShortGuardCheck(String(selectedOrder.machine || "").trim().toUpperCase(), selectedOrder)) !== "proceed") return;
     if (smartReportAllowlisted && !smartReportExplicitlyDisabled) {
       if (machtileSimpleReportActive()) {
         await machtileSimpleReportPrimary(String(selectedOrder.machine || "").trim().toUpperCase());
