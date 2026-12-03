@@ -3392,6 +3392,35 @@ console.log("\n== 390px：完工畫面開著，關站走正式送出＋輪詢：
     be.reject = acSavedReject;
   }
 
+  // (4b) 關站後重開（雲端 actual_start_at 仍是首次開工）：close 之後更晚的 applied start → 卡片不再當成已關站、完工鈕不鎖
+  ok(await page.evaluate(() => {
+    const code = "A04", orderNo = "WO-REOPEN", step = 2, key = `${code}|${orderNo}|${step}`;
+    const order = { id: orderNo, stationStep: step, machine: code, actualStartAt: "2026-11-19T08:10:00Z" };
+    const machine = { code, name: code };
+    const savedClose = machtileCardState.latestCloseByOrder, savedStart = machtileCardState.latestStartByOrder, savedLocal = state.localStationStartRows;
+    try {
+      const close = { command_type: "close", machine_code: code, expected_order_no: orderNo, expected_index_sn: step, status: "applied", requested_at: "2026-11-30T01:25:00Z" };
+      const start = (at, over = {}) => ({ command_type: "start", machine_code: code, expected_order_no: orderNo, expected_index_sn: step, status: "applied", requested_at: at, ...over });
+      const locked = () => machtileStationCmdCore.closeCardState(machtileCardCloseRow(order, machine))?.finishDisabled === true;
+      machtileCardState.latestCloseByOrder = new Map([[key, close]]);
+      state.localStationStartRows = [];
+      machtileCardState.latestStartByOrder = new Map();
+      const normalLocked = locked();
+      machtileCardState.latestStartByOrder = new Map([[key, start("2026-11-29T00:00:00Z")]]);
+      const earlierStartLocked = locked();
+      machtileCardState.latestStartByOrder = new Map([[key, start("2026-12-03T00:46:00Z")]]);
+      const reopenedUnlocked = !locked();
+      machtileCardState.latestStartByOrder = new Map([[key, start("2026-12-03T00:46:00Z", { expected_order_no: "WO-OTHER" })]]);
+      const otherOrderLocked = locked();
+      machtileCardState.latestStartByOrder = new Map();
+      state.localStationStartRows = [{ machine_code: code, command_type: "start", status: "applied", expected_order_no: orderNo, expected_index_sn: step, applied_at: "2099-01-01T00:00:00Z" }];
+      const localReopenUnlocked = !locked();
+      return normalLocked && earlierStartLocked && reopenedUnlocked && otherOrderLocked && localReopenUnlocked;
+    } finally {
+      machtileCardState.latestCloseByOrder = savedClose; machtileCardState.latestStartByOrder = savedStart; state.localStationStartRows = savedLocal;
+    }
+  }), "關站後重開：close 之後更晚的 applied start → 完工鈕解鎖；沒重開／start 較早／別單 → 仍鎖住");
+
   // (5) 作業員關掉後同一台重新打開完工畫面（新的動作）→ 舊關站 applied 不會把新畫面關掉
   await openFinish();
   const reopenUuid = await sendCloseFromSheet("a5555555-5555-4555-8555-555555555555");
