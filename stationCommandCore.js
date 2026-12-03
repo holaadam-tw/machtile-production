@@ -104,16 +104,45 @@
 
   // Applied only describes the card currently on screen when it happened after this process's latest start.
   // If start time is unavailable, keep the conservative 24-hour fallback requested for legacy data.
-  function appliedCloseIsCurrent(row, { machineCode, orderNo, step, actualStartAt, nowMs = Date.now() } = {}) {
+  // latestStart＝同機台同單同道最新一筆 applied start（卡片已載入的 station_commands）。雲端 actual_start_at 只記首次開工，
+  // 關站後重開再開工不會更新它；所以 close 之後若還有更晚的 applied start，這筆 close 視為過時（2026-12-03 A05 完工鈕誤鎖）。
+  function appliedCloseIsCurrent(row, { machineCode, orderNo, step, actualStartAt, latestStart = null, nowMs = Date.now() } = {}) {
     if (text(row?.status).toLowerCase() !== "applied") return true;
     const same = normCode(row?.machine_code) === normCode(machineCode)
       && text(row?.expected_order_no).toUpperCase() === text(orderNo).toUpperCase()
       && Number(row?.expected_index_sn) === Number(step);
     if (!same) return true;
     const appliedAt = Date.parse(row?.requested_at || row?.applied_at);
+    if (startAfterClose(latestStart, row, { machineCode, orderNo, step }, appliedAt)) return false;
     const startedAt = Date.parse(actualStartAt);
     if (Number.isFinite(startedAt)) return Number.isFinite(appliedAt) && appliedAt > startedAt;
     return Number.isFinite(appliedAt) && Number(nowMs) - appliedAt >= 0 && Number(nowMs) - appliedAt <= PENDING_KEEP_MS;
+  }
+
+  function startAfterClose(start, closeRow, { machineCode, orderNo, step }, closeAt) {
+    if (!start || text(start.status).toLowerCase() !== "applied") return false;
+    if (String(start.command_type || "start").toLowerCase() !== "start") return false;
+    if (normCode(start.machine_code) !== normCode(machineCode)
+      || text(start.expected_order_no).toUpperCase() !== text(orderNo).toUpperCase()
+      || Number(start.expected_index_sn) !== Number(step)) return false;
+    const startAt = Date.parse(start.requested_at || start.applied_at);
+    return Number.isFinite(startAt) && Number.isFinite(closeAt) && startAt > closeAt;
+  }
+
+  // 每個 machine|order|step 最新一筆 applied start（rows 不必排序；非 start／非 applied 略過）
+  function latestStartByOrder(rows) {
+    const result = new Map();
+    (Array.isArray(rows) ? rows : []).forEach((row) => {
+      if (String(row?.command_type || "").toLowerCase() !== "start" || text(row?.status).toLowerCase() !== "applied") return;
+      const machine = normCode(row?.machine_code), order = text(row?.expected_order_no), step = Number(row?.expected_index_sn);
+      if (!machine || !order || !Number.isInteger(step) || step <= 0) return;
+      const key = `${machine}|${order}|${step}`;
+      const at = Date.parse(row?.requested_at || row?.applied_at);
+      const cur = result.get(key);
+      const curAt = cur ? Date.parse(cur.requested_at || cur.applied_at) : NaN;
+      if (!cur || (Number.isFinite(at) && (!Number.isFinite(curAt) || at > curAt))) result.set(key, row);
+    });
+    return result;
   }
 
   // Rows should be ordered requested_at.desc. An applied close is final for the card identity:
@@ -121,6 +150,7 @@
   function latestCloseByOrder(rows) {
     const result = new Map();
     (Array.isArray(rows) ? rows : []).forEach((row) => {
+      if (row?.command_type && String(row.command_type).toLowerCase() !== "close") return;
       const machine = normCode(row?.machine_code), order = text(row?.expected_order_no), step = Number(row?.expected_index_sn);
       if (!machine || !order || !Number.isInteger(step) || step <= 0) return;
       const key = `${machine}|${order}|${step}`;
@@ -979,7 +1009,7 @@
   return {
     COMMAND_TYPES, TYPE_LABEL, TERMINAL, MAX_APPLY_AGE_MS, CLAIM_LEASE_MS, PENDING_EXPIRE_MS, CLIENT_UNLOCK_MS, PENDING_KEEP_MS, INSTANT_START_TIMEOUT_MS,
     SUBMIT_TIMEOUT_MS, SUBMIT_RPC, REPLACE_STOPPED_RPC, MISSING_PART_NO, REJECT_TEXT, REJECT_TITLE, LEGACY_CHANGED_CODES, LEGACY_UNTOUCHED_CODES, SUBMIT_ERROR_TEXT,
-    SUBMIT_ROLES, parseFlag, flagIsOn, enabledForMachine, taiwanParts, finishCloseDecision, closeSubmissionKey, closeSubmissionBlocked, appliedCloseIsCurrent, latestCloseByOrder, closeCardState, dailyStartReportVisible, reportTypeForMachine,
+    SUBMIT_ROLES, parseFlag, flagIsOn, enabledForMachine, taiwanParts, finishCloseDecision, closeSubmissionKey, closeSubmissionBlocked, appliedCloseIsCurrent, latestCloseByOrder, latestStartByOrder, closeCardState, dailyStartReportVisible, reportTypeForMachine,
     isMultiStation, PAUSE_LABEL, roleAllowed, isAdminActor, actorLines, isUuid, eligibility, newUuid,
     formatTime, formatHm, serverOffset, serverAgeMs,
     legacyRowFor, freshCheck, legacyStateLines, confirmModel, submitPayload,

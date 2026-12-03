@@ -68,6 +68,19 @@ eq("close applied：同單同道最近又開工則舊關站失效", c.appliedClo
 eq("close applied：目前掛不同單道可保留歷史結果", c.appliedCloseIsCurrent(appliedRow, { machineCode: "A04", orderNo: "XX02", step: 3, actualStartAt: "2026-11-20T00:20:00Z" }), true);
 eq("close applied：無開工時間只接受 24 小時內", c.appliedCloseIsCurrent(appliedRow, { machineCode: "A04", orderNo: "XX01", step: 2, nowMs: Date.parse("2026-11-21T00:09:00Z") }), true);
 eq("close applied：無開工時間拒絕超過 24 小時", c.appliedCloseIsCurrent(appliedRow, { machineCode: "A04", orderNo: "XX01", step: 2, nowMs: Date.parse("2026-11-21T00:11:00Z") }), false);
+const reopenCur = { machineCode: "A05", orderNo: "XX07", step: 2, actualStartAt: "2026-11-19T08:10:00Z" };
+const closeA05 = { command_type: "close", status: "applied", machine_code: "A05", expected_order_no: "XX07", expected_index_sn: 2, requested_at: "2026-11-30T01:25:00Z" };
+const startA05 = (at, over = {}) => ({ command_type: "start", status: "applied", machine_code: "A05", expected_order_no: "XX07", expected_index_sn: 2, requested_at: at, ...over });
+eq("重開：關站後無更晚 start（雲端 actual_start_at 仍是首次開工）→ 仍鎖住", c.closeCardState(closeA05, reopenCur), { kind: "applied", text: "已關站", finishDisabled: true });
+eq("重開：start 早於 close → 仍鎖住", c.closeCardState(closeA05, { ...reopenCur, latestStart: startA05("2026-11-30T00:00:00Z") }).finishDisabled, true);
+eq("重開：close 後更晚的 applied start → 舊 close 過時、解鎖", c.closeCardState(closeA05, { ...reopenCur, latestStart: startA05("2026-12-03T00:46:00Z") }), null);
+eq("重開：更晚但 start 未 applied → 仍鎖住", c.closeCardState(closeA05, { ...reopenCur, latestStart: startA05("2026-12-03T00:46:00Z", { status: "rejected" }) }).finishDisabled, true);
+eq("重開：同機不同單的 start 不影響", c.closeCardState(closeA05, { ...reopenCur, latestStart: startA05("2026-12-03T00:46:00Z", { expected_order_no: "XX08" }) }).finishDisabled, true);
+eq("重開：同單不同道的 start 不影響", c.closeCardState(closeA05, { ...reopenCur, latestStart: startA05("2026-12-03T00:46:00Z", { expected_index_sn: 3 }) }).finishDisabled, true);
+eq("重開：不同機台的 start 不影響", c.closeCardState(closeA05, { ...reopenCur, latestStart: startA05("2026-12-03T00:46:00Z", { machine_code: "A04" }) }).finishDisabled, true);
+const startMap = c.latestStartByOrder([closeA05, startA05("2026-12-01T00:00:00Z"), startA05("2026-12-03T00:46:00Z"), startA05("2026-12-02T00:00:00Z"), startA05("2026-12-04T00:00:00Z", { status: "pending" })]);
+eq("latestStartByOrder：只收 applied start、取最新", [startMap.size, startMap.get("A05|XX07|2").requested_at], [1, "2026-12-03T00:46:00Z"]);
+eq("latestCloseByOrder：忽略混在同一份查詢的 start 列", c.latestCloseByOrder([startA05("2026-12-03T00:46:00Z"), closeA05]).get("A05|XX07|2").command_type, "close");
 for (const status of ["applied-late", "rejected", "previewed", "unknown"]) {
   eq(`完工關站：server ${status} 不送`, c.finishCloseDecision({ enabled: true, machines: ["A04"], machineCode: "A04", reportType: "finish", serverStatus: status }), { send: false, reason: "report_not_applied" });
 }
