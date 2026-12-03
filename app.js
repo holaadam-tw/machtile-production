@@ -31555,6 +31555,7 @@ const machtileCardState = {
   todayStatus: "idle",     // idle | ok | error（不是 ok＝卡片底部照原本顯示、總覽三格顯示「—」）
   userNames: new Map(),
   latestCloseByOrder: new Map(), // machine|order|step → newest station_commands close row
+  latestStartByOrder: new Map(), // machine|order|step → newest applied station_commands start row（關站後重開要讓舊 close 失效）
   closeStatus: "idle",
   closeLoadedAt: 0,
   editor: null,            // 開著的小框：{ ref, processId, machineCode, loading, saving, readOnly, notice, error, ctx }
@@ -31617,14 +31618,18 @@ async function machtileLoadCardLatestCloseForMachines(machineCodes, { replace = 
   if (!machines.length) return;
   try {
     const list = machines.map(encodeURIComponent).join(",");
-    const rows = await machtileCardFetch(`station_commands?select=command_uuid,command_type,machine_code,expected_order_no,expected_index_sn,expected_part_no,manufacture_ii_id,expected_simulation_id,status,requested_at,claimed_at,reject_code,reject_message,legacy_snapshot,applied_at,short_completion&command_type=eq.close&machine_code=in.(${list})&order=requested_at.desc&limit=1000`);
+    const rows = await machtileCardFetch(`station_commands?select=command_uuid,command_type,machine_code,expected_order_no,expected_index_sn,expected_part_no,manufacture_ii_id,expected_simulation_id,status,requested_at,claimed_at,reject_code,reject_message,legacy_snapshot,applied_at,short_completion&or=(command_type.eq.close,and(command_type.eq.start,status.eq.applied))&machine_code=in.(${list})&order=requested_at.desc&limit=1000`);
     const refreshed = machtileStationCmdCore.latestCloseByOrder(rows);
-    if (replace) machtileCardState.latestCloseByOrder = refreshed;
+    const refreshedStarts = machtileStationCmdCore.latestStartByOrder(rows);
+    if (replace) { machtileCardState.latestCloseByOrder = refreshed; machtileCardState.latestStartByOrder = refreshedStarts; }
     else {
       const affected = new Set(machines);
       const merged = new Map([...machtileCardState.latestCloseByOrder].filter(([key]) => !affected.has(String(key).split("|")[0])));
       refreshed.forEach((row, key) => merged.set(key, row));
       machtileCardState.latestCloseByOrder = merged;
+      const mergedStarts = new Map([...machtileCardState.latestStartByOrder].filter(([key]) => !affected.has(String(key).split("|")[0])));
+      refreshedStarts.forEach((row, key) => mergedStarts.set(key, row));
+      machtileCardState.latestStartByOrder = mergedStarts;
     }
     machtileCardState.closeStatus = "ok";
     machtileCardState.closeLoadedAt = Date.now();
@@ -31633,6 +31638,7 @@ async function machtileLoadCardLatestCloseForMachines(machineCodes, { replace = 
     console.warn("latest close status unavailable; cards keep report-only status", error);
     if (replace) {
       machtileCardState.latestCloseByOrder = new Map();
+      machtileCardState.latestStartByOrder = new Map();
       machtileCardState.closeStatus = "error";
     }
   }
@@ -31658,7 +31664,18 @@ function machtileCardCloseRow(order, machine) {
   }
   const row = machtileCardState.latestCloseByOrder.get(`${code}|${orderNo}|${step}`);
   const actualStartAt = machtileCardActivityOf(order)?.actualStartAt || order?.actualStartAt || null;
-  return machtileStationCmdCore?.appliedCloseIsCurrent(row, { machineCode: code, orderNo, step, actualStartAt }) ? row : null;
+  const latestStart = machtileCardLatestStartFor(code, orderNo, step);
+  return machtileStationCmdCore?.appliedCloseIsCurrent(row, { machineCode: code, orderNo, step, actualStartAt, latestStart }) ? row : null;
+}
+
+// 卡片已載入的最新 applied start（伺服器列＋這個畫面剛成功的本機 start），取較晚者
+function machtileCardLatestStartFor(code, orderNo, step) {
+  const key = `${code}|${orderNo}|${step}`;
+  const fromServer = machtileCardState.latestStartByOrder.get(key) || null;
+  const local = machtileStationCmdCore?.latestStartByOrder(state.localStationStartRows || [])?.get(key) || null;
+  if (!local) return fromServer;
+  if (!fromServer) return local;
+  return Date.parse(local.requested_at || local.applied_at) > Date.parse(fromServer.requested_at || fromServer.applied_at) ? local : fromServer;
 }
 
 // 今天（台灣日期）的 dailyStart／noon／finish：卡片底部「今日已開工／已完工」與總覽「今日報工狀態」三格共用這一次查詢。
@@ -31742,7 +31759,8 @@ function machtileCardFooterStatus(order, machine) {
       const code = String(machine?.code || machine?.name || order.machine || "").trim().toUpperCase();
       const row = machtileCardCloseRow(order, machine);
       const close = machtileStationCmdCore.closeCardState(row, { machineCode: code, orderNo: order.id, step: order.stationStep,
-        actualStartAt: machtileCardActivityOf(order)?.actualStartAt || order.actualStartAt || null });
+        actualStartAt: machtileCardActivityOf(order)?.actualStartAt || order.actualStartAt || null,
+        latestStart: machtileCardLatestStartFor(code, order.id, order.stationStep) });
       if (close?.kind === "applied") {
         return `<span class="card-today-status is-finished" data-today-status="closed" data-i18n="finish_close_applied"${title}>${escapeHtml(machtileTranslate("finish_close_applied"))}</span>`;
       }
