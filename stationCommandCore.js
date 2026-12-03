@@ -31,7 +31,7 @@
 
   const COMMAND_TYPES = Object.freeze(["start", "stop", "close", "claim_next", "stop_report", "takeover"]);
   const GENERIC_SUBMIT_COMMAND_TYPES = Object.freeze(["start", "stop", "close", "claim_next"]);
-  const PAUSE_LABEL = "暫停（停工）";
+  const PAUSE_LABEL = "暫停";
   const TYPE_LABEL = Object.freeze({ start: "開工", stop: "停工", close: "關站", claim_next: "接下一道" });
   const TERMINAL = Object.freeze(["applied", "rejected", "expired"]);
   // 合約 r2 §2 的伺服器常數（App 只用來寫提示與決定何時停止輪詢，不用來判結果）
