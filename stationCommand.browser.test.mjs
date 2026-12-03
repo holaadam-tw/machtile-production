@@ -740,8 +740,12 @@ for (const vp of ["desktop", "tablet", "phone"]) {
     await sheet(page).locator("[data-station-cmd-confirm]").click();
     for (let i = 0; i < 20 && be.submits.length === 0; i++) await page.waitForTimeout(50);
     ok(be.submits.at(-1)?.p_command_type === "stop", `${W}：B03 送出 command_type 仍是 stop`, be.submits.at(-1)?.p_command_type);
+    ok((await sheet(page).innerText()).includes("暫停（停工）"), `${W}：B03 確認卡送出後狀態文字含「暫停（停工）」`);
     ok(be.submits.at(-1)?.p_manufacture_ii_id === "C011E0ZE2YZJ", `${W}：B03 停工送出卡片的 ManufactureII Id`);
     await sheet(page).locator("[data-station-cmd-close]").click();
+    const b03Foot = (await cardOf(page, "B03").locator("[data-station-cmd-footline]").innerText().catch(() => "")).trim();
+    ok(b03Foot.includes("暫停（停工）"), `${W}：B03 卡片底部狀態行含「暫停（停工）」`, b03Foot);
+    await page.screenshot({ path: path.join(outDir, `${vp}-b03-pause-label-statusline.png`) });
     ok(await page.locator("#workOrderGrid [data-station-cmd]").count() === eligibleFixtureMachines.length * 2, `${W}：只有具備完整工序資料的 fixture 出現按鈕`);
     ok(be.submits.length === 1, `${W}：只由測試點擊送出一筆 B03 指令`);
     ok(realErrors(errors).length === 0, `${W}：11 台名單沒有 JS 錯誤`, realErrors(errors).join(" | "));

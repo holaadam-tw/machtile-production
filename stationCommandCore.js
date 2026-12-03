@@ -326,7 +326,7 @@
     const f = fresh && fresh.ok ? fresh : null;
     return {
       commandType: type,
-      actionLabel: TYPE_LABEL[type] || "",
+      actionLabel: type ? pauseAware(type, machineCode) : "",
       title: type ? `確認${pauseAware(type, machineCode)}` : "",
       machine: normCode(machineCode),
       workOrderNo: text(order && order.id),
@@ -572,7 +572,18 @@
 
   // ---------------------------------------------------------------- 狀態
   // 結果只看伺服器 status。ageMs＝伺服器時鐘上的年齡（可為 null）：超過 max_apply_age 只多一句提示，仍是等待中。
-  function statusView(row, commandType, ageMs) {
+  // B 機（多工站）的停工＝暫停：狀態行文字（標題／說明）一併改，只動顯示，A 機與其他指令原樣
+  function pauseText(value) {
+    return typeof value === "string" ? value.replace(/停工/g, PAUSE_LABEL) : value;
+  }
+  function statusView(row, commandType, ageMs, machineCode) {
+    const view = statusViewBase(row, commandType, ageMs);
+    const type = COMMAND_TYPES.includes(commandType) ? commandType : text(row && row.command_type);
+    if (type !== "stop" || !machineCode || !isMultiStation(machineCode)) return view;
+    return { ...view, title: pauseText(view.title), text: pauseText(view.text) };
+  }
+
+  function statusViewBase(row, commandType, ageMs) {
     const type = COMMAND_TYPES.includes(commandType) ? commandType : text(row && row.command_type);
     const action = TYPE_LABEL[type] || "指令";
     const status = text(row && row.status).toLowerCase();
@@ -973,7 +984,7 @@
     formatTime, formatHm, serverOffset, serverAgeMs,
     legacyRowFor, freshCheck, legacyStateLines, confirmModel, submitPayload,
     isMissingResourceError, isNetworkError, errorCodeOf, submitErrorText, rejectText, legacySnapshot, closeShortQty, standardFinishNextStep, claimNextResult,
-    statusView, closePreviousStepOpenConfirmation, pollDelay, lockReleased, ageForHint, pendingRecord, restorePending, unconfirmedNotSent, releasedNote, UNCONFIRMED_MIN_MS,
+    statusView, pauseAware, closePreviousStepOpenConfirmation, pollDelay, lockReleased, ageForHint, pendingRecord, restorePending, unconfirmedNotSent, releasedNote, UNCONFIRMED_MIN_MS,
     DAILY_START_EMPTY_TEXT, DAILY_START_INVALID_TEXT, DAILY_START_FAILED_TEXT, DAILY_START_FIELD_LABEL,
     dailyStartQtyCheck, startQtyGap, startBackfillDelta, startBackfillPayload, startBackfillReportUuid, timeMinutes, overtimePromptDue, overtimeNote, overtimeAppliedAt, overtimeStartSegments, OVERTIME_START_MINUTES, OVERTIME_END_TYPES, dailyStartRecordedToday, askDailyStart, pendingDailyStart, delayedDailyStartAction,
     DAILY_START_QUEUED_TEXT, DAILY_START_EXISTS_TEXT, dailyStartBlockedText, startAppliedToday, startAppliedInWindow, startButtonState, startedToday,
