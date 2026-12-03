@@ -31,6 +31,7 @@
 
   const COMMAND_TYPES = Object.freeze(["start", "stop", "close", "claim_next", "stop_report", "takeover"]);
   const GENERIC_SUBMIT_COMMAND_TYPES = Object.freeze(["start", "stop", "close", "claim_next"]);
+  const PAUSE_LABEL = "暫停（停工）";
   const TYPE_LABEL = Object.freeze({ start: "開工", stop: "停工", close: "關站", claim_next: "接下一道" });
   const TERMINAL = Object.freeze(["applied", "rejected", "expired"]);
   // 合約 r2 §2 的伺服器常數（App 只用來寫提示與決定何時停止輪詢，不用來判結果）
@@ -313,6 +314,11 @@
     return lines;
   }
 
+  // owner 2026-12-03：B 機（多工站）按停工＝舊 MES 暫停，單仍掛在機台上，只改顯示字，不改送出的 command_type
+  function pauseAware(type, machineCode) {
+    return type === "stop" && isMultiStation(machineCode) ? PAUSE_LABEL : TYPE_LABEL[type];
+  }
+
   function confirmModel({ commandType, machineCode, order, fresh, legacy, legacyError, otherOrderCount, nowMs, actorRole, actorName } = {}) {
     const type = COMMAND_TYPES.includes(commandType) ? commandType : "";
     const step = Number(order && order.stationStep);
@@ -321,7 +327,7 @@
     return {
       commandType: type,
       actionLabel: TYPE_LABEL[type] || "",
-      title: type ? `確認${TYPE_LABEL[type]}` : "",
+      title: type ? `確認${pauseAware(type, machineCode)}` : "",
       machine: normCode(machineCode),
       workOrderNo: text(order && order.id),
       partNo: f ? (f.partNo || "") : "",
@@ -333,7 +339,7 @@
       legacyLines: legacyStateLines({ order, legacy, legacyError, nowMs }),
       otherOrders: others > 0 ? `這台還掛 ${others} 張別的單` : "",
       notThisOrder: "現在做的不是這張？請找生管在舊 MES 換單。App 第一階段不會幫你換單。",
-      confirmLabel: type ? `確認${TYPE_LABEL[type]}` : "",
+      confirmLabel: type ? `確認${pauseAware(type, machineCode)}` : "",
       isAdmin: normRole(actorRole) === "admin",
       adminLines: actorLines(actorRole, actorName),
     };
@@ -963,7 +969,7 @@
     COMMAND_TYPES, TYPE_LABEL, TERMINAL, MAX_APPLY_AGE_MS, CLAIM_LEASE_MS, PENDING_EXPIRE_MS, CLIENT_UNLOCK_MS, PENDING_KEEP_MS, INSTANT_START_TIMEOUT_MS,
     SUBMIT_TIMEOUT_MS, SUBMIT_RPC, REPLACE_STOPPED_RPC, MISSING_PART_NO, REJECT_TEXT, REJECT_TITLE, LEGACY_CHANGED_CODES, LEGACY_UNTOUCHED_CODES, SUBMIT_ERROR_TEXT,
     SUBMIT_ROLES, parseFlag, flagIsOn, enabledForMachine, taiwanParts, finishCloseDecision, closeSubmissionKey, closeSubmissionBlocked, appliedCloseIsCurrent, latestCloseByOrder, closeCardState, dailyStartReportVisible, reportTypeForMachine,
-    isMultiStation, roleAllowed, isAdminActor, actorLines, isUuid, eligibility, newUuid,
+    isMultiStation, PAUSE_LABEL, roleAllowed, isAdminActor, actorLines, isUuid, eligibility, newUuid,
     formatTime, formatHm, serverOffset, serverAgeMs,
     legacyRowFor, freshCheck, legacyStateLines, confirmModel, submitPayload,
     isMissingResourceError, isNetworkError, errorCodeOf, submitErrorText, rejectText, legacySnapshot, closeShortQty, standardFinishNextStep, claimNextResult,

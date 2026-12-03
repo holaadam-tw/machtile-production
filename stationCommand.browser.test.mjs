@@ -727,10 +727,19 @@ for (const vp of ["desktop", "tablet", "phone"]) {
     for (const machine of ["B01", "B04"]) {
       ok(await cardOf(page, machine).locator("[data-station-cmd]").count() === 0, `${W}：${machine} fixture 缺 ManufactureII Id 仍被安全擋下`);
     }
+    // owner 2026-12-03：B 機（多工站）按停工＝舊 MES 暫停 → 只改顯示字；A 機維持「停工」；送出 payload 的 command_type 仍是 stop
+    ok((await cardOf(page, "B03").locator('[data-station-cmd="stop"]').innerText()).trim() === "暫停（停工）", `${W}：B03 按鈕顯示「暫停（停工）」`);
+    ok((await cardOf(page, "A04").locator('[data-station-cmd="stop"]').innerText()).trim() === "停工", `${W}：A04 按鈕仍是「停工」`);
+    ok((await cardOf(page, "A01").locator('[data-station-cmd="stop"]').innerText()).trim() === "停工", `${W}：A01 按鈕仍是「停工」`);
+    await page.screenshot({ path: path.join(outDir, `${vp}-b03-pause-label-cards.png`) });
     await cardOf(page, "B03").locator('[data-station-cmd="stop"]').click();
     await sheet(page).locator("[data-station-cmd-confirm]:not([disabled])").waitFor();
+    ok((await sheet(page).locator("h2").innerText()).trim() === "確認暫停（停工）", `${W}：B03 確認卡標題「確認暫停（停工）」`);
+    ok((await sheet(page).locator("[data-station-cmd-confirm]").innerText()).trim() === "確認暫停（停工）", `${W}：B03 確認鈕「確認暫停（停工）」`);
+    await page.screenshot({ path: path.join(outDir, `${vp}-b03-pause-label-confirm.png`) });
     await sheet(page).locator("[data-station-cmd-confirm]").click();
     for (let i = 0; i < 20 && be.submits.length === 0; i++) await page.waitForTimeout(50);
+    ok(be.submits.at(-1)?.p_command_type === "stop", `${W}：B03 送出 command_type 仍是 stop`, be.submits.at(-1)?.p_command_type);
     ok(be.submits.at(-1)?.p_manufacture_ii_id === "C011E0ZE2YZJ", `${W}：B03 停工送出卡片的 ManufactureII Id`);
     await sheet(page).locator("[data-station-cmd-close]").click();
     ok(await page.locator("#workOrderGrid [data-station-cmd]").count() === eligibleFixtureMachines.length * 2, `${W}：只有具備完整工序資料的 fixture 出現按鈕`);
