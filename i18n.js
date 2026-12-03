@@ -76,6 +76,7 @@
       card_qty_sync_slow: "同步較慢，請稍後重新整理",
       start_unconfirmed_retry: "上次開工尚未確認，請確認後再按",
       stop_work: "停工",
+      stop_work_pause: "暫停", takeover_stop_title_pause: "確認暫停", takeover_confirm_stop_pause: "確認暫停",
       batch_command_title: "批次開工／停工",
       batch_start: "批次開工",
       batch_stop: "批次停工",
@@ -814,6 +815,7 @@
       card_qty_sync_slow: "Đồng bộ chậm, vui lòng tải lại sau",
       start_unconfirmed_retry: "Lần mở máy trước chưa được xác nhận, vui lòng kiểm tra rồi bấm lại",
       stop_work: "Dừng máy",
+      stop_work_pause: "Tạm dừng", takeover_stop_title_pause: "Xác nhận tạm dừng", takeover_confirm_stop_pause: "Xác nhận tạm dừng",
       batch_command_title: "Bắt đầu / dừng hàng loạt", // _draft
       batch_start: "Bắt đầu hàng loạt", // _draft
       batch_stop: "Dừng hàng loạt", // _draft

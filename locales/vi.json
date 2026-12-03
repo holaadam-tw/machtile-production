@@ -179,6 +179,9 @@
     "value": "Dừng máy",
     "_draft": true
   },
+  "stop_work_pause": { "value": "Tạm dừng", "_draft": true },
+  "takeover_stop_title_pause": { "value": "Xác nhận tạm dừng", "_draft": true },
+  "takeover_confirm_stop_pause": { "value": "Xác nhận tạm dừng", "_draft": true },
   "finish_button": {
     "value": "Hoàn tất",
     "_draft": true

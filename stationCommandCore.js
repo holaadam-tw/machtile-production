@@ -31,6 +31,7 @@
 
   const COMMAND_TYPES = Object.freeze(["start", "stop", "close", "claim_next", "stop_report", "takeover"]);
   const GENERIC_SUBMIT_COMMAND_TYPES = Object.freeze(["start", "stop", "close", "claim_next"]);
+  const PAUSE_LABEL = "暫停";
   const TYPE_LABEL = Object.freeze({ start: "開工", stop: "停工", close: "關站", claim_next: "接下一道" });
   const TERMINAL = Object.freeze(["applied", "rejected", "expired"]);
   // 合約 r2 §2 的伺服器常數（App 只用來寫提示與決定何時停止輪詢，不用來判結果）
@@ -313,6 +314,11 @@
     return lines;
   }
 
+  // owner 2026-12-03：B 機（多工站）按停工＝舊 MES 暫停，單仍掛在機台上，只改顯示字，不改送出的 command_type
+  function pauseAware(type, machineCode) {
+    return type === "stop" && isMultiStation(machineCode) ? PAUSE_LABEL : TYPE_LABEL[type];
+  }
+
   function confirmModel({ commandType, machineCode, order, fresh, legacy, legacyError, otherOrderCount, nowMs, actorRole, actorName } = {}) {
     const type = COMMAND_TYPES.includes(commandType) ? commandType : "";
     const step = Number(order && order.stationStep);
@@ -320,8 +326,8 @@
     const f = fresh && fresh.ok ? fresh : null;
     return {
       commandType: type,
-      actionLabel: TYPE_LABEL[type] || "",
-      title: type ? `確認${TYPE_LABEL[type]}` : "",
+      actionLabel: type ? pauseAware(type, machineCode) : "",
+      title: type ? `確認${pauseAware(type, machineCode)}` : "",
       machine: normCode(machineCode),
       workOrderNo: text(order && order.id),
       partNo: f ? (f.partNo || "") : "",
@@ -333,7 +339,7 @@
       legacyLines: legacyStateLines({ order, legacy, legacyError, nowMs }),
       otherOrders: others > 0 ? `這台還掛 ${others} 張別的單` : "",
       notThisOrder: "現在做的不是這張？請找生管在舊 MES 換單。App 第一階段不會幫你換單。",
-      confirmLabel: type ? `確認${TYPE_LABEL[type]}` : "",
+      confirmLabel: type ? `確認${pauseAware(type, machineCode)}` : "",
       isAdmin: normRole(actorRole) === "admin",
       adminLines: actorLines(actorRole, actorName),
     };
@@ -566,7 +572,18 @@
 
   // ---------------------------------------------------------------- 狀態
   // 結果只看伺服器 status。ageMs＝伺服器時鐘上的年齡（可為 null）：超過 max_apply_age 只多一句提示，仍是等待中。
-  function statusView(row, commandType, ageMs) {
+  // B 機（多工站）的停工＝暫停：狀態行文字（標題／說明）一併改，只動顯示，A 機與其他指令原樣
+  function pauseText(value) {
+    return typeof value === "string" ? value.replace(/停工/g, PAUSE_LABEL) : value;
+  }
+  function statusView(row, commandType, ageMs, machineCode) {
+    const view = statusViewBase(row, commandType, ageMs);
+    const type = COMMAND_TYPES.includes(commandType) ? commandType : text(row && row.command_type);
+    if (type !== "stop" || !machineCode || !isMultiStation(machineCode)) return view;
+    return { ...view, title: pauseText(view.title), text: pauseText(view.text) };
+  }
+
+  function statusViewBase(row, commandType, ageMs) {
     const type = COMMAND_TYPES.includes(commandType) ? commandType : text(row && row.command_type);
     const action = TYPE_LABEL[type] || "指令";
     const status = text(row && row.status).toLowerCase();
@@ -963,11 +980,11 @@
     COMMAND_TYPES, TYPE_LABEL, TERMINAL, MAX_APPLY_AGE_MS, CLAIM_LEASE_MS, PENDING_EXPIRE_MS, CLIENT_UNLOCK_MS, PENDING_KEEP_MS, INSTANT_START_TIMEOUT_MS,
     SUBMIT_TIMEOUT_MS, SUBMIT_RPC, REPLACE_STOPPED_RPC, MISSING_PART_NO, REJECT_TEXT, REJECT_TITLE, LEGACY_CHANGED_CODES, LEGACY_UNTOUCHED_CODES, SUBMIT_ERROR_TEXT,
     SUBMIT_ROLES, parseFlag, flagIsOn, enabledForMachine, taiwanParts, finishCloseDecision, closeSubmissionKey, closeSubmissionBlocked, appliedCloseIsCurrent, latestCloseByOrder, closeCardState, dailyStartReportVisible, reportTypeForMachine,
-    isMultiStation, roleAllowed, isAdminActor, actorLines, isUuid, eligibility, newUuid,
+    isMultiStation, PAUSE_LABEL, roleAllowed, isAdminActor, actorLines, isUuid, eligibility, newUuid,
     formatTime, formatHm, serverOffset, serverAgeMs,
     legacyRowFor, freshCheck, legacyStateLines, confirmModel, submitPayload,
     isMissingResourceError, isNetworkError, errorCodeOf, submitErrorText, rejectText, legacySnapshot, closeShortQty, standardFinishNextStep, claimNextResult,
-    statusView, closePreviousStepOpenConfirmation, pollDelay, lockReleased, ageForHint, pendingRecord, restorePending, unconfirmedNotSent, releasedNote, UNCONFIRMED_MIN_MS,
+    statusView, pauseAware, closePreviousStepOpenConfirmation, pollDelay, lockReleased, ageForHint, pendingRecord, restorePending, unconfirmedNotSent, releasedNote, UNCONFIRMED_MIN_MS,
     DAILY_START_EMPTY_TEXT, DAILY_START_INVALID_TEXT, DAILY_START_FAILED_TEXT, DAILY_START_FIELD_LABEL,
     dailyStartQtyCheck, startQtyGap, startBackfillDelta, startBackfillPayload, startBackfillReportUuid, timeMinutes, overtimePromptDue, overtimeNote, overtimeAppliedAt, overtimeStartSegments, OVERTIME_START_MINUTES, OVERTIME_END_TYPES, dailyStartRecordedToday, askDailyStart, pendingDailyStart, delayedDailyStartAction,
     DAILY_START_QUEUED_TEXT, DAILY_START_EXISTS_TEXT, dailyStartBlockedText, startAppliedToday, startAppliedInWindow, startButtonState, startedToday,

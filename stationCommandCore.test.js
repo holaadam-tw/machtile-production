@@ -192,6 +192,18 @@ throws("沒有工單", () => c.submitPayload({ commandUuid: UUID, commandType: "
 eq("close applied ShortQty > 0 顯示少 N 件，已關站並依實做數入庫", c.statusView({ status: "applied", legacy_snapshot: { ShortQty: 7 } }, "close", 0).title, "少 7 件，已關站並依實做數入庫");
 eq("close applied shortQty > 0 相容小寫 JSON", c.statusView({ status: "applied", legacy_snapshot: '{"shortQty":3}' }, "close", 0).title, "少 3 件，已關站並依實做數入庫");
 eq("close applied ShortQty = 0 顯示已關站", c.statusView({ status: "applied", legacy_snapshot: { ShortQty: 0 } }, "close", 0).title, "已關站");
+// owner 2026-12-03：B 機（多工站）停工＝暫停，狀態行與確認卡顯示字改；A 機不變；command_type 不受影響
+eq("B03 stop applied → 已暫停", c.statusView({ status: "applied" }, "stop", 0, "B03").title, "已暫停");
+eq("A04 stop applied → 已停工", c.statusView({ status: "applied" }, "stop", 0, "A04").title, "已停工");
+eq("沒給機台代號 → 維持已停工", c.statusView({ status: "applied" }, "stop", 0).title, "已停工");
+eq("B03 start applied 不變", c.statusView({ status: "applied" }, "start", 0, "B03").title, "已開工");
+eq("B03 stop rejected 標題含暫停", c.statusView({ status: "rejected", reject_code: "ALREADY_STOPPED" }, "stop", 0, "B03").title.includes("暫停"), true);
+eq("A04 stop rejected 標題不含暫停", c.statusView({ status: "rejected", reject_code: "ALREADY_STOPPED" }, "stop", 0, "A04").title.includes("暫停"), false);
+eq("pauseAware B03 stop", c.pauseAware("stop", "B03"), "暫停");
+eq("pauseAware A04 stop", c.pauseAware("stop", "A04"), "停工");
+eq("pauseAware B03 start", c.pauseAware("start", "B03"), "開工");
+eq("confirmModel B03 stop actionLabel", c.confirmModel({ commandType: "stop", machineCode: "B03", order }).actionLabel, "暫停");
+eq("confirmModel A04 stop actionLabel", c.confirmModel({ commandType: "stop", machineCode: "A04", order }).actionLabel, "停工");
 eq("close rejected 保留伺服器白話原因", c.statusView({ status: "rejected", reject_code: "LEGACY_REJECTED", reject_message: "這是最後一道，關站會結工單，請生管處理" }, "close", 0).detail, "這是最後一道，關站會結工單，請生管處理");
 eq("close ZERO_REPORTED 顯示 owner 定案白話", c.statusView({ status: "rejected", reject_code: "ZERO_REPORTED" }, "close", 0).text, "這一道還沒有報工數量，不能完工關站；請先報工");
 eq("close LOCK_TIMEOUT 顯示可再按一次", c.statusView({ status: "rejected", reject_code: "LOCK_TIMEOUT" }, "close", 0).text, "這次沒有關成（系統忙），可以再按一次");

@@ -15096,8 +15096,10 @@ function machtileTakeoverStopRender(holder, viewState) {
   const failReasonOptions = [`<option value="">${escapeHtml(machtileTranslate("report_fail_reason_placeholder"))}</option>`, ...failReasons.map((reason) => `<option value="${escapeHtml(reason)}"${viewState.form.fail_reason_code === reason ? " selected" : ""}>${escapeHtml(reason)}</option>`)].join("");
   const delta = validation.ok ? machtileTakeoverCore.stopDeltas(viewState.form, viewState.totals) : null;
   const quantityError = machtileTakeoverStopQuantityError(viewState, validation);
-  holder.innerHTML = `<section class="station-cmd-panel takeover-panel" role="dialog" aria-modal="true" aria-label="${escapeHtml(machtileTranslate("takeover_stop_title"))}">
-    <header><h2>${escapeHtml(machtileTranslate("takeover_stop_title"))}</h2></header><p class="takeover-question" data-takeover-qty-question>${escapeHtml(machtileTakeoverStopQuestion(viewState))}</p>
+  const stopPause = machtileStopIsPause(machtileStationCmdMachineCode(viewState.machine));
+  const stopTitle = machtileTranslate(stopPause ? "takeover_stop_title_pause" : "takeover_stop_title");
+  holder.innerHTML = `<section class="station-cmd-panel takeover-panel" role="dialog" aria-modal="true" aria-label="${escapeHtml(stopTitle)}">
+    <header><h2>${escapeHtml(stopTitle)}</h2></header><p class="takeover-question" data-takeover-qty-question>${escapeHtml(machtileTakeoverStopQuestion(viewState))}</p>
     ${dupConfirm ? `<p class="station-cmd-notice is-warn" role="alert" data-takeover-dup>${escapeHtml(machtileTranslate("takeover_stop_dup_question"))}</p>` : ""}
     <div class="takeover-qty"><label data-takeover-field="good_qty">${escapeHtml(machtileTranslate(viewState.totals?.machineTotal === true ? "takeover_machine_total" : "takeover_good_qty_total"))}<input inputmode="numeric" min="0" step="1" data-report-quantity data-takeover-good value="${escapeHtml(viewState.form.good_qty)}" required${dupConfirm ? " readonly" : ""}></label><label data-takeover-field="fail_qty">${escapeHtml(machtileTranslate(viewState.totals?.machineTotal === true ? "takeover_this_fail_qty" : viewState.totals.failDone == null ? "takeover_fail_qty_unreported" : "takeover_fail_qty_total"))}<input inputmode="numeric" min="0" step="1" data-report-quantity data-takeover-fail value="${escapeHtml(viewState.form.fail_qty)}" required${dupConfirm ? " readonly" : ""}></label></div>
     <p class="takeover-question" data-takeover-add-qty>${escapeHtml(delta ? machtileTranslate("takeover_stop_add_qty", { good: delta.good, fail: delta.fail }) : machtileTranslate("takeover_stop_add_qty_waiting"))}</p>
@@ -15108,7 +15110,7 @@ function machtileTakeoverStopRender(holder, viewState) {
     <p class="station-cmd-notice is-bad" data-takeover-error ${viewState.error || quantityError ? "" : "hidden"}>${escapeHtml(viewState.error || quantityError || "")}</p>
     <footer class="station-cmd-actions">${dupConfirm
       ? `<button type="button" class="station-cmd-confirm is-stop" data-takeover-dup-confirm ${validation.ok && !viewState.sending && viewState.order.simulationId ? "" : "disabled"}>${escapeHtml(machtileTranslate("takeover_stop_dup_confirm"))}</button><button type="button" class="station-cmd-secondary" data-takeover-dup-edit ${viewState.sending ? "disabled" : ""}>${escapeHtml(machtileTranslate("takeover_stop_dup_edit"))}</button>`
-      : `<button type="button" class="station-cmd-confirm is-stop" data-takeover-stop-confirm aria-disabled="${validation.ok && !viewState.sending && viewState.order.simulationId ? "false" : "true"}">${escapeHtml(machtileTranslate("takeover_confirm_stop"))}</button>`}${!viewState.order.simulationId || viewState.offerLegacyStop ? `<button type="button" class="station-cmd-secondary" data-takeover-legacy-stop>改用一般停工</button>` : ""}<button type="button" class="station-cmd-secondary" data-takeover-close>${escapeHtml(machtileTranslate("cancel"))}</button></footer></section>`;
+      : `<button type="button" class="station-cmd-confirm is-stop" data-takeover-stop-confirm aria-disabled="${validation.ok && !viewState.sending && viewState.order.simulationId ? "false" : "true"}">${escapeHtml(machtileTranslate(stopPause ? "takeover_confirm_stop_pause" : "takeover_confirm_stop"))}</button>`}${!viewState.order.simulationId || viewState.offerLegacyStop ? `<button type="button" class="station-cmd-secondary" data-takeover-legacy-stop>${stopPause ? "改用一般暫停" : "改用一般停工"}</button>` : ""}<button type="button" class="station-cmd-secondary" data-takeover-close>${escapeHtml(machtileTranslate("cancel"))}</button></footer></section>`;
 }
 function machtileTakeoverShowMissing(holder) {
   const validation = machtileTakeoverStopValidation(holder._state);
@@ -15209,7 +15211,7 @@ async function machtileTakeoverOpenStop(code, returnFocus) {
   try { totals = await machtileTakeoverStopFreshTotals(code, order); }
   catch (error) { machtileTakeoverClose(); showToast(error?.message || machtileTranslate("takeover_stop_progress_unavailable"), "error"); return; }
   holder._state = { policies, form: machtileTakeoverCore.initialStopForm(policies[0]), totals: machtileTakeoverStopTotals(totals), sending: false,
-    error: order.simulationId ? "" : "缺少 simulationId，請改用一般停工。", offerLegacyStop: !order.simulationId, machine, order };
+    error: order.simulationId ? "" : (machtileStopIsPause(code) ? "缺少 simulationId，請改用一般暫停。" : "缺少 simulationId，請改用一般停工。"), offerLegacyStop: !order.simulationId, machine, order };
   machtileTakeoverStopRender(holder, holder._state);
 }
 async function machtileTakeoverSubmitStop(holder, { acks = [] } = {}) {
@@ -16189,6 +16191,10 @@ function machtileStationCmdRerender() {
 
 // 卡片上的「開工／停工」（owner 2026-10-08：卡片太高）——按鈕併進卡片底部那排（明細｜報工｜開工｜停工），
 // 狀態字改成底部正上方的一行小字。沒開這個功能的機台兩段都回空字串＝卡片 HTML 跟以前逐字相同。
+// owner 2026-12-03：B 機（多工站，既有 isMultiStation 判斷）按停工＝舊 MES 暫停，只改顯示字
+function machtileStopIsPause(code) {
+  return Boolean(machtileStationCmdCore && machtileStationCmdCore.isMultiStation(code));
+}
 function machtileStationCmdParts(machine) {
   const none = { status: "", buttons: "" };
   if (!machtileStationCmdCore) return none;
@@ -16219,11 +16225,11 @@ function machtileStationCmdParts(machine) {
   let line = "";
   let retry = "";
   if (pending && pending.unconfirmed) {
-    line = `<p class="station-cmd-status is-warn" data-station-cmd-status role="status">${escapeHtml(label[pending.commandType] || machtileTranslate("takeover_stop_title"))}：上次送出時網路斷了，正在確認有沒有送到</p>`;
+    line = `<p class="station-cmd-status is-warn" data-station-cmd-status role="status">${escapeHtml(machtileStationCmdCore.pauseAware(pending.commandType, code) || machtileTranslate(machtileStopIsPause(code) ? "takeover_stop_title_pause" : "takeover_stop_title"))}：上次送出時網路斷了，正在確認有沒有送到</p>`;
     retry = pending.commandType === "stop_report" ? "" : `<button type="button" class="station-cmd-retry" data-station-cmd-retry="${escapeHtml(code)}">用同一筆重送</button>`;
   } else if (pending) {
-    const view = pending.view || machtileStationCmdCore.statusView({ status: "pending" }, pending.commandType, null);
-    line = `<p class="station-cmd-status is-wait" data-station-cmd-status role="status">${escapeHtml(label[pending.commandType] || machtileTranslate("takeover_stop_title"))}：${escapeHtml(view.title)}${view.late ? `　${escapeHtml(view.text)}` : ""}${releaseNote ? `　（${escapeHtml(releaseNote.text)}）` : ""}</p>`;
+    const view = pending.view || machtileStationCmdCore.statusView({ status: "pending" }, pending.commandType, null, code);
+    line = `<p class="station-cmd-status is-wait" data-station-cmd-status role="status">${escapeHtml(machtileStationCmdCore.pauseAware(pending.commandType, code) || machtileTranslate(machtileStopIsPause(code) ? "takeover_stop_title_pause" : "takeover_stop_title"))}：${escapeHtml(view.title)}${view.late ? `　${escapeHtml(view.text)}` : ""}${releaseNote ? `　（${escapeHtml(releaseNote.text)}）` : ""}</p>`;
   } else if (startReject && !(last && last.at > startReject.at)) {
     const notice = startReject.notice;
     line = `<p class="station-cmd-status is-bad station-cmd-start-reject" data-station-cmd-status data-station-cmd-start-reject="${escapeHtml(notice.code || "")}" role="alert">${escapeHtml(notice.pendingClaimText || machtileTranslate(notice.key, notice.params))}${notice.detail ? `<small data-station-cmd-start-reject-detail>${escapeHtml(machtileTranslate("start_reject_detail", { detail: notice.detail }))}</small>` : ""}</p>`;
@@ -16255,7 +16261,7 @@ function machtileStationCmdParts(machine) {
   const status = line ? `<div class="station-cmd-footline" data-no-detail data-station-cmd-footline="${escapeHtml(code)}"><span class="station-cmd-footlabel">舊 MES</span>${line}${retry}</div>
       ` : "";
   const stopButton = `
-          <button type="button" class="station-cmd-button is-stop" data-no-detail data-station-cmd="stop" data-station-cmd-machine="${escapeHtml(code)}" title="舊 MES 停工（會先出確認卡）" ${locked ? "disabled" : ""}>${escapeHtml(machtileTranslate("stop_work"))}</button>`;
+          <button type="button" class="station-cmd-button is-stop" data-no-detail data-station-cmd="stop" data-station-cmd-machine="${escapeHtml(code)}" title="舊 MES 停工（會先出確認卡）" ${locked ? "disabled" : ""}>${escapeHtml(machtileTranslate(machtileStopIsPause(code) ? "stop_work_pause" : "stop_work"))}</button>`;
   const pickButton = `
           <button type="button" class="station-cmd-button is-start" data-no-detail data-pick-order-open data-station-cmd-machine="${escapeHtml(code)}" ${locked ? "disabled" : ""}>${escapeHtml(machtileTranslate("pick_order"))}</button>`;
   const buttons = pickPhase
@@ -16350,7 +16356,7 @@ function machtileStationCmdRenderSheet(focus) {
       ${sheet.isRetry ? "" : `<button type="button" class="station-cmd-secondary" data-station-cmd-notthis-open ${sending ? "disabled" : ""}>不是這張單</button>`}
       <button type="button" class="station-cmd-secondary" data-station-cmd-close ${sending ? "disabled" : ""}>取消</button>`;
   } else {
-    const view = sheet.view || core.statusView({ status: "pending" }, sheet.type, null);
+    const view = sheet.view || core.statusView({ status: "pending" }, sheet.type, null, sheet.code);
     body = `
       <div class="station-cmd-fields is-compact">
         ${field("機台", model.machine, "")}
@@ -17210,7 +17216,7 @@ async function machtileStationCmdRunSubmission(options) {
     commandUuid, commandType, machineCode, ...recordFields, startedAt,
     unconfirmed: false, serverOffset: offset, ...(acceptedResult?.recordExtra || {}),
   });
-  const view = core.statusView(row || { status: "pending" }, commandType, core.ageForHint(record, row?.requested_at, now));
+  const view = core.statusView(row || { status: "pending" }, commandType, core.ageForHint(record, row?.requested_at, now), machineCode);
   if (commandType === "close" && row?.legacy_snapshot) view.warning = String(row.legacy_snapshot.Warning || row.legacy_snapshot.warning || "");
   if (commandType === "start" && row?.reject_message) view.rejectMessage = String(row.reject_message);
   record.view = view;
@@ -17415,7 +17421,7 @@ async function machtileStationCmdSubscribe(code, record) {
         const current = machtileStationCmd.pending[code];
         const row = payload?.new;
         if (!current || current.commandUuid !== record.commandUuid || String(row?.command_uuid || "") !== record.commandUuid) return;
-        const view = machtileStationCmdCore.statusView(row, current.commandType, machtileStationCmdCore.ageForHint(current, row.requested_at, Date.now()));
+        const view = machtileStationCmdCore.statusView(row, current.commandType, machtileStationCmdCore.ageForHint(current, row.requested_at, Date.now()), code);
         if (!view.terminal) return;
         if (current.commandType === "close" && row?.legacy_snapshot) view.warning = String(row.legacy_snapshot.Warning || row.legacy_snapshot.warning || "");
         if (current.commandType === "close") { view.prevStepRow = row; view.prevStepTarget = { workOrderNo: current.orderNo, processOrder: current.step }; }
@@ -17451,7 +17457,7 @@ function machtileStationCmdPoll(code) {
         if (current.startBackfill) machtileStationCmdDelayedStartBackfill(code, current, row);
         const wasUnconfirmed = current.unconfirmed;
         current.unconfirmed = false;
-        const view = core.statusView(row, current.commandType, core.ageForHint(current, row.requested_at, Date.now()));
+        const view = core.statusView(row, current.commandType, core.ageForHint(current, row.requested_at, Date.now()), code);
         if (current.commandType === "close" && row?.legacy_snapshot) view.warning = String(row.legacy_snapshot.Warning || row.legacy_snapshot.warning || "");
         if (current.commandType === "close" && row) { view.prevStepRow = row; view.prevStepTarget = { workOrderNo: current.orderNo, processOrder: current.step }; }
         if (current.commandType === "start" && row?.reject_message) view.rejectMessage = String(row.reject_message);
