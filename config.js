@@ -282,7 +282,7 @@ window.MACHTILE_CONFIG = {
   // 不跑整包 loadFromSupabase、不 renderAll。
   autoDataRefreshMs: 120000,
   // 報工等結果的輪詢間隔（毫秒），合法 500–5000，非法值退回 2000。owner 2026-12-04 定案 2 秒→1 秒；
-  // 這次先維持 2000（上線時由 Claude 改 1000）。逾時總時間不變（間隔變小＝次數變多）：
+  // 2026-12-04 晚間上線 1000（#226 先以 2000 上線、qa-bot 實按通過後才改）。逾時總時間不變（間隔變小＝次數變多）：
   // 預覽 20 秒、正式送出／開工補報 180 秒（原本 90 次 × 2 秒）。
-  stationReportTerminalPollMs: 2000,
+  stationReportTerminalPollMs: 1000,
 };
