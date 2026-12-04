@@ -84,7 +84,8 @@ test("APP renders SQL display names and delegates probe error classification", (
   assert.match(app, /availabilityAfterProbeError\(error\)/);
   assert.match(app, /is_enabled=eq\.true/);
   assert.match(app, /takeover_stop_waiting/);
-  assert.match(app, /data-takeover-legacy-stop>改用一般停工/);
+  assert.match(app, /data-takeover-legacy-stop>\$\{stopPause \? "改用一般暫停" : "改用一般停工"\}<\/button>/,
+    "pause-capable machines get 暫停; other machines get 停工");
   assert.match(app, /!viewState\.order\.simulationId \|\| viewState\.offerLegacyStop/);
   assert.match(app, /view\?\.phase === "rejected"[\s\S]*machtileTakeoverUseLegacyStop\(code, null\)/);
   assert.doesNotMatch(app, /who: taken\.taken_by(?:\s|\|)/);

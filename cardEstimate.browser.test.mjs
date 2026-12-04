@@ -174,7 +174,7 @@ function makeBackend(opts = {}) {
       if (q.includes("cycle_time_seconds=not.is.null")) return json(200, machineTimeRows);
       return json(200, []);
     }
-    if (p === "/rest/v1/station_commands") return json(200, q.includes("command_type=eq.close") ? [b.closeRow] : [{ command_uuid: b.closeRow.command_uuid }]);
+    if (p === "/rest/v1/station_commands") return json(200, q.includes("command_type.eq.close") ? [b.closeRow] : [{ command_uuid: b.closeRow.command_uuid }]);
     if (p === "/rest/v1/rpc/batch_report_progress") {
       const body = JSON.parse(req.postData() || "{}");
       return json(200, (body.p_process_ids || []).filter((pid) => progress[pid]).map((pid) => ({ process_id: pid, ...progress[pid] })));

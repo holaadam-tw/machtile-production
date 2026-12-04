@@ -13,12 +13,15 @@ const vi = JSON.parse(fs.readFileSync(path.join(__dirname, "locales/vi.json"), "
 const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
 const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
 
-test("flag defaults off in config.js and config.example.js", () => {
-  for (const file of ["config.js", "config.example.js"]) {
-    const source = fs.readFileSync(path.join(__dirname, file), "utf8");
-    assert.match(source, /\n\s*enableCloseShortGuard: false,/, `${file} enableCloseShortGuard`);
-    assert.match(source, /\n\s*closeShortGuardMachines: \[\],/, `${file} closeShortGuardMachines`);
-  }
+test("new-environment defaults stay off; production config keeps the owner-approved A05 rollout", () => {
+  const example = fs.readFileSync(path.join(__dirname, "config.example.js"), "utf8");
+  assert.match(example, /\r?\n\s*enableCloseShortGuard: false,/, "config.example.js safe flag default");
+  assert.match(example, /\r?\n\s*closeShortGuardMachines: \[\],/, "config.example.js safe machine default");
+
+  // Owner enabled A05 on 2026-12-03; this checks the deliberate production rollout without redefining it as the default.
+  const production = fs.readFileSync(path.join(__dirname, "config.js"), "utf8");
+  assert.match(production, /\r?\n\s*enableCloseShortGuard: true,/, "config.js production flag");
+  assert.match(production, /\r?\n\s*closeShortGuardMachines: \["A05"\],/, "config.js production machine rollout");
 });
 
 test("enabledFor needs the flag AND the machine in the list (fail closed)", () => {
@@ -90,7 +93,7 @@ test("wiring: script loaded before app.js; guard runs at form submit, preview an
   const coreAt = html.indexOf('src="./closeShortGuardCore.js?v=');
   const appAt = html.indexOf('src="./app.js?v=');
   assert.ok(coreAt > 0 && coreAt < appAt, "closeShortGuardCore.js is loaded before app.js");
-  assert.match(app, /async function machtileCloseShortGuardCheck\(code, order = selectedOrder\) \{\n\s*if \(!machtileCloseShortGuardEnabled\(code\)\) return "proceed";/);
+  assert.match(app, /async function machtileCloseShortGuardCheck\(code, order = selectedOrder\) \{\r?\n\s*if \(!machtileCloseShortGuardEnabled\(code\)\) return "proceed";/);
   assert.equal((app.match(/machtileCloseShortGuardCheck\(/g) || []).length, 4, "definition + form submit + preview + final");
   assert.match(app, /!options\.background && activeReportType === "finish" && \(await machtileCloseShortGuardCheck\(code, order\)\) !== "proceed"/,
     "background previews never ask");
