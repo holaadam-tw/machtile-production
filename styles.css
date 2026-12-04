@@ -3968,7 +3968,8 @@ textarea {
   white-space: nowrap;
 }
 
-.topbar-refreshed-at.is-stale {
+.topbar-refreshed-at.is-stale,
+.topbar-refreshed-at.is-auto-failed {
   color: #b42318;
   font-weight: 700;
 }

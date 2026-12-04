@@ -318,6 +318,7 @@ const machtileDataRefresh = {
   lightPromise: null,    // 進行中的輕量更新 promise（手動鈕開跑前先等它收尾，避免兩條重抓互蓋）
   lastSuccessAt: 0,  // 上次主資料成功讀到的時間；0＝還沒成功過
   lastFailureAt: 0,  // 上次「請求失敗」的時間（LOW-3；成功即清零）。被 busy／隱藏擋住不算，不設這個
+  consecutiveAutoFailures: 0, // 自動輕量更新連續失敗；成功會清零
   autoTimer: null,
   staleTimer: null,
 };
@@ -373,6 +374,9 @@ function machtileDataRefreshRenderStamp() {
   const last = machtileDataRefresh.lastSuccessAt;
   stamp.textContent = machtileDataRefreshStampText(last);
   stamp.classList.toggle("is-stale", machtileDataRefreshCore?.isStale?.(last, Date.now()) === true);
+  const autoFailed = machtileDataRefresh.consecutiveAutoFailures >= 3;
+  stamp.classList.toggle("is-auto-failed", autoFailed);
+  if (autoFailed) stamp.textContent += ` · ${machtileTranslate("data_refresh_auto_failed")}`;
   stamp.hidden = false;
 }
 
@@ -404,7 +408,7 @@ function machtileDataRefreshAutoState() {
 // 定時自動更新（2026-12-04 第二輪）：走輕量更新——只補卡片牆，不跑整包 loadFromSupabase、不 renderAll。
 function machtileDataRefreshAutoTick() {
   if (machtileDataRefreshCore?.shouldAutoRefresh?.(machtileDataRefreshAutoState()) !== true) return;
-  void machtileLightRefreshCards();
+  void machtileLightRefreshCards({ automatic: true });
 }
 
 // 動態 setTimeout 排程：成功後剛好一個 interval 到期；到期但被擋（隱藏／busy）時以 min(interval, 15s) 重試。
@@ -506,7 +510,7 @@ function machtileCarryDeferredCardFields(previousOrders, nextOrders) {
 // 全部先讀到暫存（stage），成功才換進 state、只重畫卡片牆（renderStats／renderFilters／renderWorkOrders）。
 // 失敗＝靜默捨棄：不清畫面、不動 state（特別是不走 machtileLoadMachineMasters strict 失敗會清空 workOrders 的分支）。
 // 結果回來時若使用者開始操作（machtileDataRefreshBusy 變 true）或中途有人跑了整包載入（generation 變了）→ 這次結果不套用。
-async function machtileLightRefreshCards() {
+async function machtileLightRefreshCards({ automatic = false } = {}) {
   if (config.enableDataRefreshControls !== true) return false;
   if (state.source !== "supabase" || machtileDataRefresh.lightInFlight) return false;
   // HIGH-1(b)（第三輪）：整包載入（含開機）的次要工作還沒收尾（machtileDeferredLoadsSettled）時不跑輕量更新——
@@ -533,12 +537,14 @@ async function machtileLightRefreshCards() {
       // 或整包載入正好又開始（settled 翻回 false）→ 整批丟掉，不重畫使用者正在操作的卡片／表單（下一次 tick 或手動鈕會再來）。
       // 第五輪：池列狀態（dispatchPoolStatus）與接單鍵（heldPoolKey）每次對「暫存的新物件」重讀，成功才換 state——
       // 不從舊物件搬（舊值會跟錯機台、或在工廠確認後繼續鎖著）。有帶池列鍵的卡（或 enableReturnClaim 開且有待開工的卡，
-      // 接單鍵走 RPC 不靠池列鍵）才讀；沒有就不多發請求。讀取函式在 stage 模式下失敗不 throw，改在 stage 上記 poolStatusFailed／
-      // heldKeysFailed——這裡當整輪失敗（走下面 catch：不換 state、不重畫、退避）。
+      // 接單鍵走 RPC 不靠池列鍵）才讀；沒有就不多發請求。池狀態讀取失敗記 poolStatusFailed 並讓整輪 fail closed；
+      // held-key 失敗則只把 heldPoolKey 留空、隱藏退回／換道次（LOW-2），不拖垮整輪。
       const stagedCards = Array.isArray(stage.assignedCardOrders) ? stage.assignedCardOrders : [];
       if (stagedCards.some(order => order.dispatchPoolSourceKey) || (machtileReturnClaimEnabled() && stagedCards.some(order => order.processStatus === "pending"))) {
         await machtileLoadAssignedDispatchPoolStatuses(generation, false, stage);
-        if (stage.poolStatusFailed || stage.heldKeysFailed) throw new Error("light refresh: dispatch pool status / held pool key read failed");
+        // LOW-2：池狀態讀不到仍須 fail closed；held-key RPC 讀不到時 loader 已把 heldPoolKey 設空，
+        // 只隱藏「退回／換道次」，不應讓整輪卡片更新失敗。
+        if (stage.poolStatusFailed) throw new Error("light refresh: dispatch pool status read failed");
       }
       if (machtileDataRefreshBusy() || generation !== machtileDeferredLoadGeneration || machtileDeferredLoadsSettled !== true) return false;
       // HIGH-1(a)：換 state 前，把舊物件上由次要工作補的欄位搬到新物件（同一道工序才算同一張卡；欄位清單見上）。
@@ -551,6 +557,13 @@ async function machtileLightRefreshCards() {
       machtileCarryDeferredCardFields(previousAssignedCardOrders, state.assignedCardOrders);
       state.cardProcessError = stage.cardProcessError;
       if (stage.cardProcessReadAt) state.cardProcessReadAt = stage.cardProcessReadAt;
+      // 輕量更新不跑 renderAll；仍須讓報工選取指向這輪的新物件。工序已消失時清掉，
+      // 避免後續送出沿用已不在畫面／伺服器快照裡的舊物件。
+      if (selectedOrder) {
+        const selectedProcessId = String(selectedOrder.processId || "");
+        selectedOrder = [...(state.workOrders || []), ...(state.assignedCardOrders || [])]
+          .find((order) => selectedProcessId && String(order?.processId || "") === selectedProcessId) || null;
+      }
       machtileSyncPendingClaimPoll();   // 池列狀態已換成這次新讀到的；待確認輪詢照新卡片重排
       // 卡片「已報數量」：同一支 batch_report_progress（讀失敗＝保留 App 數量，照既有容忍不擋重畫）。
       const progressApplied = await machtileLoadCardLegacyProgress(generation);
@@ -565,6 +578,8 @@ async function machtileLightRefreshCards() {
     } catch (error) {
       console.warn("light refresh failed; keeping the last paint on screen", error);
       machtileDataRefresh.lastFailureAt = Date.now();   // LOW-3：請求失敗 → 下一次退回 autoDataRefreshMs 間隔（不是每 15 秒打一次）
+      if (automatic) machtileDataRefresh.consecutiveAutoFailures += 1;
+      machtileDataRefreshRenderStamp();
       return false;
     } finally {
       machtileDataRefresh.lightInFlight = false;
@@ -576,11 +591,21 @@ async function machtileLightRefreshCards() {
   return run;
 }
 
+function machtileLightRefreshAfterBatchReport() {
+  void machtileLightRefreshCards().then((applied) => {
+    // 批次面板仍有數字／其他 busy 狀態時，第一輪可能被安全閘門丟棄；收尾後明確補排一次。
+    if (!applied && config.enableDataRefreshControls === true) {
+      window.setTimeout(() => { void machtileLightRefreshCards(); }, 0);
+    }
+  });
+}
+
 // 每次 loadFromSupabase 成功（不論誰觸發）或輕量更新成功換進新主資料都會走到這裡；
 // 旗標關時只記時間，不動 DOM、不排 timer。
 function machtileDataRefreshMarkSuccess() {
   machtileDataRefresh.lastSuccessAt = Date.now();
   machtileDataRefresh.lastFailureAt = 0;   // LOW-3：成功讀到 → 清掉失敗退避，排程回到正常 interval
+  machtileDataRefresh.consecutiveAutoFailures = 0;
   if (config.enableDataRefreshControls !== true) return;
   machtileDataRefreshRenderStamp();
   machtileDataRefreshScheduleAuto();
@@ -628,7 +653,7 @@ function machtileStartDataRefreshControls() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     if (machtileDataRefreshCore?.shouldRefreshOnVisible?.(machtileDataRefreshAutoState()) === true) {
-      void machtileLightRefreshCards();   // 回到可見＝輕量更新（只補卡片牆）
+      void machtileLightRefreshCards({ automatic: true });   // 回到可見＝自動輕量更新（只補卡片牆）
     }
     machtileDataRefreshScheduleAuto();
   });
@@ -11617,9 +11642,7 @@ function machtileRunCardRefreshAfterReport() {
   void Promise.resolve().then(() => machtileLoadCardLegacyProgress(generation)).then((applied) => {
     if (applied === false || generation !== machtileDeferredLoadGeneration) return;
     machtileRefreshCardSections();
-    // 報工套用後的卡片更新（2026-12-04 第二輪）：這條路不走 loadFromSupabase，「最後更新」時間戳在這裡自己補 mark
-    //（跟 loadFromSupabase 成功尾端的 machtileDataRefreshMarkSuccess 同一口徑；旗標關＝只記時間）。
-    machtileDataRefreshMarkSuccess();
+    // 單台報工只重讀一張卡片的數字，不代表整輪輕量／手動重新整理完成；不得推進上方「最後更新」。
   }).catch((error) => console.warn("card progress refresh after report failed; keeping the last result", error))
     .finally(() => {
       refresh.inFlight = false;
@@ -11732,8 +11755,8 @@ function machtileMachineCardOrders() {
   return [...state.assignedCardOrders, ...(state.workOrders || []).filter(order => !order.machine)];
 }
 
-// stage（選填，輕量更新用）：對 stage.assignedCardOrders 這批暫存的新物件作業（不碰 state），讀取失敗時在 stage 上記
-// poolStatusFailed／heldKeysFailed 讓呼叫端知道（仍不 throw）。不帶 stage＝與原行為逐行相同。
+// stage（選填，輕量更新用）：對 stage.assignedCardOrders 這批暫存的新物件作業（不碰 state）；池狀態讀取失敗時在
+// stage 上記 poolStatusFailed。held-key RPC 失敗只留空鍵、維持安全隱藏。不帶 stage＝與原行為逐行相同。
 async function machtileLoadAssignedDispatchPoolStatuses(generation = machtileDeferredLoadGeneration, statusOnly = false, stage = null) {
   // 「接錯了，退回」／「換道次」用的池列鍵（旗標關＝不叫）：跟下面的池列狀態同時讀、兩個都回來才算載入完；它只寫 order.heldPoolKey
   if (!statusOnly && machtileReturnClaimEnabled()) { await Promise.all([machtileReturnClaimLoadHeldPoolKeys(generation, stage), machtileLoadAssignedDispatchPoolStatuses(generation, true, stage)]); return; }
@@ -19373,7 +19396,6 @@ async function machtileReturnClaimLoadHeldPoolKeys(generation, stage = null) {
       rows = await supabaseFetch(`rpc/${machtileReturnClaimCore.HELD_CLAIMS_RPC}`, { method: "POST", body: "{}", signal: controller ? controller.signal : undefined });
     } catch (error) {
       console.warn("return claim: held claim lookup unavailable; hiding the buttons", error);
-      if (stage) stage.heldKeysFailed = true;
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -30427,7 +30449,7 @@ async function machtileSubmitBatchReport() {
   await machtileLoadBatchReport(group.key);
   // 「送出數字之後」（owner 2026-12-04 第二輪 C-4）：批次報工（智慧批次列走批次面板、舊 MES 列走 outbox）
   // 套用後原本不會更新機台卡片——補一次輕量更新把卡片牆跟上（旗標關＝直接 return，零差異）。
-  if (tally.sent > 0 || tally.queued > 0) void machtileLightRefreshCards();
+  if (tally.sent > 0 || tally.queued > 0) machtileLightRefreshAfterBatchReport();
 }
 
 function machtileHandleBatchClick(event) {
