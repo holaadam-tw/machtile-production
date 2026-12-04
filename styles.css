@@ -3916,6 +3916,106 @@ textarea {
   cursor: pointer;
 }
 
+/* ---- 上方「重新整理＋最後更新」（config.enableDataRefreshControls；旗標關時這些元素根本不會建立）---- */
+.topbar-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.topbar-refresh:hover {
+  background: var(--surface-soft);
+}
+
+.topbar-refresh:disabled {
+  cursor: default;
+  color: var(--muted);
+}
+
+.topbar-refresh svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.topbar-refresh.is-running svg {
+  animation: machtile-data-refresh-spin 0.9s linear infinite;
+}
+
+@keyframes machtile-data-refresh-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.topbar-refreshed-at {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.topbar-refreshed-at.is-stale {
+  color: #b42318;
+  font-weight: 700;
+}
+
+/* 新版本提示搬進上方列（旗標開）：同一個 #appUpdateCard 節點改 class，按鈕與事件不變 */
+.app-update-card.is-topbar {
+  position: static;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border-color: #f0b429;
+  border-radius: 999px;
+  background: #fff8e1;
+  box-shadow: none;
+}
+
+.app-update-card.is-topbar strong {
+  color: #7a4d05;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.app-update-card.is-topbar button {
+  padding: 5px 12px;
+  border-radius: 999px;
+}
+
+/* 管理抽屜裡的目前版本（旗標開才渲染） */
+.admin-drawer-version {
+  margin: -4px 16px 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 760px) {
+  .topbar-refresh span {
+    display: none;
+  }
+
+  .topbar-refresh {
+    padding: 0 9px;
+  }
+
+  .app-update-card.is-topbar strong {
+    font-size: 12px;
+  }
+}
+
 body.station-select-route-mode {
   background: var(--surface-warm);
 }

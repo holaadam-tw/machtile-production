@@ -171,4 +171,10 @@ window.MACHTILE_CONFIG = {
   enablePrevStepNotify: false,
   // A/B 機台已開智慧報工時，午報／完工不再退回直接寫 production_reports（只進雲端、不進舊 MES；REPORT #9）。預設關。
   hideLegacyReportForStationMachines: false,
+  // 上方「重新整理＋最後更新時間＋自動更新」＋新版本提示搬上方列（owner 2026-12-04）。預設關：關＝零差異。
+  enableDataRefreshControls: false,
+  // 自動更新間隔（毫秒）。owner 2026-12-04 第二輪：畫面開著每 2 分鐘一次（輕量更新，只補卡片牆）；0＝只留手動鈕。
+  autoDataRefreshMs: 120000,
+  // 報工等結果的輪詢間隔（毫秒），合法 500–5000、非法退回 2000；逾時總時間不變。上線時改 1000。
+  stationReportTerminalPollMs: 2000,
 };

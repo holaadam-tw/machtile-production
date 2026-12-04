@@ -386,6 +386,34 @@ check("poll waits two seconds between pending states and returns previewed", asy
   assert.deepEqual(delays, [2000]);
 });
 
+// B（owner 2026-12-04 第二輪）：報工等結果的輪詢間隔＝config.stationReportTerminalPollMs，
+// 合法 500–5000、非法值退回 2000（＝waitForTerminal 的預設值，兩邊要一致）。
+check("terminalPollMs accepts 500–5000 and falls back to 2000 on anything else", () => {
+  assert.equal(core.TERMINAL_POLL_DEFAULT_MS, 2000);
+  for (const value of [500, 700, 1000, 1500, 2000, 3000, 5000]) {
+    assert.equal(core.terminalPollMs(value), value, `legal value ${value} passes through`);
+  }
+  assert.equal(core.terminalPollMs("1000"), 1000, "numeric strings coerce (repo Number() convention)");
+  for (const value of [499, 5001, 0, -1000, Number.NaN, Number.POSITIVE_INFINITY, undefined, null, "", "abc", {}, [], true]) {
+    assert.equal(core.terminalPollMs(value), 2000, `illegal value ${JSON.stringify(value) ?? String(value)} falls back to 2000`);
+  }
+});
+
+check("terminalPollPlan keeps the total timeout identical while the interval shrinks", () => {
+  // 正式送出／開工補報：原本 90 次 × 2000ms ＝ 180 秒。
+  assert.deepEqual(core.terminalPollPlan(2000, 180000), { intervalMs: 2000, maxAttempts: 90 }, "shipped default keeps the exact original plan");
+  assert.deepEqual(core.terminalPollPlan(1000, 180000), { intervalMs: 1000, maxAttempts: 180 }, "1s poll doubles the attempts, same 180s total");
+  assert.deepEqual(core.terminalPollPlan(500, 180000), { intervalMs: 500, maxAttempts: 360 });
+  assert.deepEqual(core.terminalPollPlan(1800, 180000), { intervalMs: 1800, maxAttempts: 100 }, "non-divisor interval rounds attempts up to cover the whole window");
+  // 預覽：原本 ceil(20000/2000) ＝ 10 次。
+  assert.deepEqual(core.terminalPollPlan(2000, 20000), { intervalMs: 2000, maxAttempts: 10 });
+  assert.deepEqual(core.terminalPollPlan(1000, 20000), { intervalMs: 1000, maxAttempts: 20 });
+  assert.deepEqual(core.terminalPollPlan(500, 20000), { intervalMs: 500, maxAttempts: 40 });
+  // 非法設定值退回 2000 的計畫（與 app.js 未傳設定時的行為一致）。
+  assert.deepEqual(core.terminalPollPlan(undefined, 180000), { intervalMs: 2000, maxAttempts: 90 });
+  assert.deepEqual(core.terminalPollPlan("abc", 20000), { intervalMs: 2000, maxAttempts: 10 });
+});
+
 check("missing RPC fails closed and never falls back to production_reports", async () => {
   const calls = [];
   const client = core.createClient({ request: async (path) => { calls.push(path); throw new Error("404 PGRST202 function not found"); } });

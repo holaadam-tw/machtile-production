@@ -68,6 +68,8 @@ function makeContext({ baseline = false, failJob = "" } = {}) {
     deriveMachines() {}, renderStats() {}, renderFilters() {}, renderWorkOrders() {}, renderAlerts() {}, machtileRefreshCardSections() {},
     renderInspectionQueue() {}, renderSchedule() {}, renderNotificationCenter() {}, renderHistory() {}, renderReports() {}, renderSettings() {}, ensureHmcDashboardEntry() {},
     machtileStationCmdRestorePendingEarly: () => calls.push("pending-restore-early"),
+    // 2026-12-04：loadFromSupabase 成功尾端會記「最後更新時間」；函式定義在抽取範圍外，這裡給空殼並記呼叫。
+    machtileDataRefreshMarkSuccess: () => calls.push("data-refresh-mark-success"),
     renderAll: () => { calls.push("render-all"); renderTimes.push(performance.now() - startedAt); },
   });
   vm.runInContext(baseline ? baselineLoader : currentLoader, context);
