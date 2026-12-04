@@ -1030,5 +1030,12 @@
   "close_short_guard_finish": { "value": "Xác nhận hoàn tất", "_draft": true },
   "close_short_guard_cancel": { "value": "Quay lại sửa số lượng", "_draft": true },
   "close_short_guard_need_reason": { "value": "Số lượng ít hơn lệnh sản xuất: vui lòng chọn lý do giao thiếu rồi gửi lại.", "_draft": true },
-  "close_short_guard_no_stop": { "value": "Thẻ máy này không có nút “Dừng máy”; hãy quay lại thẻ máy bấm Dừng máy hoặc báo quản lý.", "_draft": true }
+  "close_short_guard_no_stop": { "value": "Thẻ máy này không có nút “Dừng máy”; hãy quay lại thẻ máy bấm Dừng máy hoặc báo quản lý.", "_draft": true },
+  "data_refresh_button": { "value": "Làm mới", "_draft": true },
+  "data_refresh_running": { "value": "Đang cập nhật…", "_draft": true },
+  "data_refresh_busy": { "value": "Đang có cửa sổ mở hoặc dữ liệu đang xử lý; tạm chưa làm mới", "_draft": true },
+  "data_refresh_failed": { "value": "Làm mới không thành công; vui lòng thử lại sau", "_draft": true },
+  "data_refresh_last_updated": { "value": "Cập nhật lần cuối {{time}}", "_draft": true },
+  "data_refresh_never": { "value": "Chưa cập nhật", "_draft": true },
+  "admin_drawer_version": { "value": "Phiên bản {{version}}", "_draft": true }
 }

@@ -1368,7 +1368,7 @@ test("card-details load: the held-key lookup runs concurrently with the dispatch
   assert.equal(staleDone.done, true);
   assert.equal(stale.orders[0].dispatchPoolStatus, undefined);
   // 接線：卡片明細那一步照舊只傳 generation（第二個參數只有函式自己用）
-  assert.equal([...appSource.matchAll(/machtileLoadAssignedDispatchPoolStatuses\(/g)].length, 4, "definition, card-details caller, return-claim status-only call, and bounded pending-claim poll");
+  assert.equal([...appSource.matchAll(/machtileLoadAssignedDispatchPoolStatuses\(/g)].length, 5, "definition, card-details caller, return-claim status-only call, bounded pending-claim poll, and the light-refresh stage call (config.enableDataRefreshControls; reads into the staged cards before state is swapped)");
   assert.equal([...appSource.matchAll(/await machtileLoadAssignedDispatchPoolStatuses\(generation\);/g)].length, 1);
 });
 
@@ -1451,8 +1451,9 @@ test("outside the return-claim block, app.js differs from the base only by the l
     // ---- 池列鍵改從待做池查（不靠 work_orders.external_ref）：卡片明細載入（既有的池列狀態那一步開頭）多一步，旗標關＝整句不執行（連 await 都沒有）。
     //      查詢本身（machtileReturnClaimLoadHeldPoolKeys）在上面那一段 block 裡。
     // 池列鍵跟池列狀態同時讀（Promise.all）：旗標關＝第二個參數永遠是預設的 false、那個 if 整句不成立，後面逐字是原本的函式
-    ["async function machtileLoadAssignedDispatchPoolStatuses(generation = machtileDeferredLoadGeneration, statusOnly = false) {\n  // 「接錯了，退回」／「換道次」用的池列鍵（旗標關＝不叫）：跟下面的池列狀態同時讀、兩個都回來才算載入完；它只寫 order.heldPoolKey\n  if (!statusOnly && machtileReturnClaimEnabled()) { await Promise.all([machtileReturnClaimLoadHeldPoolKeys(generation), machtileLoadAssignedDispatchPoolStatuses(generation, true)]); return; }\n",
-      "async function machtileLoadAssignedDispatchPoolStatuses(generation = machtileDeferredLoadGeneration) {\n"],
+    ["// stage（選填，輕量更新用）：對 stage.assignedCardOrders 這批暫存的新物件作業（不碰 state），讀取失敗時在 stage 上記\n// poolStatusFailed／heldKeysFailed 讓呼叫端知道（仍不 throw）。不帶 stage＝與原行為逐行相同。\nasync function machtileLoadAssignedDispatchPoolStatuses(generation = machtileDeferredLoadGeneration, statusOnly = false, stage = null) {\n  // 「接錯了，退回」／「換道次」用的池列鍵（旗標關＝不叫）：跟下面的池列狀態同時讀、兩個都回來才算載入完；它只寫 order.heldPoolKey\n  if (!statusOnly && machtileReturnClaimEnabled()) { await Promise.all([machtileReturnClaimLoadHeldPoolKeys(generation, stage), machtileLoadAssignedDispatchPoolStatuses(generation, true, stage)]); return; }\n  const orders = stage ? (Array.isArray(stage.assignedCardOrders) ? stage.assignedCardOrders : []) : (Array.isArray(state.assignedCardOrders) ? state.assignedCardOrders : []);\n",
+      "async function machtileLoadAssignedDispatchPoolStatuses(generation = machtileDeferredLoadGeneration) {\n  const orders = Array.isArray(state.assignedCardOrders) ? state.assignedCardOrders : [];\n"],
+    ["    if (stage) stage.poolStatusFailed = true;\n", ""],
     // 唯讀 RPC 名單多一個名字（嚴格模式下不先讀課別權限）。旗標關＝這支 RPC 從來不叫，名單裡多一個名字沒有任何效果
     ["    \"manufacturing_quote_tracking_snapshot\", \"machtile_held_pool_claims\"]);\n", "    \"manufacturing_quote_tracking_snapshot\"]);\n"],
   ];

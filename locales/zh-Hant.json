@@ -682,5 +682,12 @@
   "close_short_guard_finish": "確定完工",
   "close_short_guard_cancel": "返回修改數量",
   "close_short_guard_need_reason": "數量少於工單量：請選短交原因後再送出。",
-  "close_short_guard_no_stop": "這台卡片上沒有「停工」鍵，請回卡片按停工或找主管。"
+  "close_short_guard_no_stop": "這台卡片上沒有「停工」鍵，請回卡片按停工或找主管。",
+  "data_refresh_button": "重新整理",
+  "data_refresh_running": "更新中…",
+  "data_refresh_busy": "有視窗開著或資料處理中，先不重新整理",
+  "data_refresh_failed": "重新整理失敗，請稍後再試",
+  "data_refresh_last_updated": "最後更新 {{time}}",
+  "data_refresh_never": "尚未更新",
+  "admin_drawer_version": "版本 {{version}}"
 }

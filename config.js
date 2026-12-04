@@ -273,4 +273,16 @@ window.MACHTILE_CONFIG = {
   enableSwitchStepMove: true,
   // 換道次（數量一起搬）開放的機台（預設 []＝一台都沒有）；enableSwitchStepMove 也要開，而且機台代號要在這裡才出按鈕。
   switchStepMoveMachines: ["A05"],
+  // 上方「重新整理＋最後更新時間＋自動更新」＋新版本提示搬上方列（owner 2026-12-04「重新整理和更新提示一起做」）。
+  // 預設關：關＝DOM、計時器、網路請求與現在一字不差（純邏輯在 dataRefreshCore.js）。
+  enableDataRefreshControls: false,
+  // 自動更新間隔（毫秒）。owner 2026-12-04 第二輪定案：平時不主動更新，只在「畫面開著有人看」時每 2 分鐘
+  // 更新一次（背景分頁不跑）——預設 120000。0＝只留手動「重新整理」鈕，不自動跑；回到可見 ≥30 秒的補跑也一併停。
+  // 自動更新走「輕量更新」（machtileLightRefreshCards：主卡片 5 個讀取＋卡片已報數量，約 6 個請求），
+  // 不跑整包 loadFromSupabase、不 renderAll。
+  autoDataRefreshMs: 120000,
+  // 報工等結果的輪詢間隔（毫秒），合法 500–5000，非法值退回 2000。owner 2026-12-04 定案 2 秒→1 秒；
+  // 這次先維持 2000（上線時由 Claude 改 1000）。逾時總時間不變（間隔變小＝次數變多）：
+  // 預覽 20 秒、正式送出／開工補報 180 秒（原本 90 次 × 2 秒）。
+  stationReportTerminalPollMs: 2000,
 };

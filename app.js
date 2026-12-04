@@ -295,6 +295,352 @@ window.MachTileAppUpdate = {
   present: machtilePresentPendingAppUpdate,
 };
 
+// ============================================================================================
+// 上方「重新整理＋最後更新時間＋自動更新」＋新版本提示搬上方列（owner 2026-12-04「重新整理和更新提示一起做」）。
+// config.enableDataRefreshControls 預設關：關＝不建任何 DOM、不排任何計時器、不多發任何請求（machtileStartDataRefreshControls 直接 return）。
+// 純邏輯（閘門／stale／排程延遲／時間格式）在 dataRefreshCore.js；這裡只做接線。
+//
+// owner 2026-12-04 第二輪定案（自動更新規則＋三項提速）：
+//   • 平時不主動更新；只在 ①剛登入（開機整包載入本來就會 mark）②畫面開著有人看時每 2 分鐘
+//     （config.autoDataRefreshMs，預設 120000，可調；0＝只留手動鈕）③送出數字之後 更新；背景分頁不更新。
+//   • ②的更新走「輕量更新」machtileLightRefreshCards：只讀主卡片必要的讀取＋卡片已報數量（約 6 個請求）、
+//     只重畫卡片牆——不跑整包 loadFromSupabase、不呼叫 renderAll（不發它帶出的 quality_checks／
+//     unified_event_list，也不重設 selectedOrder／篩選／分頁／捲動）。
+//   • ③單台報工沿用 machtileSingleStationReportAppliedUi＋machtileRefreshCardAfterReportApplied（補 mark）；
+//     批次／組裝報工套用後補一次輕量更新。
+//   • 手動「重新整理」鈕＝完整更新（deferSecondary：主卡片回來先畫，次要背景補）。
+// ============================================================================================
+const machtileDataRefreshCore = window.MachTileDataRefreshCore || null;
+const machtileDataRefresh = {
+  started: false,
+  inFlight: false,   // 手動鈕的整包重抓在飛（loadFromSupabase 其他觸發不計）
+  lightInFlight: false,  // 輕量更新（machtileLightRefreshCards）在飛
+  lightPromise: null,    // 進行中的輕量更新 promise（手動鈕開跑前先等它收尾，避免兩條重抓互蓋）
+  lastSuccessAt: 0,  // 上次主資料成功讀到的時間；0＝還沒成功過
+  lastFailureAt: 0,  // 上次「請求失敗」的時間（LOW-3；成功即清零）。被 busy／隱藏擋住不算，不設這個
+  autoTimer: null,
+  staleTimer: null,
+};
+
+function machtileDataRefreshTvMode() {
+  return new URLSearchParams(window.location.search).get("view") === "tv";
+}
+
+// machtileAppIsBusy 原本沒涵蓋、但對話窗關著也持續存在的「等工廠回應」狀態（2026-12-04 自動重新整理補上）。
+// MED-1（第三輪）之後這些只進下面的 machtileDataRefreshBusy（資料更新用），不進 machtileAppIsBusy——
+// 新版本提示／更新鈕／TV 自動重載的閘門跟主線一字不差，pending 指令不會延後新版本提示。
+//   • 站別指令（開工／停工／完工）送出後等結果，含重新整理後 restore 的背景輪詢（machtileStationCmd.pending）；
+//     過了用戶端解鎖時間（CLIENT_UNLOCK_MS）而且伺服器不是 claimed → 按鈕本來就解鎖，這裡跟著不算 busy。
+//   • 完工關站送出後、RPC 回來前的同步防雙按鎖（submittingClose）與一鍵開工送出中（machtileInstantStartPending）。
+//   • 換道次（已開工 machtileSwitchStarted／數量一起搬 machtileSwitchMove）與退回接單（machtileReturnClaim）等結果；
+//     各自的 Locks() 本來就是按鈕鎖的同一套（旗標關＝false、解鎖後不算）。
+//   • 待做池接單／退回送出中（dispatchPoolState.claimBusy）；抽屜開著本身已是 role="dialog"（machtileVisibleDialogOpen 涵蓋）。
+function machtileDataRefreshCommandsBusy() {
+  const cmdCore = machtileStationCmdCore;
+  const now = Date.now();
+  const stationPendingBusy = Object.values(machtileStationCmd?.pending || {}).some((record) => {
+    if (!record) return false;
+    const unlocked = cmdCore?.lockReleased?.(record.startedAt, now) === true
+      && cmdCore?.releasedNote?.(String(record.lastStatus || ""))?.unlock === true;
+    return !unlocked;
+  });
+  if (stationPendingBusy) return true;
+  if ((machtileStationCmd?.submittingClose?.size || 0) > 0) return true;
+  if (Object.keys(machtileInstantStartPending || {}).length > 0) return true;
+  if (Object.keys(machtileSwitchStarted?.pending || {}).some((code) => machtileSwitchStartedLocks(code))) return true;
+  if (Object.keys(machtileSwitchMove?.pending || {}).some((code) => machtileSwitchMoveLocks(code))) return true;
+  if (Object.keys(machtileReturnClaim?.pending || {}).some((code) => machtileReturnClaimLocks(code))) return true;
+  if (String(machtileDispatchPoolState?.claimBusy || "") !== "") return true;
+  return false;
+}
+
+// 資料更新專用的 busy（MED-1，2026-12-04 第三輪）：machtileAppIsBusy（與主線一字不差）＋上面這些
+// 「等工廠回應」狀態。自動更新／手動「重新整理」鈕／輕量更新用這個判斷；新版本提示／更新鈕／TV 自動重載
+// 的閘門 machtileAppIsBusy 不含這些——旗標全關時行為與主線完全一樣（pending 指令不會延後新版本提示）。
+function machtileDataRefreshBusy() {
+  return machtileAppIsBusy() || machtileDataRefreshCommandsBusy();
+}
+
+function machtileDataRefreshStampText(atMs) {
+  if (!Number.isFinite(atMs) || atMs <= 0) return machtileTranslate("data_refresh_never");
+  return machtileTranslate("data_refresh_last_updated", { time: machtileDataRefreshCore?.formatTime?.(atMs) || "" });
+}
+
+// 只更新文字與 is-stale class，不發任何請求（staleTimer 每 30 秒呼叫）。
+function machtileDataRefreshRenderStamp() {
+  const stamp = document.getElementById("machtileDataRefreshedAt");
+  if (!stamp) return;
+  const last = machtileDataRefresh.lastSuccessAt;
+  stamp.textContent = machtileDataRefreshStampText(last);
+  stamp.classList.toggle("is-stale", machtileDataRefreshCore?.isStale?.(last, Date.now()) === true);
+  stamp.hidden = false;
+}
+
+function machtileDataRefreshSetRunning(running) {
+  const button = document.getElementById("machtileDataRefreshBtn");
+  if (!button) return;
+  button.disabled = running;
+  button.classList.toggle("is-running", running);
+  button.setAttribute("aria-busy", running ? "true" : "false");
+  const label = button.querySelector("span");
+  if (label) label.textContent = machtileTranslate(running ? "data_refresh_running" : "data_refresh_button");
+}
+
+function machtileDataRefreshAutoState() {
+  return {
+    enabled: config.enableDataRefreshControls === true,
+    intervalMs: Number(config.autoDataRefreshMs),
+    visible: document.visibilityState === "visible",
+    source: state.source,
+    signedIn: machtileSessionActive(),
+    tv: machtileDataRefreshTvMode(),
+    inFlight: machtileDataRefresh.inFlight || machtileDataRefresh.lightInFlight === true,
+    busy: machtileDataRefreshBusy(),
+    lastSuccessAt: machtileDataRefresh.lastSuccessAt,
+    now: Date.now(),
+  };
+}
+
+// 定時自動更新（2026-12-04 第二輪）：走輕量更新——只補卡片牆，不跑整包 loadFromSupabase、不 renderAll。
+function machtileDataRefreshAutoTick() {
+  if (machtileDataRefreshCore?.shouldAutoRefresh?.(machtileDataRefreshAutoState()) !== true) return;
+  void machtileLightRefreshCards();
+}
+
+// 動態 setTimeout 排程：成功後剛好一個 interval 到期；到期但被擋（隱藏／busy）時以 min(interval, 15s) 重試。
+// 每次成功、每次 tick、回到可見都會重排，不累積。
+function machtileDataRefreshScheduleAuto() {
+  if (machtileDataRefresh.autoTimer) { clearTimeout(machtileDataRefresh.autoTimer); machtileDataRefresh.autoTimer = null; }
+  if (config.enableDataRefreshControls !== true) return;
+  const intervalMs = Number(config.autoDataRefreshMs);
+  const delay = machtileDataRefreshCore?.nextDelayMs?.({ intervalMs, lastSuccessAt: machtileDataRefresh.lastSuccessAt,
+    lastFailureAt: machtileDataRefresh.lastFailureAt, now: Date.now() }) || 0;
+  if (!(delay > 0)) return;   // autoDataRefreshMs＝0 → 只留手動鈕，不排程
+  machtileDataRefresh.autoTimer = window.setTimeout(() => {
+    machtileDataRefresh.autoTimer = null;
+    machtileDataRefreshAutoTick();
+    machtileDataRefreshScheduleAuto();
+  }, delay);
+}
+
+// 手動「重新整理」鈕＝完整更新：loadFromSupabase(deferSecondary) 內部就會 renderAll（主卡片回來先畫、
+// 結束轉圈，約 1 秒看到卡片更新），次要讀取照舊在背景補齊，不會因為某個次要讀取慢讓按鈕轉好幾分鐘。
+// （自動更新不再走這裡——改走上面的輕量更新。）失敗跳 toast、不重畫畫面。
+async function machtileDataRefreshRun() {
+  if (config.enableDataRefreshControls !== true || machtileDataRefresh.inFlight) return false;
+  if (machtileDataRefreshBusy()) {
+    showToast(machtileTranslate("data_refresh_busy"));
+    return false;
+  }
+  if (machtileDataRefresh.lightPromise) {
+    await machtileDataRefresh.lightPromise.catch(() => {});   // 等進行中的輕量更新收尾（很快），避免兩條重抓互蓋
+    if (machtileDataRefreshBusy()) {
+      showToast(machtileTranslate("data_refresh_busy"));
+      return false;
+    }
+  }
+  machtileDataRefresh.inFlight = true;
+  machtileDataRefreshSetRunning(true);
+  try {
+    await loadFromSupabase({ preserveDepartmentOnFailure: true, deferSecondary: true });
+    machtileDataRefreshMarkSuccess();
+    return true;
+  } catch (error) {
+    console.warn("data refresh failed; keeping the last paint on screen", error);
+    machtileDataRefresh.lastFailureAt = Date.now();   // LOW-3：請求失敗 → 下一次退回 autoDataRefreshMs 間隔（不是每 15 秒打一次）
+    showToast(machtileTranslate("data_refresh_failed"));
+    return false;
+  } finally {
+    machtileDataRefresh.inFlight = false;
+    machtileDataRefreshSetRunning(false);
+    machtileDataRefreshScheduleAuto();
+  }
+}
+
+// ── HIGH-1(a)（2026-12-04 第三輪）：輕量更新要保留的「次要工作寫在 order 物件上」的欄位 ──
+// 這些欄位由 machtileStartDeferredLoads 的 card-details 次要工作（含 returnClaim 的 heldPoolKey 讀取）補上，
+// 輕量更新不重跑那些讀取；換進新物件前要照同一道工序把舊值搬過來，否則：
+//   （dispatchPoolStatus／heldPoolKey 第五輪起不搬：它們跟機台與工廠確認進度有關，舊值會過期或跟錯機台，
+//    改成輕量更新在換 state 之前對暫存的新物件重讀，見 machtileLightRefreshCards。）
+//   pureCycleSec／machineTimeSource／baselineCycleSec（machtileLoadCardMachineTimes）→ 預估時間與預填週期秒數退回；
+//   drawingNo／partNo（machtileLoadCardLoadUnload）→ view 沒有這兩欄，會退成空白；
+//   stationStep／processType（machtileLoadCardActivity）→ 道次／類型跟著消失（view 列的這兩欄本來就靠次要工作補）。
+// appDone／done／progressSource 也由次要工作（machtileLoadCardLegacyProgress）寫，但輕量更新換完 state 後自己會
+// 重跑同一支讀取重算（跟整包載入同一口徑），不搬——搬了反而讓舊的 appDone 蓋掉新讀到的 qty_completed。
+const MACHTILE_DEFERRED_CARD_FIELDS = ["pureCycleSec", "machineTimeSource",
+  "baselineCycleSec", "drawingNo", "partNo", "stationStep", "processType"];
+
+// 以 processId＋機台代號為主鍵（machtileAssignedCardProcess 用 processId 認「同一道工序」；view 列沒有 processId 時退用工單號；
+// 機台不同＝工序被改掛別台，不搬——order.machine 就是 machine_name／machine_code）。
+// 新物件自己有值（view 原生欄位）就不覆蓋；舊物件對不到（新出現的工單）＝維持未補狀態，等下一次整包載入的次要工作補。
+function machtileCarryKey(order) {
+  const base = String(order?.processId || order?.id || "");
+  return base ? `${base}|${String(order?.machine || "").trim().toUpperCase()}` : "";
+}
+function machtileCarryDeferredCardFields(previousOrders, nextOrders) {
+  if (!Array.isArray(previousOrders) || !Array.isArray(nextOrders) || !previousOrders.length) return;
+  const previousByKey = new Map();
+  for (const order of previousOrders) {
+    const key = machtileCarryKey(order);
+    if (key) previousByKey.set(key, order);
+  }
+  for (const order of nextOrders) {
+    const key = machtileCarryKey(order);
+    const previous = key ? previousByKey.get(key) : null;
+    if (!previous) continue;
+    for (const field of MACHTILE_DEFERRED_CARD_FIELDS) {
+      if ((order[field] === undefined || order[field] === null || order[field] === "") && previous[field] != null && previous[field] !== "") {
+        order[field] = previous[field];
+      }
+    }
+  }
+}
+
+// ── 輕量更新（owner 2026-12-04 第二輪）：自動（定時／回到可見）與批次／組裝報工套用後的「只補卡片牆」路徑 ──
+// 不呼叫 loadFromSupabase（不跑次要讀取：排程／路線／事件／池子…），也不呼叫 renderAll（不發它帶出的
+// quality_checks＋unified_event_list，不重設 selectedOrder／分頁／捲動）。只讀：
+//   ① rpc/machine_department_context（force，跟主路徑同一個授權來源）
+//   ② v_work_order_cards ③ v_machine_management_cards ④ cnc_programs（以上三個與主路徑同一個查詢字串）
+//   ⑤ work_order_processes（已指派製程，200/頁）
+//   ⑥ rpc/batch_report_progress（卡片「已報數量」，照 machtileRefreshCardAfterReportApplied 的既有做法）
+// 全部先讀到暫存（stage），成功才換進 state、只重畫卡片牆（renderStats／renderFilters／renderWorkOrders）。
+// 失敗＝靜默捨棄：不清畫面、不動 state（特別是不走 machtileLoadMachineMasters strict 失敗會清空 workOrders 的分支）。
+// 結果回來時若使用者開始操作（machtileDataRefreshBusy 變 true）或中途有人跑了整包載入（generation 變了）→ 這次結果不套用。
+async function machtileLightRefreshCards() {
+  if (config.enableDataRefreshControls !== true) return false;
+  if (state.source !== "supabase" || machtileDataRefresh.lightInFlight) return false;
+  // HIGH-1(b)（第三輪）：整包載入（含開機）的次要工作還沒收尾（machtileDeferredLoadsSettled）時不跑輕量更新——
+  // 那些次要工作補的是它們開始時抓到的舊陣列，這時換 state 會把還沒補完的欄位蓋掉。當作被擋：
+  // lastSuccessAt 不動，排程照既有被擋規則短重試（15 秒後再試）。
+  if (machtileDeferredLoadsSettled !== true) return false;
+  const generation = machtileDeferredLoadGeneration;
+  machtileDataRefresh.lightInFlight = true;
+  const run = (async () => {
+    try {
+      await machtileResolveAppUserId();
+      await machtileLoadDepartmentAccess({ readOnly: true, force: true });
+      const masterStage = {};
+      const [rows] = await Promise.all([
+        supabaseFetch(MACHTILE_WORK_ORDER_CARDS_URL),
+        machtileLoadMachineMasters(masterStage),   // stage 模式：讀到暫存、失敗 throw（不走清空 state 的 strict 分支）
+      ]);
+      if (!Array.isArray(rows)) throw new Error("v_work_order_cards response invalid");
+      const nextOrders = rows.map(normalizeOrder);
+      await machtileLoadCncProgramsForCards(nextOrders);   // stage 模式：裝飾暫存的新 workOrders（失敗照主路徑容忍）
+      const stage = { workOrders: nextOrders, assignedCardOrders: null, cardProcessReadAt: 0, cardProcessError: "" };
+      await machtileLoadAssignedCardProcesses(stage);      // stage 模式：讀到暫存、失敗 throw
+      // 到這裡全部成功。套用前再檢查一次：有人開始操作（busy）、跑了整包載入（generation 變了）、
+      // 或整包載入正好又開始（settled 翻回 false）→ 整批丟掉，不重畫使用者正在操作的卡片／表單（下一次 tick 或手動鈕會再來）。
+      // 第五輪：池列狀態（dispatchPoolStatus）與接單鍵（heldPoolKey）每次對「暫存的新物件」重讀，成功才換 state——
+      // 不從舊物件搬（舊值會跟錯機台、或在工廠確認後繼續鎖著）。有帶池列鍵的卡（或 enableReturnClaim 開且有待開工的卡，
+      // 接單鍵走 RPC 不靠池列鍵）才讀；沒有就不多發請求。讀取函式在 stage 模式下失敗不 throw，改在 stage 上記 poolStatusFailed／
+      // heldKeysFailed——這裡當整輪失敗（走下面 catch：不換 state、不重畫、退避）。
+      const stagedCards = Array.isArray(stage.assignedCardOrders) ? stage.assignedCardOrders : [];
+      if (stagedCards.some(order => order.dispatchPoolSourceKey) || (machtileReturnClaimEnabled() && stagedCards.some(order => order.processStatus === "pending"))) {
+        await machtileLoadAssignedDispatchPoolStatuses(generation, false, stage);
+        if (stage.poolStatusFailed || stage.heldKeysFailed) throw new Error("light refresh: dispatch pool status / held pool key read failed");
+      }
+      if (machtileDataRefreshBusy() || generation !== machtileDeferredLoadGeneration || machtileDeferredLoadsSettled !== true) return false;
+      // HIGH-1(a)：換 state 前，把舊物件上由次要工作補的欄位搬到新物件（同一道工序才算同一張卡；欄位清單見上）。
+      const previousWorkOrders = state.workOrders;
+      const previousAssignedCardOrders = state.assignedCardOrders;
+      state.workOrders = stage.workOrders;
+      state.machineMasters = masterStage.machineMasters;
+      state.assignedCardOrders = stage.assignedCardOrders;
+      machtileCarryDeferredCardFields(previousWorkOrders, state.workOrders);
+      machtileCarryDeferredCardFields(previousAssignedCardOrders, state.assignedCardOrders);
+      state.cardProcessError = stage.cardProcessError;
+      if (stage.cardProcessReadAt) state.cardProcessReadAt = stage.cardProcessReadAt;
+      machtileSyncPendingClaimPoll();   // 池列狀態已換成這次新讀到的；待確認輪詢照新卡片重排
+      // 卡片「已報數量」：同一支 batch_report_progress（讀失敗＝保留 App 數量，照既有容忍不擋重畫）。
+      const progressApplied = await machtileLoadCardLegacyProgress(generation);
+      if (progressApplied === false || generation !== machtileDeferredLoadGeneration) return true;   // 主資料已換新；重畫留給進行中的整包載入
+      if (machtileDataRefreshBusy()) return true;   // LOW-2：最後重畫前再查一次 busy——state 已換新，畫面留給下一次（被擋＝短重試）
+      deriveMachines();
+      renderStats();
+      renderFilters();
+      renderWorkOrders();
+      machtileDataRefreshMarkSuccess();
+      return true;
+    } catch (error) {
+      console.warn("light refresh failed; keeping the last paint on screen", error);
+      machtileDataRefresh.lastFailureAt = Date.now();   // LOW-3：請求失敗 → 下一次退回 autoDataRefreshMs 間隔（不是每 15 秒打一次）
+      return false;
+    } finally {
+      machtileDataRefresh.lightInFlight = false;
+      machtileDataRefresh.lightPromise = null;
+      machtileDataRefreshScheduleAuto();
+    }
+  })();
+  machtileDataRefresh.lightPromise = run;
+  return run;
+}
+
+// 每次 loadFromSupabase 成功（不論誰觸發）或輕量更新成功換進新主資料都會走到這裡；
+// 旗標關時只記時間，不動 DOM、不排 timer。
+function machtileDataRefreshMarkSuccess() {
+  machtileDataRefresh.lastSuccessAt = Date.now();
+  machtileDataRefresh.lastFailureAt = 0;   // LOW-3：成功讀到 → 清掉失敗退避，排程回到正常 interval
+  if (config.enableDataRefreshControls !== true) return;
+  machtileDataRefreshRenderStamp();
+  machtileDataRefreshScheduleAuto();
+}
+
+// 旗標開才建 DOM（旗標關＝index.html 靜態結構與現在完全一樣）。
+// 放 .topbar-actions 最前面（語言選單之前）：重新整理是平板上最常用的資料操作，放最左邊位置固定、
+// 也和右側帳號／管理控制分開；新版本提示緊跟在旁邊，湊成「資料新鮮度」一組。
+function machtileDataRefreshEnsureTopbarUi() {
+  const actions = document.querySelector(".topbar-actions");
+  if (!actions || document.getElementById("machtileDataRefreshBtn")) return;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "machtileDataRefreshBtn";
+  button.className = "topbar-refresh";
+  button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><polyline points="21 3 21 9 15 9"></polyline></svg>'
+    + `<span data-i18n="data_refresh_button">重新整理</span>`;
+  button.addEventListener("click", () => { void machtileDataRefreshRun(); });
+  const stamp = document.createElement("span");
+  stamp.id = "machtileDataRefreshedAt";
+  stamp.className = "topbar-refreshed-at";
+  stamp.hidden = true;   // 初始屬性；start 後 renderStamp 立即顯示「尚未更新」，第一次成功載入換成時間
+  actions.insertBefore(stamp, actions.firstChild);
+  actions.insertBefore(button, stamp);
+  // 新版本提示搬進上方列：沿用同一個 #appUpdateCard 節點（#appUpdateButton 的既有事件、busy 時隱藏的行為都不變），
+  // 只改 class＋搬位置；旗標關時這段不執行，卡片維持右下角 fixed 原樣。
+  const card = document.getElementById("appUpdateCard");
+  if (card) {
+    card.classList.add("is-topbar");
+    actions.insertBefore(card, stamp);
+  }
+  window.MachTileI18n?.applyDocument(document);
+}
+
+function machtileStartDataRefreshControls() {
+  if (config.enableDataRefreshControls !== true) return;   // 旗標關＝零 DOM、零計時器、零新請求
+  if (machtileDataRefresh.started) return;
+  machtileDataRefresh.started = true;
+  machtileDataRefreshEnsureTopbarUi();
+  machtileDataRefreshRenderStamp();
+  machtileDataRefreshScheduleAuto();
+  // 每 30 秒重算 stale（只改 class，不發請求）
+  machtileDataRefresh.staleTimer = window.setInterval(machtileDataRefreshRenderStamp,
+    machtileDataRefreshCore?.STALE_RECHECK_MS || 30 * 1000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    if (machtileDataRefreshCore?.shouldRefreshOnVisible?.(machtileDataRefreshAutoState()) === true) {
+      void machtileLightRefreshCards();   // 回到可見＝輕量更新（只補卡片牆）
+    }
+    machtileDataRefreshScheduleAuto();
+  });
+}
+
+window.MachTileDataRefresh = {
+  run: machtileDataRefreshRun,
+  runLight: machtileLightRefreshCards,
+  renderStamp: machtileDataRefreshRenderStamp,
+  state: machtileDataRefresh,
+};
+
 let machtileHmcFixedHost = null;
 let machtileHmcPartCatalog = null;
 function machtileGetHmcFixedHost() {
@@ -10663,8 +11009,10 @@ function normalizeOrder(row) {
   };
 }
 
-async function machtileLoadCncProgramsForCards() {
-  if (!state.workOrders.length) return;
+// orders（選填）＝輕量更新要裝飾的「暫存新 workOrders」；沒帶＝照舊裝飾 state.workOrders（整包載入路徑）。
+async function machtileLoadCncProgramsForCards(orders = null) {
+  const targets = orders || state.workOrders;
+  if (!targets.length) return;
   try {
     const rows = await supabaseFetch("cnc_programs?select=id,work_order_id,version,sha256,file_path,uploaded_by,uploaded_at,same_as_previous&work_order_id=not.is.null&is_active=eq.true&order=uploaded_at.desc&limit=2000");
     const latestByOrder = new Map();
@@ -10672,7 +11020,7 @@ async function machtileLoadCncProgramsForCards() {
       const key = String(program.work_order_id || "");
       if (key && !latestByOrder.has(key)) latestByOrder.set(key, program);
     });
-    state.workOrders.forEach((order) => {
+    targets.forEach((order) => {
       const program = latestByOrder.get(String(order.workOrderId || ""));
       if (!program) return;
       const metadata = globalThis.MachTileCncProgramUploadCore?.cardMetadata?.(program) || {};
@@ -10715,15 +11063,20 @@ function normalizeMachineMaster(row) {
   };
 }
 
-async function machtileLoadMachineMasters() {
+// stage（選填）＝輕量更新的暫存物件：讀到 stage.machineMasters、失敗直接 throw 給呼叫端整批捨棄，
+// 絕不走 strict 失敗會清空 state.workOrders 的 fail-closed 分支（那條只屬於整包 loadFromSupabase）。
+async function machtileLoadMachineMasters(stage = null) {
   try {
     const machineRows = await supabaseFetch("v_machine_management_cards?select=*&order=display_order.asc,machine_code.asc");
-    state.machineMasters = Array.isArray(machineRows) ? machineRows.map(normalizeMachineMaster) : [];
+    let machineMasters = Array.isArray(machineRows) ? machineRows.map(normalizeMachineMaster) : [];
     if (machtileStrictMode() && machtileDepartmentAccess && !machtileDepartmentAccess.all_departments && !machtileDepartmentUnrestricted()) {
       const permitted = machtileAvailableDepartments();
-      state.machineMasters = state.machineMasters.filter(machine => permitted.includes(normalizedMachineDepartment(machine)));
+      machineMasters = machineMasters.filter(machine => permitted.includes(normalizedMachineDepartment(machine)));
     }
+    if (stage) stage.machineMasters = machineMasters;
+    else state.machineMasters = machineMasters;
   } catch (error) {
+    if (stage) throw error;
     if (machtileStrictMode()) {
       state.machineMasters = []; state.machines = []; state.workOrders = [];
       throw new Error("機台清單讀取失敗，已停用機台操作；請重新整理。");
@@ -10844,6 +11197,9 @@ function machtileStartDeferredLoads(generation) {
   return machtileBackgroundLoadPromise;
 }
 
+// 整包 loadFromSupabase 與輕量更新（machtileLightRefreshCards）共用同一個工單卡讀取字串，兩邊不會漂移。
+const MACHTILE_WORK_ORDER_CARDS_URL = "v_work_order_cards?select=*&order=due_date.asc,work_order_no.asc";
+
 async function loadFromSupabase({ preserveDepartmentOnFailure = false, deferSecondary = false } = {}) {
   const generation = ++machtileDeferredLoadGeneration;
   machtileDeferredLoadsSettled = false;
@@ -10852,7 +11208,7 @@ async function loadFromSupabase({ preserveDepartmentOnFailure = false, deferSeco
   await machtileLoadDepartmentAccess({ readOnly: true, force: true });
   machtileHistoryRealRows = null;
   const [rows] = await Promise.all([
-    supabaseFetch("v_work_order_cards?select=*&order=due_date.asc,work_order_no.asc"),
+    supabaseFetch(MACHTILE_WORK_ORDER_CARDS_URL),
     machtileLoadMachineMasters(),
   ]);
   if (!Array.isArray(rows)) throw new Error("v_work_order_cards response invalid");
@@ -10872,6 +11228,9 @@ async function loadFromSupabase({ preserveDepartmentOnFailure = false, deferSeco
   }
   machtileStartDeferredLoads(generation);
   if (!deferSecondary) await machtileBackgroundLoadPromise;
+  // 2026-12-04 上方「最後更新時間」：不論誰觸發，主資料成功讀到就在這裡記時間（旗標關＝只記時間，不動 DOM／timer）。
+  // LOW-1（第三輪）：記時間／重排 timer 只是簿記——丟例外不能讓成功的載入變 reject。
+  try { machtileDataRefreshMarkSuccess(); } catch (error) { console.warn("data refresh success bookkeeping failed; load stays applied", error); }
 }
 
 // Full routing is independent of the cards view (which only contains active station rows).
@@ -11258,6 +11617,9 @@ function machtileRunCardRefreshAfterReport() {
   void Promise.resolve().then(() => machtileLoadCardLegacyProgress(generation)).then((applied) => {
     if (applied === false || generation !== machtileDeferredLoadGeneration) return;
     machtileRefreshCardSections();
+    // 報工套用後的卡片更新（2026-12-04 第二輪）：這條路不走 loadFromSupabase，「最後更新」時間戳在這裡自己補 mark
+    //（跟 loadFromSupabase 成功尾端的 machtileDataRefreshMarkSuccess 同一口徑；旗標關＝只記時間）。
+    machtileDataRefreshMarkSuccess();
   }).catch((error) => console.warn("card progress refresh after report failed; keeping the last result", error))
     .finally(() => {
       refresh.inFlight = false;
@@ -11274,7 +11636,8 @@ function machtileCardQtyOverlayRemove(machineCode) {
 
 // Separate per-process read model for machine cards only. Do not change the
 // one-row-per-work-order view used by the schedule board/attention center.
-function machtileAssignedCardProcess(row) {
+// existingOrders（選填）＝輕量更新的「暫存新 workOrders」（對應整包路徑裡 state.workOrders 已先換新的那一份）。
+function machtileAssignedCardProcess(row, existingOrders = null) {
   const wo = row.work_orders;
   const machine = row.machines;
   if (!wo || !machine) throw new Error("工序的工單或機台資料不完整");
@@ -11286,7 +11649,7 @@ function machtileAssignedCardProcess(row) {
     machine_name: machine.machine_code, qty_completed: row.qty_completed });
   // Preserve optional view metadata ONLY for the exact same process. A later
   // step must never inherit another machine's cycle time/program/progress.
-  const existing = (state.workOrders || []).find(o => o.processId === row.id);
+  const existing = (existingOrders || state.workOrders || []).find(o => o.processId === row.id);
   if (existing) {
     for (const key of ["programName", "programVersion", "previousProgramVersion", "programHash", "previousProgramHash",
       "programSameAsPrevious", "programUploadedBy", "programUploadedAt",
@@ -11318,9 +11681,10 @@ function machtileCardProcessStatusFilter() {
   return machtilePickStartAnyEnabled() ? "pending,running,abnormal,waiting_inspection,paused" : "pending,running,abnormal,waiting_inspection";
 }
 
-async function machtileLoadAssignedCardProcesses() {
-  state.assignedCardOrders = null;
-  state.cardProcessError = "";
+// stage（選填）＝輕量更新的暫存物件（{ workOrders: 暫存新 workOrders, … }）：讀到 stage.assignedCardOrders／
+// stage.cardProcessReadAt、失敗直接 throw 給呼叫端整批捨棄（不動 state、不設 cardProcessError）。
+async function machtileLoadAssignedCardProcesses(stage = null) {
+  if (!stage) { state.assignedCardOrders = null; state.cardProcessError = ""; }
   const readStartedAt = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
@@ -11334,20 +11698,27 @@ async function machtileLoadAssignedCardProcesses() {
       const rows = await supabaseFetch(`work_order_processes?select=id,tenant_id,process_order,process_name,process_type,status,off_station_at,qty_completed,queue_order,manufacture_ii_id,simulation_id,work_orders!inner(id,work_order_no,part_no,part_name,quantity,due_date,status,legacy_mes_source,external_ref),machines!work_order_processes_machine_id_fkey!inner(id,machine_code)&machine_id=not.is.null&off_station_at=is.null&status=in.(${machtileCardProcessStatusFilter()})&work_orders.status=not.in.(completed,shipped,cancelled)&order=id.asc&limit=${pageSize}&offset=${page * pageSize}`, { signal: controller.signal });
       if (!Array.isArray(rows)) throw new Error("工序資料格式不正確");
       for (const row of rows) {
-        const order = machtileAssignedCardProcess(row);
+        const order = machtileAssignedCardProcess(row, stage ? stage.workOrders : null);
         if (order) {
           byId.set(order.processId, order);
           if (row.queue_order != null) machtileScheduleState.queueOrderByProcess.set(row.id, row.queue_order);
         }
       }
       if (rows.length < pageSize) {
-        state.assignedCardOrders = [...byId.values()];
-        state.cardProcessReadAt = readStartedAt;   // 本機開工／停工紀錄比這次讀取舊 → 以雲端為準
+        const assignedCardOrders = [...byId.values()];
+        if (stage) {
+          stage.assignedCardOrders = assignedCardOrders;
+          stage.cardProcessReadAt = readStartedAt;
+        } else {
+          state.assignedCardOrders = assignedCardOrders;
+          state.cardProcessReadAt = readStartedAt;   // 本機開工／停工紀錄比這次讀取舊 → 以雲端為準
+        }
         return;
       }
     }
     throw new Error("工序資料超過讀取上限，請縮小範圍");
   } catch (error) {
+    if (stage) throw error;   // 輕量更新：讀取失敗整批捨棄，不清 state、不設 cardProcessError
     // A failed source is not an empty result. Keep the original current-step
     // view usable for cards/report/QR; do not publish partial paginated rows.
     state.assignedCardOrders = null;
@@ -11361,10 +11732,12 @@ function machtileMachineCardOrders() {
   return [...state.assignedCardOrders, ...(state.workOrders || []).filter(order => !order.machine)];
 }
 
-async function machtileLoadAssignedDispatchPoolStatuses(generation = machtileDeferredLoadGeneration, statusOnly = false) {
+// stage（選填，輕量更新用）：對 stage.assignedCardOrders 這批暫存的新物件作業（不碰 state），讀取失敗時在 stage 上記
+// poolStatusFailed／heldKeysFailed 讓呼叫端知道（仍不 throw）。不帶 stage＝與原行為逐行相同。
+async function machtileLoadAssignedDispatchPoolStatuses(generation = machtileDeferredLoadGeneration, statusOnly = false, stage = null) {
   // 「接錯了，退回」／「換道次」用的池列鍵（旗標關＝不叫）：跟下面的池列狀態同時讀、兩個都回來才算載入完；它只寫 order.heldPoolKey
-  if (!statusOnly && machtileReturnClaimEnabled()) { await Promise.all([machtileReturnClaimLoadHeldPoolKeys(generation), machtileLoadAssignedDispatchPoolStatuses(generation, true)]); return; }
-  const orders = Array.isArray(state.assignedCardOrders) ? state.assignedCardOrders : [];
+  if (!statusOnly && machtileReturnClaimEnabled()) { await Promise.all([machtileReturnClaimLoadHeldPoolKeys(generation, stage), machtileLoadAssignedDispatchPoolStatuses(generation, true, stage)]); return; }
+  const orders = stage ? (Array.isArray(stage.assignedCardOrders) ? stage.assignedCardOrders : []) : (Array.isArray(state.assignedCardOrders) ? state.assignedCardOrders : []);
   const keys = [...new Set(orders.map(order => order.dispatchPoolSourceKey).filter(Boolean))];
   if (!keys.length) {
     if (generation === machtileDeferredLoadGeneration) orders.forEach(order => { order.dispatchPoolStatus = ""; });
@@ -11384,6 +11757,7 @@ async function machtileLoadAssignedDispatchPoolStatuses(generation = machtileDef
   } catch (error) {
     // Fail closed: an unverified claim must never expose a return action.
     console.warn("dispatch pool assigned status unavailable; hiding return actions", error);
+    if (stage) stage.poolStatusFailed = true;
   }
 }
 
@@ -14549,6 +14923,7 @@ function machtileRenderAdminDrawer() {
       <strong>${escapeHtml(name)}</strong>
       <span>${escapeHtml(roleLabel)}${plant ? `・${escapeHtml(plant)}` : ""}</span>
     </div>
+    ${config.enableDataRefreshControls === true ? `<p class="admin-drawer-version">${escapeHtml(machtileTranslate("admin_drawer_version", { version: MACHTILE_PAGE_VERSION || "—" }))}</p>` : ""}
     <div class="admin-drawer-groups">
       ${machtileAdminDrawerGroups().map((group) => `
         <p class="admin-drawer-group-title">${escapeHtml(group.title)}</p>
@@ -16887,8 +17262,11 @@ async function machtileStartBackfillResolve(commandUuid) {
     const reportUuid = machtileStationCmdCore.startBackfillReportUuid({ tenantId: item.snap.tenantId, machineCode: item.machineCode, processId: item.snap.processId, commandUuid });
     const form = { ...context, goodQty: good, failQty: 0, failReasonCode: null, reportNote: remark, acks: [], clientGuardSnapshot: null };
     const previewArgs = core.buildSubmitArgs(form, previewUuid, true, machtileBatchState.stationReportSettings.failReasonCodesByMachine[item.machineCode] || []);
+    // B（owner 2026-12-04）：輪詢間隔讀 config.stationReportTerminalPollMs（500–5000；非法退 2000），
+    // 逾時總時間維持 180 秒（原本 90 次 × 2 秒）＝間隔縮小時次數變多。
+    const terminalPoll = machtileStationReportTerminalPoll(MACHTILE_STATION_REPORT_WAIT_TOTAL_MS);
     let preview = await machtileStationReportSubmitCommand(previewArgs); preview = Array.isArray(preview) ? preview[0] : preview;
-    if (!core.isTerminal(preview)) preview = await client.waitForTerminal(previewUuid, { intervalMs: 2000, maxAttempts: 90 });
+    if (!core.isTerminal(preview)) preview = await client.waitForTerminal(previewUuid, { intervalMs: terminalPoll.intervalMs, maxAttempts: terminalPoll.maxAttempts });
     if (preview?.command_type !== "report_preview" || preview?.status !== "previewed" || preview?.preview_result?.allowed !== true) throw Object.assign(new Error("開工補報預覽未通過"), {
       // 只有「確定被擋」才取消：預覽已完成但不允許，或預覽被拒／過期；還在跑或讀不到＝暫時問題，照舊重試
       backfillPermanent: (preview?.status === "previewed" && preview?.preview_result?.allowed === false) || ["rejected", "expired"].includes(String(preview?.status || "")),
@@ -16896,7 +17274,7 @@ async function machtileStartBackfillResolve(commandUuid) {
     const finalArgs = core.buildSubmitArgs({ ...form, clientGuardSnapshot: core.buildClientGuardSnapshot(preview) }, reportUuid, false,
       machtileBatchState.stationReportSettings.failReasonCodesByMachine[item.machineCode] || []);
     let result = await machtileStationReportSubmitCommand(finalArgs); result = Array.isArray(result) ? result[0] : result;
-    if (!core.isTerminal(result)) result = await client.waitForTerminal(reportUuid, { intervalMs: 2000, maxAttempts: 90 });
+    if (!core.isTerminal(result)) result = await client.waitForTerminal(reportUuid, { intervalMs: terminalPoll.intervalMs, maxAttempts: terminalPoll.maxAttempts });
     if (!["applied", "applied-late"].includes(core.resultCard(result).kind)) throw Object.assign(new Error("開工補報未套用"), {
       // 正式送出只在「確定被拒／過期」才取消；pending／讀不到可能稍後套用，取消會讓作業員再報一次＝重複計數，所以照舊用同一 reportUuid 重試（冪等）
       backfillPermanent: ["rejected", "expired"].includes(String(result?.status || "")),
@@ -18984,9 +19362,9 @@ function machtileReturnClaimSession() {
 // 同機台、同工單、同道次剛好一列才把它的 source_key 記在這次載入的卡片物件上（order.heldPoolKey）。
 // RPC 還沒上（404）、讀不到、等太久（沿用指令送出的逾時）、回來的不是陣列、沒有、不只一列＝空字串＝兩顆按鈕都不出，不跳訊息、不重試。
 // 這不是畫卡片的函式；除了 order.heldPoolKey 什麼都不寫。
-async function machtileReturnClaimLoadHeldPoolKeys(generation) {
+async function machtileReturnClaimLoadHeldPoolKeys(generation, stage = null) {
   if (!machtileReturnClaimEnabled()) return;
-  const orders = Array.isArray(state.assignedCardOrders) ? state.assignedCardOrders : [];
+  const orders = stage ? (Array.isArray(stage.assignedCardOrders) ? stage.assignedCardOrders : []) : (Array.isArray(state.assignedCardOrders) ? state.assignedCardOrders : []);
   let rows = null;
   if (orders.some((order) => order.processStatus === "pending")) {
     const controller = typeof AbortController === "function" ? new AbortController() : null;
@@ -18995,6 +19373,7 @@ async function machtileReturnClaimLoadHeldPoolKeys(generation) {
       rows = await supabaseFetch(`rpc/${machtileReturnClaimCore.HELD_CLAIMS_RPC}`, { method: "POST", body: "{}", signal: controller ? controller.signal : undefined });
     } catch (error) {
       console.warn("return claim: held claim lookup unavailable; hiding the buttons", error);
+      if (stage) stage.heldKeysFailed = true;
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -27331,7 +27710,17 @@ const machtileSingleStationReportState = {
 
 const MACHTILE_STATION_REPORT_PREVIEW_TIMEOUT_MS = 20000;
 const MACHTILE_STATION_REPORT_HOLD_MS = 800;
+// 報工等結果的逾時總時間（正式送出／開工補報）：原本＝waitForTerminal 90 次 × 2000ms。B（owner 2026-12-04
+// 第二輪）把間隔改成讀 config.stationReportTerminalPollMs（合法 500–5000，非法退 2000），總時間不變＝間隔縮小時次數變多。
+const MACHTILE_STATION_REPORT_WAIT_TOTAL_MS = 180000;
 let machtileStationReportPreviewTicker = null;
+
+// B：把 config.stationReportTerminalPollMs 正規化＋算出「總時間不變」的 maxAttempts（純邏輯在
+// stationReportCore.terminalPollPlan；core 沒載入時退回 2000 的等效計畫）。
+function machtileStationReportTerminalPoll(totalTimeoutMs) {
+  const plan = window.MachTileStationReportCore?.terminalPollPlan?.(config.stationReportTerminalPollMs, totalTimeoutMs);
+  return plan || { intervalMs: 2000, maxAttempts: Math.max(1, Math.ceil(Number(totalTimeoutMs) / 2000)) };
+}
 
 const machtileStationReportCore = () => (typeof window === "undefined" ? null : window.MachTileStationReportCore);
 const machtileStationReportOptions = () => ({
@@ -28522,8 +28911,10 @@ async function machtileStationReportWait(code, commandUuid, kind) {
   const flow = machtileStationReportState(row);
   const client = machtileStationReportCreateClient();
   if (!client) throw new Error("智慧報工介面尚未載入。");
-  const maxAttempts = kind === "preview" ? Math.ceil(MACHTILE_STATION_REPORT_PREVIEW_TIMEOUT_MS / 2000) : 90;
-  const result = await client.waitForTerminal(commandUuid, { intervalMs: 2000, maxAttempts });
+  // B（owner 2026-12-04）：間隔讀設定；預覽逾時 20 秒、正式送出 180 秒的總時間不變（ceil(總時間/間隔)次）。
+  const terminalPoll = machtileStationReportTerminalPoll(kind === "preview"
+    ? MACHTILE_STATION_REPORT_PREVIEW_TIMEOUT_MS : MACHTILE_STATION_REPORT_WAIT_TOTAL_MS);
+  const result = await client.waitForTerminal(commandUuid, { intervalMs: terminalPoll.intervalMs, maxAttempts: terminalPoll.maxAttempts });
   flow.result = result;
   flow.phase = core.isTerminal(result)
     ? (kind === "preview" && result.command_type === "report_preview" && result.status === "previewed" ? "previewed" : "finished")
@@ -30034,6 +30425,9 @@ async function machtileSubmitBatchReport() {
   ]);
   showToast(`${meta.label}：已送出 ${tally.sent}、待送 ${tally.queued}、失敗 ${tally.failed}`);
   await machtileLoadBatchReport(group.key);
+  // 「送出數字之後」（owner 2026-12-04 第二輪 C-4）：批次報工（智慧批次列走批次面板、舊 MES 列走 outbox）
+  // 套用後原本不會更新機台卡片——補一次輕量更新把卡片牆跟上（旗標關＝直接 return，零差異）。
+  if (tally.sent > 0 || tally.queued > 0) void machtileLightRefreshCards();
 }
 
 function machtileHandleBatchClick(event) {
@@ -32506,6 +32900,9 @@ window.addEventListener("popstate", () => {
 });
 
 machtileStartTodayTick();
+
+// 先把上方列的資料重抓控制建好（旗標開才會做事），新版本提示的呈現位置才會跟著在上方。
+machtileStartDataRefreshControls();
 
 machtileStartAppUpdateChecks();
 

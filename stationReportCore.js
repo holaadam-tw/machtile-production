@@ -37,6 +37,28 @@
   });
   const OVER_PREVIOUS_ACK = "QTY_OVER_PREVIOUS_WITH_REASON";
   const OVER_PREVIOUS_FIXED_REASONS = Object.freeze(["F01 漏報／晚報", "同一台重測"]);
+
+  // 報工等結果的輪詢間隔（owner 2026-12-04 第二輪：寫死的 2 秒改成可調，合法 500–5000，非法值退回 2000）。
+  // app.js 用 config.stationReportTerminalPollMs 餵這裡；waitForTerminal 的預設值維持 2000＝非法值的退回值。
+  const TERMINAL_POLL_DEFAULT_MS = 2000;
+  const TERMINAL_POLL_MIN_MS = 500;
+  const TERMINAL_POLL_MAX_MS = 5000;
+  function terminalPollMs(value) {
+    const pollMs = Number(value);
+    return Number.isFinite(pollMs) && pollMs >= TERMINAL_POLL_MIN_MS && pollMs <= TERMINAL_POLL_MAX_MS
+      ? pollMs
+      : TERMINAL_POLL_DEFAULT_MS;
+  }
+  // 逾時總時間不變的等待計畫：間隔縮短＝輪詢次數變多（maxAttempts＝ceil(總時間/間隔)）。
+  // 例：180000ms 逾時在 2000ms 時是 90 次（原本寫死的 90）、1000ms 時 180 次、500ms 時 360 次。
+  function terminalPollPlan(pollMs, totalTimeoutMs) {
+    const intervalMs = terminalPollMs(pollMs);
+    const total = Number(totalTimeoutMs);
+    const maxAttempts = Number.isFinite(total) && total > 0
+      ? Math.max(1, Math.ceil(total / intervalMs))
+      : Infinity;
+    return { intervalMs, maxAttempts };
+  }
   function softRejectEnabled(code, options = {}) {
     return (SOFT_REJECTS.includes(code) && (code !== OVER_PREVIOUS_ACK || options.enableOverPreviousReasonPrompt === true)) ||
       (options.enableMissingDoc4DeferAck === true && code === MISSING_DOC4_DEFER_ACK);
@@ -636,6 +658,7 @@
   return Object.freeze({
     FAIL_REASON_DEFAULTS, ALLOWED_ACKS, HARD_REJECTS, SOFT_REJECTS, MISSING_DOC4_DEFER_ACK, REPORT_SELECT, OUTSOURCE_RECEIPT_CODES,
     OVER_PREVIOUS_ACK, OVER_PREVIOUS_FIXED_REASONS, softRejectEnabled, overPreviousReportNote,
+    TERMINAL_POLL_DEFAULT_MS, TERMINAL_POLL_MIN_MS, TERMINAL_POLL_MAX_MS, terminalPollMs, terminalPollPlan,
     ContractError, isPlainObject, reportMachineEnabled, isGuardConfig, guardConfigReportEnabled, legacyIdentityFromProjection, previewCycleTime, rateReasonableness, validateReportInput, buildSubmitArgs,
     commandReadPath, buildClientGuardSnapshot, isTerminal, resultCard, reportLimitHint, firstStepOverrunNotice, retryWithAck, retryPreviewWithAck,
     QTY_FIX_CODES, quantityLimitBlock,

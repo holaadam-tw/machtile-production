@@ -586,6 +586,10 @@ async function machtileAsmSubmit(processId) {
   machtileAsm.results.set(processId, outcome);
   if (outcome?.tone === "ok") showToast(outcome.text);
   machtileAsmRender();
+  // 「送出數字之後」（owner 2026-12-04 第二輪 C-4）：組裝報工套用後原本只更新組裝面板自己的進度，
+  // 機台卡片（F01/G01/H01）不會動——這裡補一次輕量更新（app.js；旗標關＝直接 return，零差異）。
+  // 放在送出整段收尾（busy 解除）之後，輕量更新回來時的 busy 檢查才不會把它丟掉。
+  void machtileLightRefreshCards();
 }
 
 async function machtileAsmConfirmAck(processId) {
@@ -607,6 +611,8 @@ async function machtileAsmConfirmAck(processId) {
   }
   machtileAsm.results.set(processId, outcome);
   machtileAsmRender();
+  // 同上：再次確認後的正式套用也補一次輕量更新（app.js；旗標關＝no-op）。
+  void machtileLightRefreshCards();
 }
 
 // ------------------------------------------------------------------ 事件
