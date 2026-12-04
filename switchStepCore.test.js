@@ -2604,13 +2604,19 @@ test("phase 3 move transport outlives the 120-second factory ceiling", () => {
   assert.ok(core.MOVE_SUBMIT_TIMEOUT_MS > 120000);
 });
 
-test("phase 3 flags: enableSwitchStepMove default false, switchStepMoveMachines default []; only a strict true turns it on (independent of phases 1 / 2)", () => {
+test("phase 3 flags: missing new-environment values fail closed; production keeps the owner-approved A05 rollout", () => {
   assert.equal(core.moveEnabled({ flag: true }), true);
   for (const flag of [undefined, false, "true", 1, null]) assert.equal(core.moveEnabled({ flag }), false, String(flag));
   assert.equal(core.moveEnabled(), false);
-  const config = fs.readFileSync(path.join(__dirname, "config.js"), "utf8");
-  assert.match(config, /\n\s*enableSwitchStepMove: false,\r?\n/);
-  assert.match(config, /\n\s*switchStepMoveMachines: \[\],\r?\n/);
+  const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
+  assert.match(app, /moveEnabled\(\{ flag: config\.enableSwitchStepMove \}\)/, "missing flag reaches the strict fail-closed core check");
+  assert.match(app, /Array\.isArray\(config\.switchStepMoveMachines\) \? config\.switchStepMoveMachines : \[\]/,
+    "missing machine list falls back to an empty allowlist");
+
+  // Owner enabled phase 3 for A05 on 2026-11-27; verify that deliberate rollout separately from safe defaults.
+  const production = fs.readFileSync(path.join(__dirname, "config.js"), "utf8");
+  assert.match(production, /\r?\n\s*enableSwitchStepMove: true,\r?\n/, "config.js production flag");
+  assert.match(production, /\r?\n\s*switchStepMoveMachines: \["A05"\],\r?\n/, "config.js production machine rollout");
 });
 
 test("phase 3 visibility: same rules as phase 2 except it needs REPORTS (card done > 0 or a report row today); the two buttons never show together", () => {
