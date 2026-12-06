@@ -15558,6 +15558,23 @@ async function machtileFreshReportedTotals(order) {
   if (adoption.sourceChanged) renderWorkOrders();
   return { goodDone: Math.max(0, Number(progress.done)), failDone: progress.legacyKnown && Number.isFinite(Number(progress.totalFail)) ? Math.max(0, Number(progress.totalFail)) : null };
 }
+
+function machtileReportedBaselineFields(order) {
+  if (config.sendReportedBaseline !== true || !order?.processId) return {};
+  const processId = String(order.processId);
+  let good = machtileBatchState.freshReportedByProcess?.get?.(processId);
+  let fail = machtileBatchState.freshFailReportedByProcess?.get?.(processId);
+  if (!Number.isInteger(good) || !Number.isInteger(fail)) {
+    const raw = machtileBatchState.progressByProcess?.get?.(processId);
+    const shown = raw && machtileBatchCore()?.displayProgress ? machtileBatchCore().displayProgress(raw) : null;
+    if (shown?.available && shown.legacyKnown) { good = shown.totalOutput; fail = shown.totalFail; }
+  }
+  return {
+    sendReportedBaseline: true,
+    expectedReportedGood: good,
+    expectedReportedFail: fail,
+  };
+}
 // 開工補報比的是機台計數：總數語意開著時基準＝已報良品＋已報不良（機台計數含不良，owner 2026-10-31）；關著維持只看良品
 function machtileStartBackfillBaseline(totals) {
   return config.reportTotalSemanticsEnabled === true ? machtileReportedCounterBaseline(totals) : totals.goodDone;
@@ -17271,7 +17288,9 @@ async function machtileStartBackfillResolve(commandUuid) {
       // 只有「確定被擋」才取消：預覽已完成但不允許，或預覽被拒／過期；還在跑或讀不到＝暫時問題，照舊重試
       backfillPermanent: (preview?.status === "previewed" && preview?.preview_result?.allowed === false) || ["rejected", "expired"].includes(String(preview?.status || "")),
       guardCode: preview?.preview_result?.guard_code || preview?.reject_code || preview?.status || "" });
-    const finalArgs = core.buildSubmitArgs({ ...form, clientGuardSnapshot: core.buildClientGuardSnapshot(preview) }, reportUuid, false,
+    const finalArgs = core.buildSubmitArgs({ ...form, clientGuardSnapshot: core.buildClientGuardSnapshot(preview),
+      sendReportedBaseline: config.sendReportedBaseline === true, expectedReportedGood: totals.goodDone,
+      expectedReportedFail: machtileReportedFailOrNull(totals) }, reportUuid, false,
       machtileBatchState.stationReportSettings.failReasonCodesByMachine[item.machineCode] || []);
     let result = await machtileStationReportSubmitCommand(finalArgs); result = Array.isArray(result) ? result[0] : result;
     if (!core.isTerminal(result)) result = await client.waitForTerminal(reportUuid, { intervalMs: terminalPoll.intervalMs, maxAttempts: terminalPoll.maxAttempts });
@@ -17288,6 +17307,12 @@ async function machtileStartBackfillResolve(commandUuid) {
     showToast(`${item.machineCode} 已補報 ${good} 件`);
   } catch (error) {
     console.warn("start backfill pending", error);
+    if (machtileStationReportCore()?.reportedBaselineChanged(error) || error?.guardCode === "REPORTED_BASELINE_CHANGED") {
+      machtileStartBackfillQueueRemove(commandUuid);
+      showToast(machtileTranslate("reported_baseline_changed"), "warn");
+      void machtileLightRefreshCards();
+      return;
+    }
     // 預覽被擋／正式送出被拒＝不是網路問題，重試也不會過；一直留在佇列會讓「報工」永遠顯示「還有報工在送出中」（11/3 現場卡死）。
     // 這種情況直接取消自動補報，讓作業員改按「報工」照畫面指示處理（收貨確認、填原因等）。
     if (error?.backfillPermanent) {
@@ -29314,7 +29339,8 @@ async function machtileStationReportSubmitFinal(code, options = {}) {
       previousOutsourceReceiptQty: receipt?.previousOutsourceReceiptQty ?? null,
       expectedDoc4Fingerprint: receipt?.expectedDoc4Fingerprint ?? null,
       reportCounterMetaRpcEnabled: config.reportCounterMetaRpcEnabled === true,
-      reportCounterMeta: flow.singleReport?.reportCounterMeta ?? null }, crypto.randomUUID(), false,
+      reportCounterMeta: flow.singleReport?.reportCounterMeta ?? null,
+      ...machtileReportedBaselineFields(order) }, crypto.randomUUID(), false,
     machtileBatchState.stationReportSettings.failReasonCodesByMachine[code] || []);
   } catch (error) { flow.error = error.message || "報工資料不完整。"; machtileRenderStationReportSurfaces(); return; }
   return machtileStationReportSendFinal(code, args, { background: true, order, autoCloseEligible: !options.batch }).catch((error) => {
@@ -29434,18 +29460,39 @@ async function machtileStationReportSendFinal(code, args, options = {}) {
     if (item && core.isTerminal(item)) { flow.result = item; flow.phase = "finished"; flow.report = item; await machtileHandleOutsourceReceiptResult(code, item, "report"); }
     else await machtileStationReportWait(code, args.p_command_uuid, "report");
   } catch (error) {
-    machtileRecordReportRecoveryDiagnostic(flow, "final-submit", error);
-    // Receipt handling can replace flow.args with a newly minted command UUID. Those commands
-    // retain the established blocked behavior and are deliberately outside uncertainty recovery.
-    const isOriginalFinal = flow.args?.p_command_uuid === args.p_command_uuid;
-    const recovered = machtileReportUncertainRecoverEnabled() && isOriginalFinal && machtileReportErrorMayBeUncertain(error)
-      ? await machtileRecoverUncertainReport(code, { ...options, deferFollowUp: true }) : false;
-    if (!recovered) machtileStationReportBlockAfterUncertainFailure(flow, error);
+    if (core.reportedBaselineChanged(error)) {
+      flow.result = { command_type: "report", status: "rejected", reject_code: "REPORTED_BASELINE_CHANGED" };
+      flow.phase = "finished";
+      flow.error = machtileTranslate("reported_baseline_changed");
+    } else {
+      machtileRecordReportRecoveryDiagnostic(flow, "final-submit", error);
+      // Receipt handling can replace flow.args with a newly minted command UUID. Those commands
+      // retain the established blocked behavior and are deliberately outside uncertainty recovery.
+      const isOriginalFinal = flow.args?.p_command_uuid === args.p_command_uuid;
+      const recovered = machtileReportUncertainRecoverEnabled() && isOriginalFinal && machtileReportErrorMayBeUncertain(error)
+        ? await machtileRecoverUncertainReport(code, { ...options, deferFollowUp: true }) : false;
+      if (!recovered) machtileStationReportBlockAfterUncertainFailure(flow, error);
+    }
   }
   // A receipt re-submit replaces the command (new uuid) inside the handler; App records and
   // finish-close must reference the command that actually reached a final result.
   const resultArgs = flow.args?.p_preview === false ? flow.args : args;
-  const applied = ["applied", "applied-late"].includes(core.resultCard(flow.result, machtileStationReportOptions())?.kind);
+  const resultCard = core.resultCard(flow.result, machtileStationReportOptions());
+  const applied = ["applied", "applied-late"].includes(resultCard?.kind);
+  if (resultCard?.kind === "baseline-changed") {
+    flow.error = machtileTranslate("reported_baseline_changed");
+    flow.preview = null;
+    const refreshOrder = options.order || machtileStationReportOrderForCode(code);
+    try {
+      const totals = await machtileFreshReportedTotals(refreshOrder);
+      machtileBatchState.freshReportedByProcess.set(String(refreshOrder.processId), totals.goodDone);
+      machtileBatchState.freshFailReportedByProcess.set(String(refreshOrder.processId), machtileReportedFailOrNull(totals));
+    } catch { /* keep the explicit refresh-required message */ }
+    await machtileStationReportSubmitPreview(code, { batch: Boolean(flow.batchOrder) });
+    flow.error = machtileTranslate("reported_baseline_changed");
+    machtileRenderStationReportSurfaces();
+    return;
+  }
   if (!machtileReportUncertainRecoverEnabled()) {
     // Keep the flag-off path byte-for-behavior identical to main, including close/overlay after
     // an App record failure and no background banner for non-background submissions.

@@ -760,4 +760,31 @@ check("quantity limit texts (zh-Hant exact, vi draft) and the 改數量 label", 
   i18n.setLanguage("zh-Hant");
 });
 
+check("reported baseline flag preserves old args and adds only a valid final pair", () => {
+  const off = core.buildSubmitArgs(validInput(), UUID_REPORT, false);
+  const on = core.buildSubmitArgs(validInput({ sendReportedBaseline: true, expectedReportedGood: 12, expectedReportedFail: 3 }), UUID_REPORT, false);
+  assert.deepEqual(Object.keys(off), Object.keys(core.buildSubmitArgs(validInput({ sendReportedBaseline: false, expectedReportedGood: 12, expectedReportedFail: 3 }), UUID_REPORT, false)));
+  assert.equal(on.p_expected_reported_good, 12);
+  assert.equal(on.p_expected_reported_fail, 3);
+  for (const values of [[12, null], [null, 3], [-1, 3], [12, -1], [1.5, 3]]) {
+    const args = core.buildSubmitArgs(validInput({ sendReportedBaseline: true, expectedReportedGood: values[0], expectedReportedFail: values[1] }), UUID_REPORT, false);
+    assert.equal("p_expected_reported_good" in args, false, String(values));
+    assert.equal("p_expected_reported_fail" in args, false, String(values));
+  }
+  const preview = core.buildSubmitArgs(validInput({ sendReportedBaseline: true, expectedReportedGood: 12, expectedReportedFail: 3 }), UUID_PREVIEW, true);
+  assert.equal("p_expected_reported_good" in preview, false);
+  assert.equal("p_expected_reported_fail" in preview, false);
+});
+
+check("reported baseline drift is terminal and cannot enter soft retry", () => {
+  const row = { command_type: "report", status: "rejected", reject_code: "REPORTED_BASELINE_CHANGED" };
+  const card = core.resultCard(row);
+  assert.equal(card.kind, "baseline-changed");
+  assert.equal(card.message, "已報數量已變更，請重新整理後再報工");
+  assert.equal(core.softRejectEnabled(row.reject_code), false);
+  assert.equal(core.reportedBaselineChanged(row), true);
+  assert.equal(core.reportedBaselineChanged(new Error("RPC failed: REPORTED_BASELINE_CHANGED")), true);
+  assert.equal(core.reportedBaselineChanged(new Error("network timeout")), false);
+});
+
 console.log("STATION_REPORT_CONTRACT PASS");

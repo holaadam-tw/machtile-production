@@ -298,12 +298,14 @@
   // operatorAppUserIds：undefined／null＝不帶 p_operator_app_user_ids（旗標關＝今天的送出內容）；
   // 陣列＝帶（可以是空陣列＝只有登入者一人）。
   function buildReportArgs(context, valid, commandUuid, { preview = true, failReasons = [], outsourceReceiptDialogEnabled = false, clientGuardSnapshot = null,
-    previousOutsourceReceiptQty = null, expectedDoc4Fingerprint = null, operatorAppUserIds = undefined } = {}) {
+    previousOutsourceReceiptQty = null, expectedDoc4Fingerprint = null, operatorAppUserIds = undefined,
+    sendReportedBaseline = false, expectedReportedGood = null, expectedReportedFail = null } = {}) {
     const core = stationCore();
     const args = core.buildSubmitArgs({ ...context, goodQty: valid.goodQty, failQty: valid.failQty, failReasonCode: valid.failReasonCode,
       reportNote: valid.note, acks: [], clientGuardSnapshot,
       outsourceReceiptDialogEnabled, previousOutsourceReceiptQty, expectedDoc4Fingerprint,
-      reportCounterMetaRpcEnabled: false, reportCounterMeta: null }, commandUuid, preview, failReasons);
+      reportCounterMetaRpcEnabled: false, reportCounterMeta: null, sendReportedBaseline,
+      expectedReportedGood, expectedReportedFail }, commandUuid, preview, failReasons);
     if (operatorAppUserIds != null) {
       if (!Array.isArray(operatorAppUserIds) || operatorAppUserIds.length > MAX_OPERATORS
         || operatorAppUserIds.some((id) => !UUID_RE.test(String(id)))) {

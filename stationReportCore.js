@@ -254,6 +254,17 @@
         throw new ContractError("INVALID_REPORT_COUNTER_META", "報工計數器資料不完整。");
       }
     }
+    // The cloud RPC migration is deployed separately. Keep preview and flag-off payloads
+    // byte-for-byte compatible; a final request gets the pair only when both displayed
+    // reported totals are known non-negative integers.
+    if (preview !== true && x.sendReportedBaseline === true) {
+      const good = x.expectedReportedGood;
+      const fail = x.expectedReportedFail;
+      if (Number.isInteger(good) && good >= 0 && Number.isInteger(fail) && fail >= 0) {
+        args.p_expected_reported_good = good;
+        args.p_expected_reported_fail = fail;
+      }
+    }
     return args;
   }
 
@@ -476,9 +487,15 @@
     if (row.status === "applied") return { kind: "applied", title: "報工完成", message: `已報工 ${Number(row.good_qty || 0)} 件（舊 MES 已更新）`, snapshot: row.legacy_snapshot || null };
     if (row.status === "rejected" && softRejectEnabled(row.reject_code, options)) return { kind: "soft", title: "需要再次確認", message: guardMessage(row.reject_code, row.reject_message, "此筆報工遇到軟性提醒。"), code: row.reject_code, guardLabel: GUARD_LABELS[row.reject_code] || "報工條件需確認", snapshot: row.legacy_snapshot || null };
     if (row.status === "rejected" && row.reject_code === "LEGACY_APPLIED_LATE") return { kind: "applied-late", title: "舊 MES 已記錄，請勿重送", message: "舊 MES 已記這筆報工（回報太晚），不要再按；請到電子紙或 Factory 確認。", snapshot: row.legacy_snapshot || null };
+    if (row.status === "rejected" && row.reject_code === "REPORTED_BASELINE_CHANGED") return { kind: "baseline-changed", title: "已報數量已變更", message: "已報數量已變更，請重新整理後再報工", code: row.reject_code };
     if (row.status === "rejected") return { kind: HARD_REJECTS.includes(row.reject_code) ? "hard" : "rejected", title: "報工未送入舊 MES", message: guardMessage(row.reject_code, row.reject_message), code: row.reject_code || "", previousIndex: Number(row.legacy_snapshot?.report?.guard?.prev_index_sn) || null };
     if (row.status === "expired") return { kind: "hard", title: "報工已過期，未套用", message: "這筆未寫入舊 MES。請重新確認現況後再送。", code: "EXPIRED" };
     return { kind: "pending", title: "等待套用端處理", message: "結果尚未確認；請勿重複建立報工。" };
+  }
+
+  function reportedBaselineChanged(value) {
+    if (value?.reject_code === "REPORTED_BASELINE_CHANGED") return true;
+    return /(^|[^A-Z_])REPORTED_BASELINE_CHANGED([^A-Z_]|$)/.test(String(value?.message ?? value ?? ""));
   }
 
   function reportLimitHint(result) {
@@ -660,7 +677,7 @@
     OVER_PREVIOUS_ACK, OVER_PREVIOUS_FIXED_REASONS, softRejectEnabled, overPreviousReportNote,
     TERMINAL_POLL_DEFAULT_MS, TERMINAL_POLL_MIN_MS, TERMINAL_POLL_MAX_MS, terminalPollMs, terminalPollPlan,
     ContractError, isPlainObject, reportMachineEnabled, isGuardConfig, guardConfigReportEnabled, legacyIdentityFromProjection, previewCycleTime, rateReasonableness, validateReportInput, buildSubmitArgs,
-    commandReadPath, buildClientGuardSnapshot, isTerminal, resultCard, reportLimitHint, firstStepOverrunNotice, retryWithAck, retryPreviewWithAck,
+    commandReadPath, buildClientGuardSnapshot, isTerminal, resultCard, reportedBaselineChanged, reportLimitHint, firstStepOverrunNotice, retryWithAck, retryPreviewWithAck,
     QTY_FIX_CODES, quantityLimitBlock,
     findOutsourceReceiptSnapshot, outsourceReceiptCode, outsourceReceiptAction, withOutsourceReceipt, withoutOutsourceReceipt,
     refreshOutsourceReceiptPreview, confirmedPreviewReceipt, finalAfterFreshPreview, createClient, operatorMessageKey,
