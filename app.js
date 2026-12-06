@@ -15559,16 +15559,22 @@ async function machtileFreshReportedTotals(order) {
   return { goodDone: Math.max(0, Number(progress.done)), failDone: progress.legacyKnown && Number.isFinite(Number(progress.totalFail)) ? Math.max(0, Number(progress.totalFail)) : null };
 }
 
-function machtileReportedBaselineFields(order) {
+function machtileReportedBaselineFields(order, flow = null) {
   if (config.sendReportedBaseline !== true || !order?.processId) return {};
   const processId = String(order.processId);
-  let good = machtileBatchState.freshReportedByProcess?.get?.(processId);
-  let fail = machtileBatchState.freshFailReportedByProcess?.get?.(processId);
+  // 單台以作業員剛確認預覽的基準優先；批次沒有 singleReport，沿用送出前重讀的 fresh map。
+  let good = flow?.singleReport?.previewReported;
+  let fail = flow?.singleReport?.previewFailReported;
+  if (!Number.isInteger(good) || !Number.isInteger(fail)) {
+    good = machtileBatchState.freshReportedByProcess?.get?.(processId);
+    fail = machtileBatchState.freshFailReportedByProcess?.get?.(processId);
+  }
   if (!Number.isInteger(good) || !Number.isInteger(fail)) {
     const raw = machtileBatchState.progressByProcess?.get?.(processId);
     const shown = raw && machtileBatchCore()?.displayProgress ? machtileBatchCore().displayProgress(raw) : null;
     if (shown?.available && shown.legacyKnown) { good = shown.totalOutput; fail = shown.totalFail; }
   }
+  if (!Number.isInteger(good) || good < 0 || !Number.isInteger(fail) || fail < 0) return {};
   return {
     sendReportedBaseline: true,
     expectedReportedGood: good,
@@ -29340,7 +29346,7 @@ async function machtileStationReportSubmitFinal(code, options = {}) {
       expectedDoc4Fingerprint: receipt?.expectedDoc4Fingerprint ?? null,
       reportCounterMetaRpcEnabled: config.reportCounterMetaRpcEnabled === true,
       reportCounterMeta: flow.singleReport?.reportCounterMeta ?? null,
-      ...machtileReportedBaselineFields(order) }, crypto.randomUUID(), false,
+      ...machtileReportedBaselineFields(order, flow) }, crypto.randomUUID(), false,
     machtileBatchState.stationReportSettings.failReasonCodesByMachine[code] || []);
   } catch (error) { flow.error = error.message || "報工資料不完整。"; machtileRenderStationReportSurfaces(); return; }
   return machtileStationReportSendFinal(code, args, { background: true, order, autoCloseEligible: !options.batch }).catch((error) => {
@@ -29491,6 +29497,7 @@ async function machtileStationReportSendFinal(code, args, options = {}) {
     await machtileStationReportSubmitPreview(code, { batch: Boolean(flow.batchOrder) });
     flow.error = machtileTranslate("reported_baseline_changed");
     machtileRenderStationReportSurfaces();
+    if (options.background) machtileSetStationReportBackgroundStatus(machtileTranslate("reported_baseline_changed"), { error: true });
     return;
   }
   if (!machtileReportUncertainRecoverEnabled()) {

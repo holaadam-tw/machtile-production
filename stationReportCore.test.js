@@ -783,6 +783,9 @@ check("reported baseline drift is terminal and cannot enter soft retry", () => {
   assert.equal(card.message, "已報數量已變更，請重新整理後再報工");
   assert.equal(core.softRejectEnabled(row.reject_code), false);
   assert.equal(core.reportedBaselineChanged(row), true);
+  assert.equal(core.reportedBaselineChanged({ code: "REPORTED_BASELINE_CHANGED" }), true);
+  assert.equal(core.reportedBaselineChanged({ details: "REPORTED_BASELINE_CHANGED" }), true);
+  assert.equal(core.reportedBaselineChanged({ hint: "retry: REPORTED_BASELINE_CHANGED" }), true);
   assert.equal(core.reportedBaselineChanged(new Error("RPC failed: REPORTED_BASELINE_CHANGED")), true);
   assert.equal(core.reportedBaselineChanged(new Error("network timeout")), false);
 });

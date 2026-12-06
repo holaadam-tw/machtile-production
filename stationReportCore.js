@@ -494,8 +494,10 @@
   }
 
   function reportedBaselineChanged(value) {
-    if (value?.reject_code === "REPORTED_BASELINE_CHANGED") return true;
-    return /(^|[^A-Z_])REPORTED_BASELINE_CHANGED([^A-Z_]|$)/.test(String(value?.message ?? value ?? ""));
+    const fields = [value?.reject_code, value?.code, value?.details, value?.hint];
+    if (fields.some((field) => field === "REPORTED_BASELINE_CHANGED")) return true;
+    return fields.concat(value).some((field) =>
+      /(^|[^A-Z_])REPORTED_BASELINE_CHANGED([^A-Z_]|$)/.test(String(field ?? "")));
   }
 
   function reportLimitHint(result) {
