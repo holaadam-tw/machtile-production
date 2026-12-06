@@ -34,6 +34,12 @@ test("interpolates named parameters", () => {
   assert.equal(i18n.t("dispatch_pool_count", { count: 3 }), "待做池：目前 3 張可接");
 });
 
+test("reported baseline changed message exists in Chinese and Vietnamese", () => {
+  const i18n = freshI18n();
+  assert.equal(i18n.dictionaries["zh-Hant"].reported_baseline_changed, "已報數量已變更，請重新整理後再報工");
+  assert.match(i18n.dictionaries.vi.reported_baseline_changed, /thay đổi/);
+});
+
 test("simplified order detail has complete matching Chinese and Vietnamese translations", () => {
   const i18n = freshI18n();
   const source = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");

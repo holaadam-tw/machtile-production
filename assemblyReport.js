@@ -87,6 +87,14 @@ function machtileAsmReportedGood(processId) {
   return shown && shown.available ? shown.totalOutput : null;
 }
 
+function machtileAsmReportedBaseline(processId) {
+  if (config.sendReportedBaseline !== true) return {};
+  const row = machtileAsm.progressByProcess.get(String(processId));
+  const shown = row && window.MachTileBatchReportCore?.displayProgress ? window.MachTileBatchReportCore.displayProgress(row) : null;
+  if (!shown?.available || !shown.legacyKnown) return { sendReportedBaseline: true };
+  return { sendReportedBaseline: true, expectedReportedGood: shown.totalOutput, expectedReportedFail: shown.totalFail };
+}
+
 function machtileAsmOrders() {
   const core = machtileAsmCore();
   return core.ordersForStation(machtileMachineCardOrders(), machtileAsm.station).filter((o) => !machtileAsm.closed.has(String(o.processId)));
@@ -444,6 +452,10 @@ async function machtileAsmRecordAndFinish(processId, finalArgs, finalRow, ctx) {
   const reportCore = window.MachTileStationReportCore;
   const order = ctx.order;
   const card = reportCore.resultCard(finalRow);
+  if (card.kind === "baseline-changed") {
+    await machtileAsmLoadProgress([processId]);
+    return { tone: "bad", text: machtileAsmT("reported_baseline_changed") };
+  }
   if (!["applied", "applied-late"].includes(card.kind)) {
     if (card.kind === "soft") {
       machtileAsm.ack = { processId, message: machtileAsmOperatorText(card.code, true), next: () => reportCore.retryWithAck(finalArgs, card.code, crypto.randomUUID()), ctx };
@@ -571,7 +583,8 @@ async function machtileAsmSubmit(processId) {
         const receipt = receiptEnabled ? reportCore.confirmedPreviewReceipt(followed.args, followed.row) : null;
         const finalArgs = core.buildReportArgs(ctxRes.context, valid, crypto.randomUUID(), { preview: false, failReasons: machtileAsmDefectReasons(),
           outsourceReceiptDialogEnabled: receiptEnabled, clientGuardSnapshot: snapshot, operatorAppUserIds: coOperatorIds,
-          previousOutsourceReceiptQty: receipt?.previousOutsourceReceiptQty ?? null, expectedDoc4Fingerprint: receipt?.expectedDoc4Fingerprint ?? null });
+          previousOutsourceReceiptQty: receipt?.previousOutsourceReceiptQty ?? null, expectedDoc4Fingerprint: receipt?.expectedDoc4Fingerprint ?? null,
+          ...machtileAsmReportedBaseline(processId) });
         machtileAsmSetBusyText(machtileAsmT("asm_writing"));
         const done = await machtileAsmFollow(finalArgs, await machtileAsmRunReportCommand(finalArgs));
         if (done.error) throw new Error(done.error);
@@ -579,7 +592,10 @@ async function machtileAsmSubmit(processId) {
       }
     }
   } catch (error) {
-    outcome = { tone: "bad", text: `${machtileAsmT("asm_report_failed")}${machtileAsmErrorText(error)}` };
+    if (reportCore.reportedBaselineChanged(error)) {
+      await machtileAsmLoadProgress([processId]);
+      outcome = { tone: "bad", text: machtileAsmT("reported_baseline_changed") };
+    } else outcome = { tone: "bad", text: `${machtileAsmT("asm_report_failed")}${machtileAsmErrorText(error)}` };
   } finally {
     machtileAsm.busy = null;
   }
