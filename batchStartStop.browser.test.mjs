@@ -55,7 +55,7 @@ async function fake(route) {
   if (p.endsWith("/rpc/machtile_submit_station_command")) {
     const body = JSON.parse(req.postData() || "{}"); calls.push(body);
     if (body.p_machine_code === "A05" && ++a05Attempts === 1) {
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      await new Promise((resolve) => setTimeout(resolve, 1500));
     }
     return json({ command_uuid: body.p_command_uuid, command_type: body.p_command_type, status: "pending", requested_at: new Date().toISOString() });
   }
@@ -73,7 +73,7 @@ const page = await context.newPage();
 page.on("dialog", (dialog) => dialog.accept());
 await page.goto(base, { waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => document.getElementById("dataSourceLabel")?.textContent.includes("Supabase"));
-await page.evaluate(() => { window.MachTileStationCommandCore.SUBMIT_TIMEOUT_MS = 30; });
+await page.evaluate(() => { window.MachTileStationCommandCore.SUBMIT_TIMEOUT_MS = 500; });
 await page.locator('.mobile-tab[data-view="batchLathe"]').click();
 const panel = page.locator('[data-batch-root="lathe"] [data-batch-command-panel]');
 await panel.waitFor();

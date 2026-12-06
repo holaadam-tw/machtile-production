@@ -422,7 +422,7 @@ console.log("== 讀取失敗 → 退回原本的顯示 ==");
   await waitLoaded(page);
   const footA01 = await cardOf(page, "A01").locator(".machine-tile-footer > span").first().innerText();
   const footA02 = await cardOf(page, "A02").locator(".machine-tile-footer > span").first().innerText();
-  ok(footA01 === "30 分鐘前", "A01 底部退回原本的「最後回報」", footA01);
+  ok(/^(?:30|31) 分鐘前$/.test(footA01), "A01 底部退回原本的「最後回報」（容許跨分鐘邊界）", footA01);
   ok(footA02 === "尚未回報", "A02 底部退回原本的「尚未回報」", footA02);
   ok(await page.locator(".card-today-status").count() === 0, "沒有任何今日狀態標籤");
   const g = await cardOf(page, "A01").locator(".cycle-mini-grid").innerText();

@@ -5,7 +5,9 @@ import fs from "node:fs";
 const run = (command) => childProcess.execFileSync("git", command, { encoding: "utf8" }).trim();
 let base = process.env.ASSET_VERSION_BASE || "origin/pr-105-head";
 try { run(["rev-parse", "--verify", base]); }
-catch { base = run(["merge-base", "HEAD", "origin/main"]); }
+catch {
+  base = run(["merge-base", "HEAD", "origin/main"]);
+}
 
 const currentHtml = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
 const deployedVersion = JSON.parse(fs.readFileSync(new URL("./version.json", import.meta.url), "utf8")).version;
@@ -22,7 +24,8 @@ assert.equal(allAssetVersions.size, 1, `all index.html ?v= values must match; fo
 assert.equal(metaVersion, deployedVersion, "index.html machtile-version meta must match version.json");
 assert.equal([...allAssetVersions][0], deployedVersion, "all index.html ?v= values must match version.json");
 
-assert.ok(changedAssets.length > 0, "test setup must find changed versioned assets");
+// 沒有任何帶 ?v= 的資產相對 base 變動（例如只改測試的 PR）→「改了就要換版號」規則自然成立；上面三條一致性斷言仍照常檢查
+if (changedAssets.length === 0) console.log(`SKIP changed-asset bump check: no versioned asset changed since ${base}`);
 for (const file of changedAssets) {
   assert.notEqual(currentVersions.get(file), baseVersions.get(file), `${file} changed, so its index.html ?v= must change`);
 }

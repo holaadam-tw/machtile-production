@@ -52,6 +52,7 @@ test("uncertain report recovery runs through the real APP", async (t) => {
       commandReadPath: (id) => `station_commands?command_uuid=eq.${id}`,
       isTerminal: (item) => ["applied", "rejected", "expired"].includes(item?.status),
       resultCard: (item) => ({ kind: item?.status === "applied" ? "applied" : "rejected" }),
+      reportedBaselineChanged: (value) => { const fields = [value?.reject_code, value?.code, value?.details, value?.hint]; if (fields.some((field) => field === "REPORTED_BASELINE_CHANGED")) return true; return fields.concat(value).some((field) => /(^|[^A-Z_])REPORTED_BASELINE_CHANGED([^A-Z_]|$)/.test(String(field ?? ""))); }, // 與 stationReportCore.js reportedBaselineChanged 同語意
       createClient: () => ({ submit: async (sent) => {
         calls.submits.push(structuredClone(sent));
         if (fixture.submitGate) await new Promise((resolve) => setTimeout(resolve, 25));
@@ -147,6 +148,7 @@ test("uncertain report recovery runs through the real APP", async (t) => {
       commandReadPath: (id) => `station_commands?command_uuid=eq.${id}`,
       isTerminal: () => false,
       resultCard: () => ({ kind: "blocked" }),
+      reportedBaselineChanged: (value) => { const fields = [value?.reject_code, value?.code, value?.details, value?.hint]; if (fields.some((field) => field === "REPORTED_BASELINE_CHANGED")) return true; return fields.concat(value).some((field) => /(^|[^A-Z_])REPORTED_BASELINE_CHANGED([^A-Z_]|$)/.test(String(field ?? ""))); }, // 與 stationReportCore.js reportedBaselineChanged 同語意
       createClient: () => ({ submit: async () => {
         if (mode === "receipt-network") flow.args = { ...args, p_command_uuid: receiptUuid };
         if (mode === "http-400") { const error = new Error("OPERATOR_REQUIRED"); error.status = 400; error.code = "OPERATOR_REQUIRED"; throw error; }
@@ -179,6 +181,7 @@ test("uncertain report recovery runs through the real APP", async (t) => {
       window.MachTileStationReportCore = {
         SOFT_REJECTS: ["OLD_ORDER_NEWER_OPEN"],
         softRejectEnabled: (code) => code === "OLD_ORDER_NEWER_OPEN",
+        reportedBaselineChanged: (value) => { const fields = [value?.reject_code, value?.code, value?.details, value?.hint]; if (fields.some((field) => field === "REPORTED_BASELINE_CHANGED")) return true; return fields.concat(value).some((field) => /(^|[^A-Z_])REPORTED_BASELINE_CHANGED([^A-Z_]|$)/.test(String(field ?? ""))); }, // 與 stationReportCore.js reportedBaselineChanged 同語意
         retryWithAck: (oldArgs) => ({ ...oldArgs, p_command_uuid: crypto.randomUUID(), p_preview: false }),
         retryPreviewWithAck: (oldArgs) => ({ ...oldArgs, p_command_uuid: crypto.randomUUID(), p_preview: false }),
         resultCard: (item) => item === result ? (mode === "preview" ? { kind: "preview-soft", guardCode: "OLD_ORDER_NEWER_OPEN" } : { kind: "soft" }) : { kind: "applied" },

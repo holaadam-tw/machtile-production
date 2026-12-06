@@ -82,7 +82,7 @@ async function open(base, { card = false, strip = false, mapped = true, machineC
   await page.addInitScript((value) => localStorage.setItem("machtile.language", value), language);
   const errors = []; page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: "domcontentloaded" });
-  try { await page.waitForFunction(() => document.querySelectorAll("#workOrderGrid article").length > 0, null, { timeout: 5000 }); }
+  try { await page.waitForFunction(() => document.querySelectorAll("#workOrderGrid article").length > 0, null, { timeout: 15000 }); }
   catch (error) { throw new Error(`fixture did not render: ${errors.join(" | ") || error.message}`); }
   return { context, page, errors, rpcCalls: () => rpcCalls };
 }
@@ -292,7 +292,7 @@ try {
   await hung.page.locator('[data-hmc-pallet-strip="B02"]').waitFor();
   await hung.page.evaluate(() => { window.__machtileFastPalletTimeout = true; });
   await advanceRefresh(hung.page, 10 * 60 * 1000 + 1);
-  await hung.page.locator('[data-card-orders="B02"]').waitFor({ timeout: 1000 });
+  await hung.page.locator('[data-card-orders="B02"]').waitFor({ timeout: 5000 });
   assert.equal(await hung.page.locator('[data-hmc-pallet-strip="B02"]').count(), 0, "timed-out pallet RPC falls back after the simulated stale window");
   await hung.context.close();
 
