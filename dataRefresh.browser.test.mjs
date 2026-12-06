@@ -575,7 +575,7 @@ test("light refresh: a claim the factory has since confirmed unlocks the card (s
   assert.equal(after.startDisabled, false, "lock released once the factory confirmed");
 });
 
-test("light refresh LOWs: rejected claim bookkeeping runs before swap; held-key failure stays local", async (t) => {
+test("light refresh LOWs: rejected claim bookkeeping runs after swap; held-key failure stays local", async (t) => {
   const { server, origin } = await startFileServer();
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const browser = await chromium.launch({ headless: true });
@@ -593,21 +593,24 @@ test("light refresh LOWs: rejected claim bookkeeping runs before swap; held-key 
     const oldAssigned = state.assignedCardOrders;
     const originalSync = machtileSyncPendingClaimPoll;
     const calls = [];
+    let keptAtFirstSync = null;
     machtileSyncPendingClaimPoll = function () {
       calls.push(state.assignedCardOrders === oldAssigned ? "old" : "new");
+      if (keptAtFirstSync === null) keptAtFirstSync = machtileRecentPoolClaims.has("A01");
       return originalSync();
     };
     try {
       const applied = await window.MachTileDataRefresh.runLight();
       const order = machtileMachineCardOrders().find((item) => item.id === "TEST-LATHE");
-      return { applied, recentClaimKept: machtileRecentPoolClaims.has("A01"), calls, heldPoolKey: order?.heldPoolKey };
+      return { applied, recentClaimKept: machtileRecentPoolClaims.has("A01"), keptAtFirstSync, calls, heldPoolKey: order?.heldPoolKey };
     } finally { machtileSyncPendingClaimPoll = originalSync; }
   });
   assert.equal(result.applied, true, "held-key RPC failure does not fail the whole refresh");
   assert.equal(result.heldPoolKey, "", "held-key failure hides return/switch controls safely");
-  assert.equal(result.recentClaimKept, false, "rejected status clears the recent-claim guard during staging");
-  assert.equal(result.calls[0], "old", "pending-claim polling is first reconciled against the old state before swap");
-  assert.equal(result.calls.at(-1), "new", "pending-claim polling is reconciled again after the atomic swap");
+  assert.equal(result.recentClaimKept, false, "rejected status clears the recent-claim guard after the swap");
+  assert.equal(result.keptAtFirstSync, false, "recent-claim guard is cleared before pending-claim polling is re-synced");
+  assert.ok(!result.calls.includes("old"), "staging never re-syncs pending-claim polling against the old state");
+  assert.deepEqual(result.calls, ["new"], "pending-claim polling is reconciled exactly once, after the atomic swap");
 });
 
 test("three consecutive automatic failures add the red recovery instruction and success clears it", async (t) => {

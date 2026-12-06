@@ -564,6 +564,10 @@ async function machtileLightRefreshCards({ automatic = false } = {}) {
         selectedOrder = [...(state.workOrders || []), ...(state.assignedCardOrders || [])]
           .find((order) => selectedProcessId && String(order?.processId || "") === selectedProcessId) || null;
       }
+      // LOW-1：換完 state 後才清被退回（rejected）機台的接單記錄，再照新卡片重排待確認輪詢
+      (state.assignedCardOrders || []).forEach((order) => {
+        if (order?.dispatchPoolStatus === "rejected") machtileRecentPoolClaims.delete(String(order.machine || "").trim().toUpperCase());
+      });
       machtileSyncPendingClaimPoll();   // 池列狀態已換成這次新讀到的；待確認輪詢照新卡片重排
       // 卡片「已報數量」：同一支 batch_report_progress（讀失敗＝保留 App 數量，照既有容忍不擋重畫）。
       const progressApplied = await machtileLoadCardLegacyProgress(generation);
@@ -11774,9 +11778,10 @@ async function machtileLoadAssignedDispatchPoolStatuses(generation = machtileDef
     if (generation !== machtileDeferredLoadGeneration) return;
     orders.forEach(order => {
       order.dispatchPoolStatus = statusByKey.get(order.dispatchPoolSourceKey) || "";
-      if (order.dispatchPoolStatus === "rejected") machtileRecentPoolClaims.delete(String(order.machine || "").trim().toUpperCase());
+      // LOW-1：stage（輕量更新）時不在換 state 前動接單記錄／重排輪詢（會對舊 state 作業）；換完 state 後由輕量更新統一處理
+      if (!stage && order.dispatchPoolStatus === "rejected") machtileRecentPoolClaims.delete(String(order.machine || "").trim().toUpperCase());
     });
-    machtileSyncPendingClaimPoll();
+    if (!stage) machtileSyncPendingClaimPoll();
   } catch (error) {
     // Fail closed: an unverified claim must never expose a return action.
     console.warn("dispatch pool assigned status unavailable; hiding return actions", error);
