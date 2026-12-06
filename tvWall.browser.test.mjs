@@ -198,9 +198,11 @@ async function openTv(page) {
 
 // 快轉 n 秒（計時器照跑），後端的「現在」也跟著走
 async function advance(page, be, seconds) {
-  for (let s = 0; s < seconds; s += 10) {
-    be.clockNow += 10000;
-    await page.clock.runFor(10000);
+  // Keep each virtual-clock jump below the APP's 4-second card-read timeout so
+  // Playwright can service mocked responses before the timeout timer fires.
+  for (let s = 0; s < seconds; s += 1) {
+    be.clockNow += 1000;
+    await page.clock.runFor(1000);
     await page.waitForTimeout(30);
   }
   await page.waitForTimeout(150);

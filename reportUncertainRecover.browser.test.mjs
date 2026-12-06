@@ -52,6 +52,7 @@ test("uncertain report recovery runs through the real APP", async (t) => {
       commandReadPath: (id) => `station_commands?command_uuid=eq.${id}`,
       isTerminal: (item) => ["applied", "rejected", "expired"].includes(item?.status),
       resultCard: (item) => ({ kind: item?.status === "applied" ? "applied" : "rejected" }),
+      reportedBaselineChanged: (error) => error?.code === "REPORTED_BASELINE_CHANGED" || error?.guardCode === "REPORTED_BASELINE_CHANGED",
       createClient: () => ({ submit: async (sent) => {
         calls.submits.push(structuredClone(sent));
         if (fixture.submitGate) await new Promise((resolve) => setTimeout(resolve, 25));
@@ -147,6 +148,7 @@ test("uncertain report recovery runs through the real APP", async (t) => {
       commandReadPath: (id) => `station_commands?command_uuid=eq.${id}`,
       isTerminal: () => false,
       resultCard: () => ({ kind: "blocked" }),
+      reportedBaselineChanged: (error) => error?.code === "REPORTED_BASELINE_CHANGED" || error?.guardCode === "REPORTED_BASELINE_CHANGED",
       createClient: () => ({ submit: async () => {
         if (mode === "receipt-network") flow.args = { ...args, p_command_uuid: receiptUuid };
         if (mode === "http-400") { const error = new Error("OPERATOR_REQUIRED"); error.status = 400; error.code = "OPERATOR_REQUIRED"; throw error; }
@@ -179,6 +181,7 @@ test("uncertain report recovery runs through the real APP", async (t) => {
       window.MachTileStationReportCore = {
         SOFT_REJECTS: ["OLD_ORDER_NEWER_OPEN"],
         softRejectEnabled: (code) => code === "OLD_ORDER_NEWER_OPEN",
+        reportedBaselineChanged: (error) => error?.code === "REPORTED_BASELINE_CHANGED" || error?.guardCode === "REPORTED_BASELINE_CHANGED",
         retryWithAck: (oldArgs) => ({ ...oldArgs, p_command_uuid: crypto.randomUUID(), p_preview: false }),
         retryPreviewWithAck: (oldArgs) => ({ ...oldArgs, p_command_uuid: crypto.randomUUID(), p_preview: false }),
         resultCard: (item) => item === result ? (mode === "preview" ? { kind: "preview-soft", guardCode: "OLD_ORDER_NEWER_OPEN" } : { kind: "soft" }) : { kind: "applied" },

@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const shots = process.env.MACHTILE_SCREENSHOT_DIR || "D:/04_SoftNet/ops/codex-inbox/shots";
+const shots = process.env.MACHTILE_SCREENSHOT_DIR || path.join(root, ".e2e-out", "single-station-report");
 await mkdir(shots, { recursive: true });
 const finishDialogShots = path.join(shots, "finish-dialog");
 await mkdir(finishDialogShots, { recursive: true });
@@ -485,6 +485,7 @@ assert.equal(await finishValidation.locator("#completedQty").inputValue(), "0", 
 await finishValidation.evaluate(() => closeReport());
 await finishValidation.locator('.machine-report-button:not([disabled]):visible').click();
 await finishValidation.evaluate(() => closeReport());
+reportProgressDelayMs = 3000;
 await finishValidation.locator('[data-open-report-type="finish"]:visible').click();
 assert.equal(await finishValidation.locator("#completedQty").inputValue(), "", "finish stays empty while the fresh total is loading");
 assert.equal(await finishValidation.locator("#reportForm .submit-report").isDisabled(), true, "finish submit is disabled while loading");

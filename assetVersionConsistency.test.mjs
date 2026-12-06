@@ -5,7 +5,10 @@ import fs from "node:fs";
 const run = (command) => childProcess.execFileSync("git", command, { encoding: "utf8" }).trim();
 let base = process.env.ASSET_VERSION_BASE || "origin/pr-105-head";
 try { run(["rev-parse", "--verify", base]); }
-catch { base = run(["merge-base", "HEAD", "origin/main"]); }
+catch {
+  base = run(["merge-base", "HEAD", "origin/main"]);
+  if (base === run(["rev-parse", "HEAD"])) base = run(["rev-parse", "HEAD^"]);
+}
 
 const currentHtml = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
 const deployedVersion = JSON.parse(fs.readFileSync(new URL("./version.json", import.meta.url), "utf8")).version;
