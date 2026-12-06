@@ -70,7 +70,7 @@ const defaultCards = () => ([
 //   heldClaimsRows＝rpc/machtile_held_pool_claims 的回列（order.heldPoolKey）；machineTimeRows＝工作紀錄的
 //   cycle_time_seconds（order.pureCycleSec／machineTimeSource／baselineCycleSec）；workOrderParts＝work_orders 的
 //   圖號／品號（order.drawingNo／partNo）。null＝走通用空回應（跟第三輪之前一樣）。
-const makeFixture = () => ({ cards: defaultCards(), cardsFailOnce: 0, cardsDelayMs: 0, poolStatusFail: false,
+const makeFixture = () => ({ cards: defaultCards(), cardsFailOnce: 0, cardsDelayMs: 0, poolStatusFail: false, heldClaimsFail: false,
   poolStatusRows: null, heldClaimsRows: null, machineTimeRows: null, workOrderParts: null });
 
 // 假 Supabase：只在 config.js 換成測試旗標，其他後端回應照 machineDepartments.browser.test.mjs 的最小組合。
@@ -109,7 +109,10 @@ async function openApp(browser, fileOrigin, configOverride, fixture = makeFixtur
         if (fixture.poolStatusFail) return route.fulfill({ status: 500, contentType: "application/json", body: '{"message":"fixture pool status failure"}' });
         return json(fixture.poolStatusRows || []);
       }
-      if (p === "/rest/v1/rpc/machtile_held_pool_claims") return json(fixture.heldClaimsRows || []);
+      if (p === "/rest/v1/rpc/machtile_held_pool_claims") {
+        if (fixture.heldClaimsFail) return route.fulfill({ status: 500, contentType: "application/json", body: '{"message":"fixture held-key failure"}' });
+        return json(fixture.heldClaimsRows || []);
+      }
       if (p === "/rest/v1/production_reports" && url.searchParams.get("select") === "process_id,cycle_time_seconds,created_at") return json(fixture.machineTimeRows || []);
       if (p === "/rest/v1/work_orders" && (url.searchParams.get("select") || "").startsWith("id,drawing_no,part_no,part_name")) return json(fixture.workOrderParts || []);
       if (p === "/rest/v1/rpc/batch_report_progress") return json([]);
@@ -300,8 +303,8 @@ test("light refresh: 6 card reads only, no renderAll side effects, keeps selecti
   }
   assert.deepEqual([...new Set(windowPaths)].sort(), [...allowed].sort(), "this fixture hits exactly the six documented reads");
 
-  // 不重設 selectedOrder（renderAll 會把消失的單換成第一張＝TEST-MILL；輕量更新必須保留 TEST-LATHE）。
-  assert.equal(await page.evaluate(() => document.getElementById("reportWorkNo")?.textContent), "TEST-LATHE", "selectedOrder untouched by the light refresh");
+  // 選中的工序已從新資料消失：不可保留可送出的舊物件；清掉 selectedOrder（畫面欄位不靠 renderAll 重設）。
+  assert.equal(await page.evaluate(() => selectedOrder), null, "removed selection is cleared instead of retaining a stale report target");
   assert.equal(await page.evaluate(() => document.querySelector('.department-chip[data-department="銑床課"]')?.classList.contains("active")), true, "department filter preserved");
   assert.equal(await page.evaluate(() => Math.abs(window.scrollY - 400) <= 2), true, `scroll preserved (got ${await page.evaluate(() => window.scrollY)})`);
   assert.equal(await page.evaluate(() => document.getElementById("dashboardView")?.classList.contains("is-active")), true, "current view preserved");
@@ -570,6 +573,100 @@ test("light refresh: a claim the factory has since confirmed unlocks the card (s
   const after = await page.evaluate(claimedCardSnapshot);
   assert.equal(after.dispatchPoolStatus, "gone", "status follows the fresh read");
   assert.equal(after.startDisabled, false, "lock released once the factory confirmed");
+});
+
+test("light refresh LOWs: rejected claim bookkeeping runs after swap; held-key failure stays local", async (t) => {
+  const { server, origin } = await startFileServer();
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const fixture = makeFixture();
+  fixture.cards[0].legacy_mes_source = "dispatch_pool";
+  fixture.cards[0].external_ref = POOL_KEY;
+  fixture.poolStatusRows = [{ source_key: POOL_KEY, status: "rejected" }];
+  fixture.heldClaimsFail = true;
+  const { context, page } = await openApp(browser, origin, newCardConfig, fixture);
+  t.after(() => context.close());
+  await page.waitForFunction(() => document.getElementById("dataSourceLabel")?.textContent.includes("已連線"), null, { timeout: 10_000 });
+  const result = await page.evaluate(async () => {
+    machtileRecentPoolClaims.set("A01", { sourceKey: "stale", at: Date.now() });
+    const oldAssigned = state.assignedCardOrders;
+    const originalSync = machtileSyncPendingClaimPoll;
+    const calls = [];
+    let keptAtFirstSync = null;
+    machtileSyncPendingClaimPoll = function () {
+      calls.push(state.assignedCardOrders === oldAssigned ? "old" : "new");
+      if (keptAtFirstSync === null) keptAtFirstSync = machtileRecentPoolClaims.has("A01");
+      return originalSync();
+    };
+    try {
+      const applied = await window.MachTileDataRefresh.runLight();
+      const order = machtileMachineCardOrders().find((item) => item.id === "TEST-LATHE");
+      return { applied, recentClaimKept: machtileRecentPoolClaims.has("A01"), keptAtFirstSync, calls, heldPoolKey: order?.heldPoolKey };
+    } finally { machtileSyncPendingClaimPoll = originalSync; }
+  });
+  assert.equal(result.applied, true, "held-key RPC failure does not fail the whole refresh");
+  assert.equal(result.heldPoolKey, "", "held-key failure hides return/switch controls safely");
+  assert.equal(result.recentClaimKept, false, "rejected status clears the recent-claim guard after the swap");
+  assert.equal(result.keptAtFirstSync, false, "recent-claim guard is cleared before pending-claim polling is re-synced");
+  assert.ok(!result.calls.includes("old"), "staging never re-syncs pending-claim polling against the old state");
+  assert.deepEqual(result.calls, ["new"], "pending-claim polling is reconciled exactly once, after the atomic swap");
+});
+
+test("three consecutive automatic failures add the red recovery instruction and success clears it", async (t) => {
+  const { server, origin } = await startFileServer();
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const fixture = makeFixture();
+  const { context, page } = await openApp(browser, origin, { enableDataRefreshControls: true, autoDataRefreshMs: 0 }, fixture);
+  t.after(() => context.close());
+  await page.waitForFunction(() => document.getElementById("dataSourceLabel")?.textContent.includes("已連線"), null, { timeout: 10_000 });
+  fixture.cardsFailOnce = 3;
+  for (let i = 0; i < 3; i += 1) assert.equal(await page.evaluate(() => window.MachTileDataRefresh.runLight({ automatic: true })), false);
+  assert.deepEqual(await page.evaluate(() => ({
+    count: window.MachTileDataRefresh.state.consecutiveAutoFailures,
+    red: document.getElementById("machtileDataRefreshedAt")?.classList.contains("is-auto-failed"),
+    text: document.getElementById("machtileDataRefreshedAt")?.textContent,
+  })), { count: 3, red: true, text: await page.evaluate(() => `${machtileDataRefreshStampText(machtileDataRefresh.lastSuccessAt)} · ${machtileTranslate("data_refresh_auto_failed")}`) });
+  assert.equal(await page.evaluate(() => window.MachTileDataRefresh.runLight({ automatic: true })), true);
+  assert.equal(await page.evaluate(() => document.getElementById("machtileDataRefreshedAt")?.classList.contains("is-auto-failed")), false, "success clears the warning");
+});
+
+test("single-card report progress refresh does not advance the full-refresh timestamp", async (t) => {
+  const { server, origin } = await startFileServer();
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const fixture = makeFixture();
+  const { context, page } = await openApp(browser, origin, { enableDataRefreshControls: true, autoDataRefreshMs: 0 }, fixture);
+  t.after(() => context.close());
+  await page.waitForFunction(() => document.getElementById("dataSourceLabel")?.textContent.includes("已連線"), null, { timeout: 10_000 });
+  const before = await page.evaluate(() => window.MachTileDataRefresh.state.lastSuccessAt);
+  await page.evaluate(() => machtileRefreshCardAfterReportApplied("test-low-single-card"));
+  await page.waitForFunction(() => machtileCardRefreshAfterReport.inFlight === false);
+  assert.equal(await page.evaluate(() => window.MachTileDataRefresh.state.lastSuccessAt), before);
+});
+
+test("batch report schedules exactly one follow-up when its first light refresh is busy-discarded", async (t) => {
+  const { server, origin } = await startFileServer();
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const { context, page } = await openApp(browser, origin, { enableDataRefreshControls: true, autoDataRefreshMs: 0 });
+  t.after(() => context.close());
+  await page.waitForFunction(() => document.getElementById("dataSourceLabel")?.textContent.includes("已連線"), null, { timeout: 10_000 });
+  const calls = await page.evaluate(async () => {
+    const original = machtileLightRefreshCards;
+    let count = 0;
+    machtileLightRefreshCards = async () => { count += 1; return count !== 1; };
+    try {
+      machtileLightRefreshAfterBatchReport();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return count;
+    } finally { machtileLightRefreshCards = original; }
+  });
+  assert.equal(calls, 2, "one discarded attempt plus one explicit follow-up");
 });
 
 // MED-1：塞一筆 pending 指令（最後看到的伺服器狀態 claimed）→ 新版本提示的閘門（MachTileAppUpdate.isBusy）
