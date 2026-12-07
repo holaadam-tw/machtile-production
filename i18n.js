@@ -96,6 +96,21 @@
       login_success: "登入成功",
       login_failed: "登入失敗，請再試一次。",
       login_http_failed: "{{status}} 登入失敗",
+      login_invalid_credentials: "帳號或密碼錯誤",
+      login_email_not_confirmed: "帳號尚未完成驗證，請聯絡管理員。",
+      login_user_banned: "此帳號已停用，請聯絡管理員。",
+      login_rate_limited: "嘗試太多次，請稍後再試。",
+      login_network_error: "網路連線失敗，請檢查連線後再試。",
+      login_unknown_error: "登入失敗（代碼 {{code}}）",
+      login_session_expired: "登入已過期，請重新登入。",
+      login_sso_access_denied: "登入授權已取消，尚未登入 MachTile。",
+      login_sso_state_mismatch: "登入驗證碼不一致，已安全中止；請重新登入。",
+      login_sso_expired: "登入流程已逾時，請重新登入。",
+      login_sso_missing: "找不到登入驗證資料，請重新登入。",
+      login_sso_malformed: "登入驗證資料格式不正確，已安全中止。",
+      login_sso_exchange_failed: "統一登入暫時無法完成，請稍後重試。",
+      login_sso_exchange_timeout: "統一登入等候逾時，請重新登入。",
+      login_sso_incomplete: "統一登入未完成，請重新登入。",
       monitor_title: "機台即時狀態",
       field_report: "現場回報",
       batch_department_denied: "此帳號沒有這個課別的報工權限",
@@ -871,6 +886,21 @@
       login_success: "Đăng nhập thành công",
       login_failed: "Đăng nhập thất bại, vui lòng thử lại.",
       login_http_failed: "Đăng nhập thất bại (HTTP {{status}})", // _draft
+      login_invalid_credentials: "Tài khoản hoặc mật khẩu không đúng", // _draft
+      login_email_not_confirmed: "Tài khoản chưa được xác minh; vui lòng liên hệ quản lý.", // _draft
+      login_user_banned: "Tài khoản này đã bị vô hiệu hóa; vui lòng liên hệ quản lý.", // _draft
+      login_rate_limited: "Đã thử quá nhiều lần; vui lòng thử lại sau.", // _draft
+      login_network_error: "Không thể kết nối mạng; hãy kiểm tra kết nối rồi thử lại.", // _draft
+      login_unknown_error: "Đăng nhập thất bại (mã {{code}})", // _draft
+      login_session_expired: "Phiên đăng nhập đã hết hạn; vui lòng đăng nhập lại.", // _draft
+      login_sso_access_denied: "Đã hủy cấp quyền đăng nhập; bạn chưa đăng nhập MachTile.", // _draft
+      login_sso_state_mismatch: "Mã xác minh đăng nhập không khớp; quy trình đã dừng an toàn. Vui lòng đăng nhập lại.", // _draft
+      login_sso_expired: "Quy trình đăng nhập đã hết thời gian; vui lòng đăng nhập lại.", // _draft
+      login_sso_missing: "Không tìm thấy dữ liệu xác minh đăng nhập; vui lòng đăng nhập lại.", // _draft
+      login_sso_malformed: "Dữ liệu xác minh đăng nhập không đúng định dạng; quy trình đã dừng an toàn.", // _draft
+      login_sso_exchange_failed: "Tạm thời không thể hoàn tất đăng nhập tập trung; vui lòng thử lại sau.", // _draft
+      login_sso_exchange_timeout: "Đăng nhập tập trung đã hết thời gian chờ; vui lòng đăng nhập lại.", // _draft
+      login_sso_incomplete: "Đăng nhập tập trung chưa hoàn tất; vui lòng đăng nhập lại.", // _draft
       monitor_title: "Trạng thái máy theo thời gian thực",
       field_report: "Báo cáo tại hiện trường",
       batch_department_denied: "Tài khoản này không có quyền báo cáo cho bộ phận này", // _draft

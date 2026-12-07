@@ -10013,14 +10013,20 @@ async function machtileLogin(email, password, rememberDevice = false) {
   }
 
   const baseUrl = String(config.supabaseUrl || "").replace(/\/$/, "");
-  const response = await fetch(`${baseUrl}/auth/v1/token?grant_type=password`, {
-    method: "POST",
-    headers: {
-      apikey: config.supabaseAnonKey,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ email, password }),
-  });
+  let response;
+  try {
+    response = await fetch(`${baseUrl}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: {
+        apikey: config.supabaseAnonKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ email, password }),
+    });
+  } catch (error) {
+    console.warn("MachTile login network error", error);
+    throw new Error(machtileTranslate("login_network_error"));
+  }
 
   const responseText = await response.text();
   let payload = {};
@@ -10031,7 +10037,8 @@ async function machtileLogin(email, password, rememberDevice = false) {
   }
 
   if (!response.ok) {
-    throw new Error(payload.error_description || payload.msg || payload.message || machtileTranslate("login_http_failed", { status: response.status }));
+    console.warn("MachTile login rejected", response.status, window.MachTileAuthErrorCore?.serverMessage(payload));
+    throw new Error(window.MachTileAuthErrorCore.translate(payload, response.status, machtileTranslate));
   }
 
   const createdAt = Date.now();
@@ -10062,16 +10069,16 @@ function machtileLegacyLoginRequested() {
 }
 
 function machtileOauthFriendlyError(reason = "") {
-  const messages = {
-    access_denied: "登入授權已取消，尚未登入 MachTile。",
-    "state-mismatch": "登入驗證碼不一致，已安全中止；請重新登入。",
-    expired: "登入流程已逾時，請重新登入。",
-    missing: "找不到登入驗證資料，請重新登入。",
-    malformed: "登入驗證資料格式不正確，已安全中止。",
-    exchange_failed: "統一登入暫時無法完成，請稍後重試。",
-    exchange_timeout: "統一登入等候逾時，請重新登入。",
+  const keys = {
+    access_denied: "login_sso_access_denied",
+    "state-mismatch": "login_sso_state_mismatch",
+    expired: "login_sso_expired",
+    missing: "login_sso_missing",
+    malformed: "login_sso_malformed",
+    exchange_failed: "login_sso_exchange_failed",
+    exchange_timeout: "login_sso_exchange_timeout",
   };
-  return messages[String(reason || "").toLowerCase()] || "統一登入未完成，請重新登入。";
+  return machtileTranslate(keys[String(reason || "").toLowerCase()] || "login_sso_incomplete");
 }
 
 function machtileDropOauthTransaction() {
@@ -10689,7 +10696,7 @@ function machtileStrictErrorMessage(code) {
 // drop the session and put the login gate back up.
 function machtileHandleUnauthorized() {
   if (!machtileStrictMode()) return;
-  machtileClearSession("登入已過期，請重新登入。");
+  machtileClearSession(machtileTranslate("login_session_expired"));
   const badge = document.getElementById("machtileSessionBadge");
   if (badge) badge.remove();
   machtileRenderLoginGate();
