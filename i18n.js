@@ -129,7 +129,20 @@
       login_sso_redirecting: "正在前往統一登入…",
       login_sso_verifying: "正在驗證登入身分…",
       session_account_menu: "帳號選單",
+      session_install_app: "安裝 App",
       session_signed_in: "已登入",
+      tablet_station_available: "可使用",
+      tablet_station_disabled: "未啟用",
+      tablet_station_processing: "加工中",
+      tablet_station_pending: "待處理",
+      tablet_station_demo_cnc: "目前測試用 CNC 工站",
+      tablet_station_empty: "目前沒有可用的示範工站。",
+      tablet_work_planned: "計畫數",
+      tablet_work_completed: "已完成",
+      tablet_work_remaining: "剩餘",
+      tablet_work_defect: "不良",
+      tablet_work_due: "交期 {{date}}",
+      tablet_work_view_detail: "查看工單明細",
       session_switch_system: "切換系統",
       session_logout: "登出",
       session_logging_out: "登出中...",
@@ -292,6 +305,30 @@
       claim_processing: "接單處理中",
       claim_success: "接單成功，工單已進入這台機台。",
       pool_step_badge: "第 {{step}} 道",
+      dispatch_reported_qty: "已報 {{done}} / {{total}}",
+      dispatch_set_current_order: "設為目前工單",
+      dispatch_machine_processes: "這台身上的工序",
+      dispatch_machine_processes_empty: "這台沒有未完成的工序。",
+      dispatch_unassigned_same_department: "未排機（同課）",
+      dispatch_unassigned_rule: "依機台課別與工序名稱判斷；委外、已完成及課別不明的工序不列入。",
+      dispatch_unassigned_empty: "沒有同課可派的未排機工序。",
+      schedule_position: "第 {{position}} 順位",
+      schedule_current_processing: "▶ 目前加工",
+      schedule_qty_due: "{{done}}/{{total}} 件 · 交期 {{date}}",
+      schedule_move_forward: "往前排",
+      schedule_move_backward: "往後排",
+      schedule_set_hold: "設定停等",
+      schedule_choose_assignment_for: "選擇 {{order}} 的指派機台",
+      schedule_choose_machine: "選擇機台",
+      schedule_assign_machine: "指派機台",
+      schedule_machine_empty: "沒有工單；從下方「未排機」拖卡片過來＝派給這台機",
+      schedule_edit_hint: "第 ① 張會同步為監控頁的目前工單。桌機可拖拉；手機請在未排機工單使用「指派機台」。維修與停用機台不可接受派工。",
+      schedule_readonly_hint: "唯讀檢視：點機台卡看派工順序；調整需要排程以上權限。",
+      schedule_unassigned: "未排機",
+      schedule_unassigned_orders: "還沒派機台的工單",
+      schedule_drag_assign_suffix: "；拖到上面的機台卡＝派機",
+      schedule_assign_first: "先指派機台",
+      schedule_unassigned_empty: "沒有未排機的工單",
       pool_later_summary: "同單後面還有 {{count}} 道（{{steps}}）",
       pool_previous_machine: "上一道 N{{step}} 由 {{machine}} 在做，已報 {{count}} 件",
       pool_claim_confirm_title: "你要接的是 第 {{step}} 道 {{process}}",
@@ -980,7 +1017,20 @@
       login_sso_redirecting: "Đang chuyển đến đăng nhập hợp nhất…", // _draft
       login_sso_verifying: "Đang xác minh danh tính đăng nhập…", // _draft
       session_account_menu: "Trình đơn tài khoản", // _draft
+      session_install_app: "Cài đặt App", // _draft
       session_signed_in: "Đã đăng nhập", // _draft
+      tablet_station_available: "Có thể sử dụng", // _draft
+      tablet_station_disabled: "Chưa bật", // _draft
+      tablet_station_processing: "Đang gia công", // _draft
+      tablet_station_pending: "Chờ xử lý", // _draft
+      tablet_station_demo_cnc: "Trạm CNC hiện dùng để thử nghiệm", // _draft
+      tablet_station_empty: "Hiện không có trạm mẫu khả dụng.", // _draft
+      tablet_work_planned: "Số lượng kế hoạch", // _draft
+      tablet_work_completed: "Đã hoàn thành", // _draft
+      tablet_work_remaining: "Còn lại", // _draft
+      tablet_work_defect: "Lỗi", // _draft
+      tablet_work_due: "Hạn giao {{date}}", // _draft
+      tablet_work_view_detail: "Xem chi tiết lệnh sản xuất", // _draft
       session_switch_system: "Chuyển hệ thống", // _draft
       session_logout: "Đăng xuất", // _draft
       session_logging_out: "Đang đăng xuất...", // _draft
@@ -1143,6 +1193,30 @@
       claim_processing: "Đang xử lý nhận việc",
       claim_success: "Nhận việc thành công. Lệnh đã được đưa vào máy này.",
       pool_step_badge: "Công đoạn {{step}}", // _draft
+      dispatch_reported_qty: "Đã báo {{done}} / {{total}}", // _draft
+      dispatch_set_current_order: "Đặt làm lệnh hiện tại", // _draft
+      dispatch_machine_processes: "Công đoạn trên máy này", // _draft
+      dispatch_machine_processes_empty: "Máy này không có công đoạn chưa hoàn thành.", // _draft
+      dispatch_unassigned_same_department: "Chưa xếp máy (cùng bộ phận)", // _draft
+      dispatch_unassigned_rule: "Xác định theo bộ phận máy và tên công đoạn; không liệt kê công đoạn gia công ngoài, đã hoàn thành hoặc chưa rõ bộ phận.", // _draft
+      dispatch_unassigned_empty: "Không có công đoạn chưa xếp máy nào cùng bộ phận để phân công.", // _draft
+      schedule_position: "Vị trí thứ {{position}}", // _draft
+      schedule_current_processing: "▶ Đang gia công", // _draft
+      schedule_qty_due: "{{done}}/{{total}} sản phẩm · Hạn giao {{date}}", // _draft
+      schedule_move_forward: "Xếp lên trước", // _draft
+      schedule_move_backward: "Xếp ra sau", // _draft
+      schedule_set_hold: "Đặt chờ", // _draft
+      schedule_choose_assignment_for: "Chọn máy phân công cho {{order}}", // _draft
+      schedule_choose_machine: "Chọn máy", // _draft
+      schedule_assign_machine: "Phân công máy", // _draft
+      schedule_machine_empty: "Không có lệnh; kéo thẻ từ mục “Chưa xếp máy” bên dưới vào để phân công cho máy này", // _draft
+      schedule_edit_hint: "Thẻ thứ ① sẽ được đồng bộ làm lệnh hiện tại trên trang giám sát. Trên máy tính có thể kéo thả; trên điện thoại hãy dùng “Phân công máy” trong lệnh chưa xếp máy. Máy đang bảo trì hoặc đã tắt không thể nhận việc.", // _draft
+      schedule_readonly_hint: "Chế độ chỉ xem: bấm thẻ máy để xem thứ tự phân công; cần quyền điều độ trở lên để điều chỉnh.", // _draft
+      schedule_unassigned: "Chưa xếp máy", // _draft
+      schedule_unassigned_orders: "Lệnh chưa được phân công máy", // _draft
+      schedule_drag_assign_suffix: "; kéo vào thẻ máy phía trên để phân công", // _draft
+      schedule_assign_first: "Hãy phân công máy trước", // _draft
+      schedule_unassigned_empty: "Không có lệnh chưa xếp máy", // _draft
       pool_later_summary: "Cùng lệnh còn {{count}} công đoạn sau（{{steps}}）", // _draft
       pool_previous_machine: "Công đoạn trước N{{step}} đang được làm tại {{machine}}, đã báo {{count}} sản phẩm", // _draft
       pool_claim_confirm_title: "Bạn sắp nhận công đoạn {{step}} {{process}}", // _draft
