@@ -325,6 +325,45 @@
       finish_screen_title: "完工",
       finish_screen_hint: "填寫良品與不良數；有不良時必須選擇原因。",
       finish_total_good: "這一道總完成數（良品）",
+      report_validation_total_required: "請填寫工件總數。",
+      report_validation_cycle_required: "請填寫 cycle time。",
+      report_validation_first_article_required: "請完成首次開工首件檢查表。",
+      report_validation_machine_qty_required: "請填寫目前機台已加工數量。",
+      report_validation_qty_nonnegative: "良品與這次不良數不可小於 0。",
+      report_validation_reported_loading: "正在讀取已報數，請稍候。",
+      report_validation_reported_unavailable: "讀不到已報數，請重新整理。",
+      report_validation_baseline_loading: "正在讀取今天的機台計數基準，請稍候。",
+      report_validation_baseline_unavailable: "讀不到今天的機台計數基準，請確認連線後重開報工。",
+      station_report_select_defect_reason: "選不良原因",
+      station_report_operator_unselected: "未選報工人",
+      station_report_confirmation_info: "報工確認資訊",
+      station_report_order_suffix: "工單尾碼",
+      station_report_step: "第 {{step}} 道・{{process}}",
+      station_report_confirmation_qty: "本次良 {{good}}／不良 {{bad}}；目前可報 {{available}}",
+      station_report_available_qty: "目前可報 {{quantity}} 件",
+      station_report_predicted_issue_qty: "預估先領 {{quantity}} 件",
+      station_report_time_limit_qty: "工時上限約 {{quantity}} 件（{{source}}{{estimate}}）",
+      station_report_estimated_suffix: "，估計",
+      station_report_previous_step: "查看製程路線，先報第 {{step}} 道",
+      station_report_hold_confirm: "長按 0.8 秒確認報工",
+      station_report_edit_repreview: "修改數量並重新預覽",
+      station_report_preview_guard_incomplete: "預覽回傳 guard 欄位不完整；已阻擋正式送出。",
+      station_report_soft_preview_incomplete: "軟性 guard 預覽資料不完整；已阻擋送出。",
+      station_report_preview_invalid: "預覽資料不完整；已阻擋正式送出。",
+      station_report_confirmation_blocked: "已阻擋確認送出；可修改數量後重新預覽。",
+      station_report_next_clear: "下一筆（清空數量）",
+      station_report_context_incomplete: "這張單的舊 MES 資料不完整，暫時不能用智慧報工，請通知生管。",
+      station_report_preview_hint: "送出前會先由套用端唯讀預覽；預覽完成以前不會建立正式報工。",
+      station_report_factory_calculating: "工廠計算中… {{seconds}} 秒",
+      station_report_factory_no_response: "工廠沒有回應，可再按一次",
+      station_report_retry: "再按一次",
+      station_report_resend_same: "重送同一筆",
+      station_report_aria_label: "{{code}} 智慧報工",
+      station_report_title: "智慧報工",
+      station_report_preview_confirm: "套用端預覽 → 確認",
+      station_report_defect_reason_required: "不良原因（有不良時必選）",
+      station_report_old_order_note: "備註（舊單確認時必填）",
+      station_report_preview_button: "先預覽，不寫入舊 MES",
       finish_reported_qty: "已報 {{quantity}} 件",
       finish_total_help: "填這一道從頭到尾的良品總數；系統只補報尚未回報的差額。",
       counter_qty_help: "報工請照機台計數器填累計數量",
@@ -1137,6 +1176,45 @@
       finish_screen_title: "Hoàn tất", // _draft
       finish_screen_hint: "Nhập số lượng đạt và lỗi; khi có sản phẩm lỗi phải chọn nguyên nhân.", // _draft
       finish_total_good: "Tổng số hoàn thành của công đoạn này (đạt)", // _draft
+      report_validation_total_required: "Vui lòng nhập tổng số sản phẩm.", // _draft
+      report_validation_cycle_required: "Vui lòng nhập thời gian chu kỳ.", // _draft
+      report_validation_first_article_required: "Vui lòng hoàn thành bảng kiểm sản phẩm đầu tiên khi bắt đầu.", // _draft
+      report_validation_machine_qty_required: "Vui lòng nhập số lượng máy đã gia công hiện tại.", // _draft
+      report_validation_qty_nonnegative: "Số lượng đạt và số lỗi lần này không được nhỏ hơn 0.", // _draft
+      report_validation_reported_loading: "Đang đọc số lượng đã báo, vui lòng chờ.", // _draft
+      report_validation_reported_unavailable: "Không đọc được số lượng đã báo, vui lòng tải lại.", // _draft
+      report_validation_baseline_loading: "Đang đọc mốc bộ đếm máy hôm nay, vui lòng chờ.", // _draft
+      report_validation_baseline_unavailable: "Không đọc được mốc bộ đếm máy hôm nay; hãy kiểm tra kết nối rồi mở lại báo công.", // _draft
+      station_report_select_defect_reason: "Chọn nguyên nhân lỗi", // _draft
+      station_report_operator_unselected: "Chưa chọn người báo công", // _draft
+      station_report_confirmation_info: "Thông tin xác nhận báo công", // _draft
+      station_report_order_suffix: "Đuôi mã lệnh sản xuất", // _draft
+      station_report_step: "Công đoạn {{step}} · {{process}}", // _draft
+      station_report_confirmation_qty: "Lần này đạt {{good}} / lỗi {{bad}}; hiện có thể báo {{available}}", // _draft
+      station_report_available_qty: "Hiện có thể báo {{quantity}} sản phẩm", // _draft
+      station_report_predicted_issue_qty: "Dự kiến lĩnh trước {{quantity}} sản phẩm", // _draft
+      station_report_time_limit_qty: "Giới hạn theo thời gian khoảng {{quantity}} sản phẩm ({{source}}{{estimate}})", // _draft
+      station_report_estimated_suffix: ", ước tính", // _draft
+      station_report_previous_step: "Xem tuyến công đoạn và báo công đoạn {{step}} trước", // _draft
+      station_report_hold_confirm: "Nhấn giữ 0,8 giây để xác nhận báo công", // _draft
+      station_report_edit_repreview: "Sửa số lượng và xem trước lại", // _draft
+      station_report_preview_guard_incomplete: "Trường guard trả về từ bản xem trước không đầy đủ; đã chặn gửi chính thức.", // _draft
+      station_report_soft_preview_incomplete: "Dữ liệu xem trước guard mềm không đầy đủ; đã chặn gửi.", // _draft
+      station_report_preview_invalid: "Dữ liệu xem trước không đầy đủ; đã chặn gửi chính thức.", // _draft
+      station_report_confirmation_blocked: "Đã chặn gửi xác nhận; có thể sửa số lượng rồi xem trước lại.", // _draft
+      station_report_next_clear: "Mục tiếp theo (xóa số lượng)", // _draft
+      station_report_context_incomplete: "Dữ liệu MES cũ của lệnh này không đầy đủ nên tạm thời không thể báo công thông minh; vui lòng báo cho điều độ.", // _draft
+      station_report_preview_hint: "Trước khi gửi, hệ thống áp dụng sẽ chỉ xem trước; chưa hoàn tất xem trước thì chưa tạo báo công chính thức.", // _draft
+      station_report_factory_calculating: "Nhà máy đang tính… {{seconds}} giây", // _draft
+      station_report_factory_no_response: "Nhà máy chưa phản hồi; có thể bấm lại", // _draft
+      station_report_retry: "Bấm lại", // _draft
+      station_report_resend_same: "Gửi lại cùng bản ghi", // _draft
+      station_report_aria_label: "Báo công thông minh {{code}}", // _draft
+      station_report_title: "Báo công thông minh", // _draft
+      station_report_preview_confirm: "Xem trước ở hệ thống áp dụng → Xác nhận", // _draft
+      station_report_defect_reason_required: "Nguyên nhân lỗi (bắt buộc khi có lỗi)", // _draft
+      station_report_old_order_note: "Ghi chú (bắt buộc khi xác nhận lệnh cũ)", // _draft
+      station_report_preview_button: "Xem trước trước, không ghi vào MES cũ", // _draft
       finish_reported_qty: "Đã báo {{quantity}} sản phẩm", // _draft
       finish_total_help: "Nhập tổng số sản phẩm đạt của toàn bộ công đoạn; hệ thống chỉ báo bổ sung phần chênh lệch chưa báo.", // _draft
       counter_qty_help: "Khi báo cáo, hãy nhập số tích lũy trên bộ đếm máy", // _draft
