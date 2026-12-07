@@ -15,6 +15,7 @@
       app_update_button: "更新",
       data_refresh_button: "重新整理",
       data_refresh_running: "更新中…",
+      station_report_busy_feedback: "處理中，請稍候",
       data_refresh_busy: "有視窗開著或資料處理中，先不重新整理",
       data_refresh_failed: "重新整理失敗，請稍後再試",
       data_refresh_last_updated: "最後更新 {{time}}",
@@ -771,6 +772,7 @@
       // ⚠️ 草稿翻譯（越南文需人工校對）：2026-12-04 上方重新整理／最後更新時間（dataRefreshCore）新增字串。
       data_refresh_button: "Làm mới",
       data_refresh_running: "Đang cập nhật…",
+      station_report_busy_feedback: "Đang xử lý, vui lòng chờ",
       data_refresh_busy: "Đang có cửa sổ mở hoặc dữ liệu đang xử lý; tạm chưa làm mới",
       data_refresh_failed: "Làm mới không thành công; vui lòng thử lại sau",
       data_refresh_last_updated: "Cập nhật lần cuối {{time}}",
