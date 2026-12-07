@@ -10712,9 +10712,9 @@ function machtileRenderLoginGate() {
   if (!machtileAuthConfigured()) {
     overlay.innerHTML = `
       <section class="machtile-login-card" aria-label="MachTile login unavailable">
-        <p class="eyebrow">MachTile 正式環境</p>
-        <strong>尚未設定連線參數</strong>
-        <p>strict 模式需要 Supabase URL 與 anon key 才能登入。請確認 config.js。</p>
+        <p class="eyebrow">${escapeHtml(machtileTranslate("login_production_environment"))}</p>
+        <strong>${escapeHtml(machtileTranslate("login_config_missing_title"))}</strong>
+        <p>${escapeHtml(machtileTranslate("login_config_missing_body"))}</p>
       </section>
     `;
     return;
@@ -10725,12 +10725,12 @@ function machtileRenderLoginGate() {
   if (showOauthRetry) {
     overlay.innerHTML = `
       <section class="machtile-login-card" aria-label="MachTile unified login">
-        <p class="eyebrow">MachTile 統一登入</p>
-        <strong>登入尚未完成</strong>
-        <p>請重新回到統一登入中心；這次不會使用或保存另一組密碼。</p>
+        <p class="eyebrow">${escapeHtml(machtileTranslate("login_title"))}</p>
+        <strong>${escapeHtml(machtileTranslate("login_incomplete_title"))}</strong>
+        <p>${escapeHtml(machtileTranslate("login_incomplete_body"))}</p>
         ${machtileAuthState.error ? `<p class="machtile-login-error">${escapeHtml(machtileAuthState.error)}</p>` : ""}
-        <button type="button" data-machtile-oauth-login>使用 MachTile 統一登入</button>
-        <a class="machtile-login-fallback" href="${escapeHtml(machtileLegacyLoginPath())}">改用原帳密備援</a>
+        <button type="button" data-machtile-oauth-login>${escapeHtml(machtileTranslate("login_use_sso"))}</button>
+        <a class="machtile-login-fallback" href="${escapeHtml(machtileLegacyLoginPath())}">${escapeHtml(machtileTranslate("login_use_password_fallback"))}</a>
       </section>
     `;
     overlay.querySelector("[data-machtile-oauth-login]")?.addEventListener("click", async (event) => {
@@ -10746,27 +10746,27 @@ function machtileRenderLoginGate() {
   }
   overlay.innerHTML = `
     <section class="machtile-login-card" aria-label="MachTile login">
-      <p class="eyebrow">MachTile 正式環境</p>
-      <strong>請先登入</strong>
-      <p>此環境所有讀寫都需要帳號（排程 / 主管 / 站別共用帳號）。</p>
+      <p class="eyebrow">${escapeHtml(machtileTranslate("login_production_environment"))}</p>
+      <strong>${escapeHtml(machtileTranslate("login_required_title"))}</strong>
+      <p>${escapeHtml(machtileTranslate("login_required_body"))}</p>
       ${machtileAuthState.error ? `<p class="machtile-login-error">${escapeHtml(machtileAuthState.error)}</p>` : ""}
       <form class="machtile-login-form" data-machtile-login-form>
         <label>
-          <span>帳號（工號或 Email）</span>
+          <span>${escapeHtml(machtileTranslate("login_account_label"))}</span>
           <input type="text" name="email" autocomplete="username" required ${busy ? "disabled" : ""}>
         </label>
         <label>
-          <span>密碼</span>
+          <span>${escapeHtml(machtileTranslate("login_password_label"))}</span>
           ${machtilePasswordField(`<input type="password" name="password" autocomplete="current-password" required ${busy ? "disabled" : ""}>`)}
         </label>
         <label class="machtile-login-remember">
           <input type="checkbox" name="rememberDevice" value="1" ${busy ? "disabled" : ""}>
           <span>
-            <b>記住此裝置 7 天</b>
-            <small>僅限個人電腦；現場共用電腦請勿勾選，關閉分頁後即需重新登入。</small>
+            <b>${escapeHtml(machtileTranslate("login_remember_device"))}</b>
+            <small>${escapeHtml(machtileTranslate("login_remember_device_hint"))}</small>
           </span>
         </label>
-        <button type="submit" ${busy ? "disabled" : ""}>${busy ? "登入中..." : "登入"}</button>
+        <button type="submit" ${busy ? "disabled" : ""}>${escapeHtml(machtileTranslate(busy ? "login_signing_in" : "login_submit"))}</button>
       </form>
     </section>
   `;
@@ -10788,10 +10788,10 @@ function machtileRenderLoginGate() {
       machtileEnsureSessionBadge();
       machtileApplyBranding();
       machtileEnsureRefreshTimer();
-      showToast("登入成功");
+      showToast(machtileTranslate("login_success"));
       await machtileResumeInit();
     } catch (error) {
-      machtileClearSession(error?.message || "登入失敗，請再試一次。");
+      machtileClearSession(error?.message || machtileTranslate("login_failed"));
       machtileRenderLoginGate();
     }
   });
