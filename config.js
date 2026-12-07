@@ -5,7 +5,7 @@
 // other privileged keys here.
 window.MACHTILE_CONFIG = {
   // Cloud RPC migration is not live yet. Enable only after PostgREST knows both parameters.
-  sendReportedBaseline: false,
+  sendReportedBaseline: true,
   cardQtyInstantEnabled: true,
   enableOutsourceStatusStrip: false,
   orderDetailSimplifyEnabled: true,
