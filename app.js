@@ -10038,7 +10038,7 @@ async function machtileLogin(email, password, rememberDevice = false) {
 
   if (!response.ok) {
     console.warn("MachTile login rejected", response.status, window.MachTileAuthErrorCore?.serverMessage(payload));
-    throw new Error(window.MachTileAuthErrorCore.translate(payload, response.status, machtileTranslate));
+    throw new Error(window.MachTileAuthErrorCore?.translate(payload, response.status, machtileTranslate) ?? machtileTranslate("login_failed"));
   }
 
   const createdAt = Date.now();

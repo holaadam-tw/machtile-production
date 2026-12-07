@@ -50,7 +50,7 @@ test("line-comment stripping preserves URL strings so later Chinese is detected"
 
 test("login HTTP failures use the localized auth error mapper without exposing server text", () => {
   const source = functionSource("machtileLogin");
-  assert.match(source, /MachTileAuthErrorCore\.translate\(payload, response\.status, machtileTranslate\)/);
+  assert.match(source, /MachTileAuthErrorCore\??\.translate\(payload, response\.status, machtileTranslate\) \?\? machtileTranslate\("login_failed"\)/);
   assert.doesNotMatch(source, /throw new Error\(payload\.(?:error_description|msg|message)/);
 });
 
