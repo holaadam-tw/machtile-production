@@ -111,6 +111,28 @@
       login_sso_exchange_failed: "統一登入暫時無法完成，請稍後重試。",
       login_sso_exchange_timeout: "統一登入等候逾時，請重新登入。",
       login_sso_incomplete: "統一登入未完成，請重新登入。",
+      login_system_access_denied: "此帳號未開通本系統的使用權限，請聯絡管理員。",
+      login_show_password: "顯示密碼",
+      login_hide_password: "隱藏密碼",
+      login_connection_not_configured: "尚未設定 Supabase 連線參數，無法登入。",
+      login_credentials_required: "請輸入帳號與密碼。",
+      login_sso_connecting: "正在連線統一登入…",
+      login_sso_progress_hint: "驗證完成後會自動回到 {{product}}，請勿重複點擊或重新整理。",
+      login_sso_handoff_complete: "登入完成，請回到 MachTile App",
+      login_sso_handoff_close_hint: "可以關閉這個視窗（左上角 ✕），回到桌面上的 MachTile App 繼續使用。",
+      login_sso_handoff_stay: "在這個視窗繼續使用",
+      login_sso_handoff_delivered: "已交給 MachTile App，可以關閉這個視窗",
+      login_sso_handoff_already_used: "這次登入已交給 MachTile App；如需在此使用請重新登入。",
+      login_sso_waiting: "等待登入完成…",
+      login_sso_waiting_hint: "在登入頁完成後，關閉登入視窗回到這裡就會自動登入。",
+      login_sso_retry: "重新前往統一登入",
+      login_sso_redirecting: "正在前往統一登入…",
+      login_sso_verifying: "正在驗證登入身分…",
+      session_account_menu: "帳號選單",
+      session_signed_in: "已登入",
+      session_switch_system: "切換系統",
+      session_logout: "登出",
+      session_logging_out: "登出中...",
       monitor_title: "機台即時狀態",
       field_report: "現場回報",
       batch_department_denied: "此帳號沒有這個課別的報工權限",
@@ -901,6 +923,28 @@
       login_sso_exchange_failed: "Tạm thời không thể hoàn tất đăng nhập tập trung; vui lòng thử lại sau.", // _draft
       login_sso_exchange_timeout: "Đăng nhập tập trung đã hết thời gian chờ; vui lòng đăng nhập lại.", // _draft
       login_sso_incomplete: "Đăng nhập tập trung chưa hoàn tất; vui lòng đăng nhập lại.", // _draft
+      login_system_access_denied: "Tài khoản này chưa được cấp quyền sử dụng hệ thống; vui lòng liên hệ quản lý.", // _draft
+      login_show_password: "Hiện mật khẩu", // _draft
+      login_hide_password: "Ẩn mật khẩu", // _draft
+      login_connection_not_configured: "Chưa thiết lập thông số kết nối Supabase nên không thể đăng nhập.", // _draft
+      login_credentials_required: "Vui lòng nhập tài khoản và mật khẩu.", // _draft
+      login_sso_connecting: "Đang kết nối đăng nhập hợp nhất…", // _draft
+      login_sso_progress_hint: "Sau khi xác minh, hệ thống sẽ tự động quay lại {{product}}; vui lòng không bấm lại hoặc tải lại trang.", // _draft
+      login_sso_handoff_complete: "Đăng nhập hoàn tất, vui lòng quay lại MachTile App", // _draft
+      login_sso_handoff_close_hint: "Bạn có thể đóng cửa sổ này (dấu ✕ ở góc trên bên trái) rồi quay lại MachTile App trên màn hình chính để tiếp tục.", // _draft
+      login_sso_handoff_stay: "Tiếp tục sử dụng trong cửa sổ này", // _draft
+      login_sso_handoff_delivered: "Đã chuyển sang MachTile App; bạn có thể đóng cửa sổ này", // _draft
+      login_sso_handoff_already_used: "Lần đăng nhập này đã được chuyển sang MachTile App; nếu muốn dùng tại đây, vui lòng đăng nhập lại.", // _draft
+      login_sso_waiting: "Đang chờ đăng nhập hoàn tất…", // _draft
+      login_sso_waiting_hint: "Sau khi hoàn tất ở trang đăng nhập, hãy đóng cửa sổ đăng nhập và quay lại đây; hệ thống sẽ tự động đăng nhập.", // _draft
+      login_sso_retry: "Mở lại đăng nhập hợp nhất", // _draft
+      login_sso_redirecting: "Đang chuyển đến đăng nhập hợp nhất…", // _draft
+      login_sso_verifying: "Đang xác minh danh tính đăng nhập…", // _draft
+      session_account_menu: "Trình đơn tài khoản", // _draft
+      session_signed_in: "Đã đăng nhập", // _draft
+      session_switch_system: "Chuyển hệ thống", // _draft
+      session_logout: "Đăng xuất", // _draft
+      session_logging_out: "Đang đăng xuất...", // _draft
       monitor_title: "Trạng thái máy theo thời gian thực",
       field_report: "Báo cáo tại hiện trường",
       batch_department_denied: "Tài khoản này không có quyền báo cáo cho bộ phận này", // _draft

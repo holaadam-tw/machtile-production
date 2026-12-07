@@ -9965,7 +9965,7 @@ function machtileCentralAccessDenied() {
 function machtileEnforceCentralAccess() {
   if (!machtileStrictMode() || !machtileSessionActive()) return true;
   if (!machtileCentralAccessDenied()) return true;
-  machtileClearSession("此帳號未開通本系統的使用權限，請聯絡管理員。");
+  machtileClearSession(machtileTranslate("login_system_access_denied"));
   machtileRenderLoginGate();
   return false;
 }
@@ -9990,7 +9990,7 @@ const machtilePwEyeSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentCo
 const machtilePwEyeOffSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94M9.9 4.24A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a21.8 21.8 0 0 1-3.22 4.31M1 1l22 22"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/></svg>';
 
 function machtilePasswordField(inputHtml) {
-  return `<span class="pw-field">${inputHtml}<button type="button" class="pw-toggle" data-pw-toggle aria-label="顯示密碼">${machtilePwEyeSvg}</button></span>`;
+  return `<span class="pw-field">${inputHtml}<button type="button" class="pw-toggle" data-pw-toggle aria-label="${escapeHtml(machtileTranslate("login_show_password"))}">${machtilePwEyeSvg}</button></span>`;
 }
 
 document.addEventListener("click", (event) => {
@@ -10001,15 +10001,15 @@ document.addEventListener("click", (event) => {
   const show = input.type === "password";
   input.type = show ? "text" : "password";
   button.innerHTML = show ? machtilePwEyeOffSvg : machtilePwEyeSvg;
-  button.setAttribute("aria-label", show ? "隱藏密碼" : "顯示密碼");
+  button.setAttribute("aria-label", machtileTranslate(show ? "login_hide_password" : "login_show_password"));
 });
 
 async function machtileLogin(email, password, rememberDevice = false) {
   if (!machtileAuthConfigured()) {
-    throw new Error("尚未設定 Supabase 連線參數，無法登入。");
+    throw new Error(machtileTranslate("login_connection_not_configured"));
   }
   if (!email || !password) {
-    throw new Error("請輸入帳號與密碼。");
+    throw new Error(machtileTranslate("login_credentials_required"));
   }
 
   const baseUrl = String(config.supabaseUrl || "").replace(/\/$/, "");
@@ -10101,7 +10101,7 @@ function machtileLegacyLoginPath() {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-function machtileRenderOauthProgress(message = "正在連線統一登入…") {
+function machtileRenderOauthProgress(message = machtileTranslate("login_sso_connecting")) {
   let overlay = document.getElementById("machtileLoginGate");
   if (!overlay) {
     overlay = document.createElement("div");
@@ -10111,9 +10111,9 @@ function machtileRenderOauthProgress(message = "正在連線統一登入…") {
   }
   overlay.innerHTML = `
     <section class="machtile-login-card" aria-label="MachTile unified login progress" aria-live="polite">
-      <p class="eyebrow">MachTile 統一登入</p>
+      <p class="eyebrow">${escapeHtml(machtileTranslate("login_title"))}</p>
       <strong>${escapeHtml(message)}</strong>
-      <p>驗證完成後會自動回到 ${escapeHtml(machtileOauthProductLabel())}，請勿重複點擊或重新整理。</p>
+      <p>${escapeHtml(machtileTranslate("login_sso_progress_hint", { product: machtileOauthProductLabel() }))}</p>
     </section>
   `;
 }
@@ -10292,16 +10292,16 @@ function machtileRenderOauthHandedOff(handoffStorageKey, payload) {
   }
   overlay.innerHTML = `
     <section class="machtile-login-card" aria-label="MachTile unified login handed off" aria-live="polite">
-      <p class="eyebrow">MachTile 統一登入</p>
-      <strong data-machtile-oauth-handoff-status>登入完成，請回到 MachTile App</strong>
-      <p>可以關閉這個視窗（左上角 ✕），回到桌面上的 MachTile App 繼續使用。</p>
-      <button type="button" data-machtile-oauth-stay>在這個視窗繼續使用</button>
+      <p class="eyebrow">${escapeHtml(machtileTranslate("login_title"))}</p>
+      <strong data-machtile-oauth-handoff-status>${escapeHtml(machtileTranslate("login_sso_handoff_complete"))}</strong>
+      <p>${escapeHtml(machtileTranslate("login_sso_handoff_close_hint"))}</p>
+      <button type="button" data-machtile-oauth-stay>${escapeHtml(machtileTranslate("login_sso_handoff_stay"))}</button>
     </section>
   `;
   const onStorage = (event) => {
     if (event.key !== handoffStorageKey || event.newValue) return;
     const status = overlay.querySelector("[data-machtile-oauth-handoff-status]");
-    if (status) status.textContent = "已交給 MachTile App，可以關閉這個視窗";
+    if (status) status.textContent = machtileTranslate("login_sso_handoff_delivered");
     try { window.close(); } catch (error) { /* Custom Tabs may refuse; the text says what to do */ }
   };
   window.addEventListener("storage", onStorage);
@@ -10312,7 +10312,7 @@ function machtileRenderOauthHandedOff(handoffStorageKey, payload) {
     const stillThere = machtileReadStorageValue(localStorage, handoffStorageKey);
     machtileRemoveStorageValue(localStorage, handoffStorageKey);
     if (!stillThere) {
-      machtileAuthState.error = "這次登入已交給 MachTile App；如需在此使用請重新登入。";
+      machtileAuthState.error = machtileTranslate("login_sso_handoff_already_used");
       machtileRenderLoginGate();
       return;
     }
@@ -10337,10 +10337,10 @@ function machtileRenderOauthWaiting() {
   }
   overlay.innerHTML = `
     <section class="machtile-login-card" aria-label="MachTile unified login waiting" aria-live="polite">
-      <p class="eyebrow">MachTile 統一登入</p>
-      <strong>等待登入完成…</strong>
-      <p>在登入頁完成後，關閉登入視窗回到這裡就會自動登入。</p>
-      <button type="button" data-machtile-oauth-login>重新前往統一登入</button>
+      <p class="eyebrow">${escapeHtml(machtileTranslate("login_title"))}</p>
+      <strong>${escapeHtml(machtileTranslate("login_sso_waiting"))}</strong>
+      <p>${escapeHtml(machtileTranslate("login_sso_waiting_hint"))}</p>
+      <button type="button" data-machtile-oauth-login>${escapeHtml(machtileTranslate("login_sso_retry"))}</button>
     </section>
   `;
   overlay.querySelector("[data-machtile-oauth-login]")?.addEventListener("click", async (event) => {
@@ -10361,7 +10361,7 @@ async function machtileBeginOauthSignIn() {
   if (machtileOauthBeginInFlight) return; // double tap / auto-start racing the button
   machtileOauthBeginInFlight = true;
   try {
-    machtileRenderOauthProgress("正在前往統一登入…");
+    machtileRenderOauthProgress(machtileTranslate("login_sso_redirecting"));
     const authorization = await machtileOauthCore.createAuthorization(config, window.crypto);
     sessionStorage.setItem(
       MACHTILE_OAUTH_TRANSACTION_STORAGE_KEY,
@@ -10476,7 +10476,7 @@ async function machtileTryOauthSignIn() {
       return false;
     }
     try {
-      machtileRenderOauthProgress("正在驗證登入身分…");
+      machtileRenderOauthProgress(machtileTranslate("login_sso_verifying"));
       if (!crossTab) {
         await machtileExchangeOauthCode(callback.code, transaction);
         if (machtileSessionActive()) machtileForgetOauthPending();
@@ -10817,12 +10817,12 @@ function machtileEnsureSessionBadge() {
   // 原本整條徽章壓在底部分頁列上，「報工」等分頁點不到）。平板／電腦版面不變。
   badge.classList.remove("is-expanded");
   badge.innerHTML = `
-    <button type="button" class="machtile-session-toggle" data-machtile-session-toggle aria-expanded="false" aria-label="帳號選單"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4 4-6 8-6s8 2 8 6"></path></svg></button>
-    <span>${escapeHtml(machtileAuthState.email || "已登入")}</span>
+    <button type="button" class="machtile-session-toggle" data-machtile-session-toggle aria-expanded="false" aria-label="${escapeHtml(machtileTranslate("session_account_menu"))}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4 4-6 8-6s8 2 8 6"></path></svg></button>
+    <span>${escapeHtml(machtileAuthState.email || machtileTranslate("session_signed_in"))}</span>
     <small>${escapeHtml(machtileAuthState.role || "member")}</small>
     <button type="button" class="machtile-install-app" data-machtile-install-app hidden>安裝 App</button>
-    <a href="https://login.machtile.com/" data-machtile-system-switch>切換系統</a>
-    <button type="button" data-machtile-logout>登出</button>
+    <a href="https://login.machtile.com/" data-machtile-system-switch>${escapeHtml(machtileTranslate("session_switch_system"))}</a>
+    <button type="button" data-machtile-logout>${escapeHtml(machtileTranslate("session_logout"))}</button>
   `;
   // 「安裝 App」(PWA, 2026-10-01): pwaInstall.js 只在 Chrome 確定可以安裝時才把按鈕顯示出來；
   // 已安裝或不支援的瀏覽器（iOS 等）維持隱藏。
@@ -10834,7 +10834,7 @@ function machtileEnsureSessionBadge() {
   badge.querySelector("[data-machtile-logout]")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
-    button.textContent = "登出中...";
+    button.textContent = machtileTranslate("session_logging_out");
     machtileHmcFixedHost?.invalidate();
     try {
       await machtileServerSignOut();
