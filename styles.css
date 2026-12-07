@@ -11189,6 +11189,13 @@ body.report-work-route-mode .machtile-route-brand-bar {
   gap: 20px;
   align-items: start;
 }
+
+@media (max-width: 840px) {
+  .report-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .report-machine-card {
   position: sticky;
   top: 0;
