@@ -48,10 +48,10 @@ test("line-comment stripping preserves URL strings so later Chinese is detected"
   assert.doesNotMatch(code, /comment/);
 });
 
-test("login HTTP fallback uses the translated status message", () => {
+test("login HTTP failures use the localized auth error mapper without exposing server text", () => {
   const source = functionSource("machtileLogin");
-  assert.match(source, /machtileTranslate\("login_http_failed", \{ status: response\.status \}\)/);
-  assert.doesNotMatch(source, /`\$\{response\.status\} 登入失敗`/);
+  assert.match(source, /MachTileAuthErrorCore\??\.translate\(payload, response\.status, machtileTranslate\) \?\? machtileTranslate\("login_failed"\)/);
+  assert.doesNotMatch(source, /throw new Error\(payload\.(?:error_description|msg|message)/);
 });
 
 test("operator login and newly added C-line feedback do not render hard-coded Chinese", () => {
