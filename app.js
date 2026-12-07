@@ -13189,7 +13189,7 @@ async function machtileClaimDispatchPool(sourceKey, machineCode, switchStep = nu
 async function machtileReplaceStoppedDispatchPool(sourceKey, machineCode) {
   if (!sourceKey || !machineCode || machtileDispatchPoolState.claimBusy || !machtileStationCmdCore) return;
   const pendingCmd = machtileStationCmd.pending[String(machineCode).trim().toUpperCase()];
-  if (pendingCmd && !machtileStationCmdUnlocked(pendingCmd)) { showToast("這台有一筆指令還在等確認，請先處理那筆。", "error"); return; }
+  if (pendingCmd && !machtileStationCmdUnlocked(pendingCmd)) { showToast(machtileTranslate("dispatch_command_pending_confirm"), "error"); return; }
   const machine = machtileScheduleMachine(machineCode);
   const item = machtileDispatchPoolState.items.find(x => String(x?.source_key || "") === String(sourceKey));
   const current = machine?.order;
@@ -16692,14 +16692,14 @@ function machtileStationCmdParts(machine) {
   }) : [];
   const startLabel = poolClaim.pending ? machtileTranslate("pending_claim_start_label") : machtileTranslate(startState.overtime ? "overtime_start_work" : "start_work");
   const resolvedStartButton = startState.visible ? `
-          <button type="button" class="station-cmd-button is-start" data-no-detail data-station-cmd="start" data-station-cmd-machine="${escapeHtml(code)}" title="舊 MES 開工（會先出確認卡）" ${locked || taken || poolClaim.pending ? "disabled" : ""}>${escapeHtml(startLabel)}</button>` : "";
+          <button type="button" class="station-cmd-button is-start" data-no-detail data-station-cmd="start" data-station-cmd-machine="${escapeHtml(code)}" title="${escapeHtml(machtileTranslate("station_cmd_start_title"))}" ${locked || taken || poolClaim.pending ? "disabled" : ""}>${escapeHtml(startLabel)}</button>` : "";
   if (startState.reason === "pending_timeout") line = `<p class="station-cmd-status is-warn" data-station-cmd-status role="status">${escapeHtml(machtileTranslate("start_unconfirmed_retry"))}</p>`;
   if (poolClaim.stale) line = `<p class="station-cmd-status is-warn" data-station-cmd-status data-pending-claim-stale role="status">${escapeHtml(machtileTranslate("pending_claim_stale_hint"))}</p>`;
   // 「舊 MES」小標放在狀態字前面，免得「已開工」跟底部「今日尚未開工」（App 自己的開工紀錄）看起來打架
-  const status = line ? `<div class="station-cmd-footline" data-no-detail data-station-cmd-footline="${escapeHtml(code)}"><span class="station-cmd-footlabel">舊 MES</span>${line}${retry}</div>
+  const status = line ? `<div class="station-cmd-footline" data-no-detail data-station-cmd-footline="${escapeHtml(code)}"><span class="station-cmd-footlabel">${escapeHtml(machtileTranslate("station_cmd_legacy_mes"))}</span>${line}${retry}</div>
       ` : "";
   const stopButton = `
-          <button type="button" class="station-cmd-button is-stop" data-no-detail data-station-cmd="stop" data-station-cmd-machine="${escapeHtml(code)}" title="舊 MES 停工（會先出確認卡）" ${locked ? "disabled" : ""}>${escapeHtml(machtileTranslate(machtileStopIsPause(code) ? "stop_work_pause" : "stop_work"))}</button>`;
+          <button type="button" class="station-cmd-button is-stop" data-no-detail data-station-cmd="stop" data-station-cmd-machine="${escapeHtml(code)}" title="${escapeHtml(machtileTranslate("station_cmd_stop_title"))}" ${locked ? "disabled" : ""}>${escapeHtml(machtileTranslate(machtileStopIsPause(code) ? "stop_work_pause" : "stop_work"))}</button>`;
   const pickButton = `
           <button type="button" class="station-cmd-button is-start" data-no-detail data-pick-order-open data-station-cmd-machine="${escapeHtml(code)}" ${locked ? "disabled" : ""}>${escapeHtml(machtileTranslate("pick_order"))}</button>`;
   const buttons = pickPhase
@@ -16773,18 +16773,18 @@ function machtileStationCmdRenderSheet(focus) {
     body = `
       ${adminLines.length ? `<div class="station-cmd-notice is-warn" role="note" data-station-cmd-admin>${adminLines.map((line, i) => `<p style="margin:${i ? "4px" : "0"} 0 0" data-station-cmd-admin-line="${i}">${i === 0 ? `<strong>${escapeHtml(line)}</strong>` : escapeHtml(line)}</p>`).join("")}</div>` : ""}
       <div class="station-cmd-fields">
-        ${field("機台", model.machine, "data-station-cmd-field=\"machine\"")}
-        ${field("工單號", model.workOrderNo, "data-station-cmd-field=\"order\"")}
-        ${field("料號／品名", sheet.loading ? "讀取中…" : [model.partNoDisplay, model.partName].filter(Boolean).join("　"), "data-station-cmd-field=\"part\"")}
-        ${field("第幾道／工序", [model.stepLabel, model.operationName].filter(Boolean).join("　"), "data-station-cmd-field=\"step\"")}
+        ${field(machtileTranslate("station_cmd_machine"), model.machine, "data-station-cmd-field=\"machine\"")}
+        ${field(machtileTranslate("station_cmd_order_no"), model.workOrderNo, "data-station-cmd-field=\"order\"")}
+        ${field(machtileTranslate("station_cmd_part"), sheet.loading ? machtileTranslate("loading") : [model.partNoDisplay, model.partName].filter(Boolean).join("　"), "data-station-cmd-field=\"part\"")}
+        ${field(machtileTranslate("station_cmd_step_process"), [model.stepLabel, model.operationName].filter(Boolean).join("　"), "data-station-cmd-field=\"step\"")}
       </div>
       ${machtileStationCmdDailyStartHtml(sheet)}
       ${sheet.isRetry ? "" : `<section class="station-cmd-legacy" data-station-cmd-legacy>
-        <h3>舊 MES 現況（派工橋同步的畫面資料）</h3>
-        ${sheet.loading ? "<p>讀取中…</p>" : `<ul>${model.legacyLines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`}
+        <h3>${escapeHtml(machtileTranslate("station_cmd_legacy_status"))}</h3>
+        ${sheet.loading ? `<p>${escapeHtml(machtileTranslate("loading"))}</p>` : `<ul>${model.legacyLines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`}
       </section>`}
       ${freshBad ? `<p class="station-cmd-notice is-bad" role="alert" data-station-cmd-stale>${escapeHtml(sheet.fresh.text)}</p>` : ""}
-      ${model.otherOrders && !sheet.isRetry ? `<p class="station-cmd-notice is-warn" data-station-cmd-others>${escapeHtml(model.otherOrders)}；請確認你現在做的就是上面這張。</p>` : ""}
+      ${model.otherOrders && !sheet.isRetry ? `<p class="station-cmd-notice is-warn" data-station-cmd-others>${escapeHtml(model.otherOrders)}${escapeHtml(machtileTranslate("station_cmd_other_orders_confirm"))}</p>` : ""}
       ${sheet.phase === "sendError" ? `<p class="station-cmd-notice is-bad" role="alert" data-station-cmd-error>${escapeHtml(sheet.errorText)}</p>` : ""}`;
     const requiredBackfill = config.startBackfillEnabled === true && sheet.dailyStart?.reportedVerified === true && sheet.dailyStart?.gap;
     actions = requiredBackfill ? `
@@ -16792,24 +16792,24 @@ function machtileStationCmdRenderSheet(focus) {
       <button type="button" class="station-cmd-secondary" data-station-cmd-backfill-edit ${sending ? "disabled" : ""}>${escapeHtml(machtileTranslate("start_backfill_edit"))}</button>` : `
       <button type="button" class="station-cmd-confirm is-${escapeHtml(sheet.type)}" data-station-cmd-confirm ${canSend ? "" : "disabled"}>${sending ? escapeHtml(machtileTranslate("feedback_sending")) : sheet.phase === "sendError" && sheet.canRetry ? escapeHtml(machtileTranslate("feedback_resend")) : escapeHtml(model.confirmLabel)}</button>
       ${sheet.isRetry ? "" : `<button type="button" class="station-cmd-secondary" data-station-cmd-notthis-open ${sending ? "disabled" : ""}>${escapeHtml(machtileTranslate("feedback_not_this_order"))}</button>`}
-      <button type="button" class="station-cmd-secondary" data-station-cmd-close ${sending ? "disabled" : ""}>取消</button>`;
+      <button type="button" class="station-cmd-secondary" data-station-cmd-close ${sending ? "disabled" : ""}>${escapeHtml(machtileTranslate("cancel"))}</button>`;
   } else {
     const view = sheet.view || core.statusView({ status: "pending" }, sheet.type, null, sheet.code);
     body = `
       <div class="station-cmd-fields is-compact">
-        ${field("機台", model.machine, "")}
-        ${field("工單號", model.workOrderNo, "")}
-        ${field("第幾道", model.stepLabel, "")}
+        ${field(machtileTranslate("station_cmd_machine"), model.machine, "")}
+        ${field(machtileTranslate("station_cmd_order_no"), model.workOrderNo, "")}
+        ${field(machtileTranslate("station_cmd_step"), model.stepLabel, "")}
       </div>
       <section class="station-cmd-result is-${escapeHtml(view.tone)}" data-station-cmd-result="${escapeHtml(view.phase)}"${view.late ? " data-station-cmd-late" : ""} role="status">
         <strong>${escapeHtml(view.title)}</strong>
         <p>${escapeHtml(view.text)}</p>
-        ${view.detail ? `<small>工廠說明：${escapeHtml(view.detail)}</small>` : ""}
-        ${view.code && view.phase === "rejected" ? `<small>代碼 ${escapeHtml(view.code)}</small>` : ""}
+        ${view.detail ? `<small>${escapeHtml(machtileTranslate("station_cmd_factory_detail"))}${escapeHtml(view.detail)}</small>` : ""}
+        ${view.code && view.phase === "rejected" ? `<small>${escapeHtml(machtileTranslate("station_cmd_code"))} ${escapeHtml(view.code)}</small>` : ""}
       </section>
       ${sheet.type === "close" && view.prevStepRow ? machtilePrevStepBlockHtml(model.machine, view.prevStepRow, view.prevStepTarget || {}) : ""}
       ${machtileStationCmdDailyStartHtml(sheet)}`;
-    actions = `<button type="button" class="station-cmd-secondary" data-station-cmd-close>${view.terminal ? "關閉" : "先關掉（結果會顯示在卡片上）"}</button>`;
+    actions = `<button type="button" class="station-cmd-secondary" data-station-cmd-close>${escapeHtml(machtileTranslate(view.terminal ? "close" : "return_claim_close_later"))}</button>`;
   }
   const hadFocusInside = holder.contains(document.activeElement);
   const qtyHadFocus = Boolean(document.activeElement?.matches?.("[data-station-cmd-daily-qty]"));
@@ -29928,15 +29928,15 @@ function machtileBatchCommandChoice(code, type = machtileBatchState.commandType)
   if (machtileReturnClaimBlockMessage(code)) return { eligible: false, checked: false, reason: machtileReturnClaimBlockMessage(code) };
   const pending = machtileStationCmd.pending[code];
   if (pending && !machtileStationCmdUnlocked(pending)) {
-    return { eligible: false, checked: false, reason: pending.unconfirmed ? "等待確認（可用同一筆重送）" : "指令等待中" };
+    return { eligible: false, checked: false, reason: machtileTranslate(pending.unconfirmed ? "batch_command_wait_confirm" : "batch_command_waiting") };
   }
   const machine = machtileStationCmdMachineByCode(code);
   const gate = machtileStationCmdCore?.eligibility({
     flag: machtileStationCmdFlag(), role: machtileActualRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
     availability: machtileStationCmd.availability, machineCode: code, order, isUnassignedBucket: machine?.isUnassignedBucket,
   });
-  const reasons = { multi_station_unsupported: "缺少 ManufactureII Id", unavailable: "開停工服務目前不可用", not_operator: "此帳號不可操作", flag_off: "此機台未開放" };
-  return gate?.ok ? base : { eligible: false, checked: false, reason: reasons[gate?.reason] || "工單資料不完整" };
+  const reasons = { multi_station_unsupported: "batch_command_missing_manufacture", unavailable: "batch_command_service_unavailable", not_operator: "batch_command_not_operator", flag_off: "batch_command_machine_disabled" };
+  return gate?.ok ? base : { eligible: false, checked: false, reason: machtileTranslate(reasons[gate?.reason] || "batch_command_order_incomplete") };
 }
 
 function machtileBatchResetCommandSelection() {
@@ -29954,7 +29954,7 @@ async function machtileBatchSendStationCommand(code, type, retryPending = null) 
   const order = machtileBatchSelectedOrder(code);
   const existing = retryPending || machtileStationCmd.pending[code] || null;
   if (retryPending) {
-    if (!existing.unconfirmed || existing.commandType !== type) throw new Error("這筆指令不能重送");
+    if (!existing.unconfirmed || existing.commandType !== type) throw new Error(machtileTranslate("batch_command_cannot_resend"));
   } else {
     const choice = machtileBatchCommandChoice(code, type);
     if (!choice.eligible) throw new Error(choice.reason);
@@ -29981,7 +29981,7 @@ async function machtileBatchRetryStationCommand(code) {
   const pending = machtileStationCmd.pending[code];
   if (!pending?.unconfirmed) return;
   machtileBatchState.commandSubmitting = true;
-  machtileBatchState.commandResults.set(code, { ok: false, text: "使用同一筆指令重送中…" });
+  machtileBatchState.commandResults.set(code, { ok: false, text: machtileTranslate("batch_command_resending_same") });
   machtileRenderBatchReport();
   try {
     const { view } = await machtileBatchSendStationCommand(code, pending.commandType, pending);
@@ -30001,7 +30001,7 @@ async function machtileSubmitBatchStationCommands() {
   const type = machtileBatchState.commandType;
   const codes = group.machines.filter((code) => machtileBatchState.commandSelected.has(code) && machtileBatchCommandChoice(code, type).eligible);
   if (!codes.length) { showToast(machtileTranslate("batch_command_none")); return; }
-  if (!window.confirm(`${type === "start" ? "批次開工" : "批次停工"}：${codes.join("、")}`)) return;
+  if (!window.confirm(machtileTranslate("batch_command_confirm", { action: machtileTranslate(type === "start" ? "batch_start" : "batch_stop"), machines: codes.join("、") }))) return;
   machtileBatchState.commandSubmitting = true;
   machtileBatchState.commandResults = new Map();
   machtileRenderBatchReport();
@@ -30027,8 +30027,8 @@ function machtileBatchCommandPanel(group, busy) {
     const result = machtileBatchState.commandResults.get(code);
     const checked = choice.eligible && machtileBatchState.commandSelected.has(code);
     const pending = machtileStationCmd.pending[code];
-    const retry = pending?.unconfirmed ? `<button type="button" data-batch-command-retry="${code}"${busy ? " disabled" : ""}>用同一筆重送</button>` : "";
-    return `<label class="batch-command-machine"><input type="checkbox" data-batch-command-select="${code}"${checked ? " checked" : ""}${!choice.eligible || busy ? " disabled" : ""}><strong>${code}</strong><span>${choice.reason || "可操作"}</span>${retry}${result ? `<em class="${result.ok ? "is-ok" : "is-error"}" data-batch-command-result="${code}">${escapeHtml(result.text)}</em>` : ""}</label>`;
+    const retry = pending?.unconfirmed ? `<button type="button" data-batch-command-retry="${code}"${busy ? " disabled" : ""}>${escapeHtml(machtileTranslate("batch_command_resend_same"))}</button>` : "";
+    return `<label class="batch-command-machine"><input type="checkbox" data-batch-command-select="${code}"${checked ? " checked" : ""}${!choice.eligible || busy ? " disabled" : ""}><strong>${code}</strong><span>${choice.reason || machtileTranslate("batch_command_operable")}</span>${retry}${result ? `<em class="${result.ok ? "is-ok" : "is-error"}" data-batch-command-result="${code}">${escapeHtml(result.text)}</em>` : ""}</label>`;
   }).join("");
   const count = [...machtileBatchState.commandSelected].filter((code) => machtileBatchCommandChoice(code, type).eligible).length;
   return `<section class="batch-command-panel" data-batch-command-panel><h3>${escapeHtml(machtileTranslate("batch_command_title"))}</h3>
@@ -30138,7 +30138,7 @@ function machtileRenderBatchReport() {
   const isDailyStart = machtileBatchState.mode === "dailyStart";
   const tone = group.key === "mill" ? "is-mill" : "is-lathe";
   const userOptions = (selected) => [
-    `<option value="">— 選報工人 —</option>`,
+    `<option value="">${escapeHtml(machtileTranslate("batch_select_operator"))}</option>`,
     ...machtileBatchState.users.map((u) => `<option value="${escapeHtml(u.id)}"${u.id === selected ? " selected" : ""}>${escapeHtml(u.name)}</option>`),
   ].join("");
   const rowsHtml = group.machines.map((code) => {
@@ -30149,20 +30149,20 @@ function machtileRenderBatchReport() {
     const rawProgress = order ? machtileBatchState.progressByProcess.get(String(order.processId)) || null : null;
     const progress = rawProgress && !rawProgress.fallback ? core.displayProgress(rawProgress) : null;
     const orderCell = !order
-      ? `<span class="batch-muted">目前沒有派工</span>`
+      ? `<span class="batch-muted">${escapeHtml(machtileTranslate("batch_no_dispatch"))}</span>`
       : candidates.length > 1
         ? `<select class="batch-order-select" data-batch-order="${code}" aria-label="${code} 工單"${busy ? " disabled" : ""}>${candidates.map((o) => `<option value="${escapeHtml(o.processId)}"${o.processId === order.processId ? " selected" : ""}>${escapeHtml(o.id)}・${escapeHtml(o.process)}</option>`).join("")}</select>`
         : `<strong>${escapeHtml(order.id)}</strong><span>${escapeHtml(order.process)}・${escapeHtml(order.part)}</span>`;
-    let doneHtml = `<div class="batch-done-empty"><span class="batch-label">已報</span><span class="batch-muted">—</span></div>`;
+    let doneHtml = `<div class="batch-done-empty"><span class="batch-label">${escapeHtml(machtileTranslate("batch_reported"))}</span><span class="batch-muted">—</span></div>`;
     if (order && progress) {
       const pendingText = progress.pendingCount
         ? `<span class="batch-pending${progress.stalePending ? " is-stale" : ""}" title="${progress.stalePending ? "超過 2 小時還沒寫回舊 MES，請通知管理者確認" : "App 已送出、回寫橋還沒寫回舊 MES"}">含待回寫 ${progress.pendingOutput}／${progress.pendingFail}${progress.stalePending ? "（逾 2 小時，請通知管理者）" : ""}</span>`
         : "";
-      const legacyText = progress.legacyKnown ? `舊 MES ${progress.legacyOutput}／${progress.legacyFail}` : "舊 MES 尚無結算";
+      const legacyText = progress.legacyKnown ? machtileTranslate("batch_legacy_progress", { good: progress.legacyOutput, fail: progress.legacyFail }) : machtileTranslate("batch_legacy_no_settlement");
       doneHtml = `
-        <div class="batch-stat is-good"><span class="batch-label">已報 良</span><strong>${progress.totalOutput}</strong></div>
-        <div class="batch-stat is-bad"><span class="batch-label">不良</span><strong>${progress.totalFail}</strong></div>
-        ${order.total ? `<div class="batch-stat"><span class="batch-label">訂</span><strong>${order.total}</strong></div>` : ""}
+        <div class="batch-stat is-good"><span class="batch-label">${escapeHtml(machtileTranslate("batch_reported_good"))}</span><strong>${progress.totalOutput}</strong></div>
+        <div class="batch-stat is-bad"><span class="batch-label">${escapeHtml(machtileTranslate("batch_defect"))}</span><strong>${progress.totalFail}</strong></div>
+        ${order.total ? `<div class="batch-stat"><span class="batch-label">${escapeHtml(machtileTranslate("batch_ordered"))}</span><strong>${order.total}</strong></div>` : ""}
         <p class="batch-done-meta"><span class="batch-muted">${legacyText}</span>${pendingText}</p>`;
     }
     // 選到「已報良品 ≥ 訂單數量」的單：提醒，不擋報工（owner 2026-10-02）
@@ -30190,7 +30190,7 @@ function machtileRenderBatchReport() {
     const stationLocked = stationEnabled && (machtileStationReportFlowBusy(stationFlow) || stationFlow.phase === "previewed" || stationFlow.phase === "blocked" || stationResultKind === "applied" || stationResultKind === "applied-late");
     const disabled = !order || busy || stationLocked ? " disabled" : "";
     const shift = machtileBatchState.stationShiftByMachine.get(code) || { status: "notStarted", minutes: null };
-    const statusText = { running: "運轉中", stopped: "停工", notStarted: "未開工" }[shift.status] || "未開工";
+    const statusText = machtileTranslate({ running: "batch_status_running", stopped: "batch_status_stopped", notStarted: "batch_status_not_started" }[shift.status] || "batch_status_not_started");
     const preview = model.counter;
     const simple = core.simplifiedRowModel({ current: row.current,
       reported: machtileBatchPreviewReported(order),
@@ -30201,17 +30201,17 @@ function machtileRenderBatchReport() {
     const hasBatchDefect = row.defectOpen === true;
     const inputsHtml = isDailyStart ? `
         <div class="batch-inputs">
-          <label class="batch-check"><input type="checkbox" data-batch-select="${code}"${row.selected ? " checked" : ""}${disabled}><span>今日開工</span></label>
-          <label class="batch-operator"><span>報工人</span><select data-batch-operator="${code}"${disabled}>${userOptions(model.operatorId)}</select></label>
+          <label class="batch-check"><input type="checkbox" data-batch-select="${code}"${row.selected ? " checked" : ""}${disabled}><span>${escapeHtml(machtileTranslate("batch_daily_start"))}</span></label>
+          <label class="batch-operator"><span>${escapeHtml(machtileTranslate("batch_operator"))}</span><select data-batch-operator="${code}"${disabled}>${userOptions(model.operatorId)}</select></label>
         </div>`
       : reportGuardAllows ? `
         <div class="batch-inputs">
           <input class="batch-compat-entry" type="number" data-batch-good="${code}" value="${escapeHtml(row.legacyGood ?? "")}" aria-label="${code} 舊版本次良品相容入口"${disabled}>
           <label class="batch-qty is-good batch-total-input"><span>${escapeHtml(machtileTranslate("batch_total_label"))} <small>${escapeHtml(machtileTranslate("required"))}</small></span><input type="number" inputmode="numeric" min="0" step="1" data-report-quantity data-batch-current="${code}" value="${escapeHtml(row.current)}"${disabled}></label>
           <p class="batch-add-preview${simple.belowReported || machtileBatchPreviewSplitError(simple, model) ? " is-error" : ""}" data-batch-counter-preview="${code}">${escapeHtml(machtileBatchPreviewText(simple, model, true))}</p>
-          <label class="batch-operator"><span>報工人</span><select data-batch-operator="${code}"${disabled}>${userOptions(model.operatorId)}</select></label>
+          <label class="batch-operator"><span>${escapeHtml(machtileTranslate("batch_operator"))}</span><select data-batch-operator="${code}"${disabled}>${userOptions(model.operatorId)}</select></label>
           <label class="batch-defect-toggle"><input type="checkbox" data-batch-defect-toggle="${code}"${hasBatchDefect ? " checked" : ""}${disabled}><span>${escapeHtml(machtileTranslate("batch_defect_toggle"))}</span></label>
-          <label class="batch-qty is-bad" data-batch-defect-qty-field="${code}"${hasBatchDefect ? "" : " hidden"}><span>這次不良</span><input type="number" inputmode="numeric" min="0" step="1" data-report-quantity data-batch-bad="${code}" value="${escapeHtml(row.bad)}"${disabled}></label>
+          <label class="batch-qty is-bad" data-batch-defect-qty-field="${code}"${hasBatchDefect ? "" : " hidden"}><span>${escapeHtml(machtileTranslate("batch_current_defect"))}</span><input type="number" inputmode="numeric" min="0" step="1" data-report-quantity data-batch-bad="${code}" value="${escapeHtml(row.bad)}"${disabled}></label>
           <label class="batch-reason" data-batch-reason-field="${code}"${hasBatchDefect ? "" : " hidden"}><span>${escapeHtml(machtileTranslate("report_fail_reason_label"))}</span><select data-batch-reason="${code}"${disabled}>${failReasonOptions}</select></label>
           <label class="batch-note" data-batch-note-field="${code}"${hasBatchDefect && row.failReasonCode === "其他" ? "" : " hidden"}><span>${escapeHtml(machtileTranslate("report_fail_reason_note_label"))}</span><textarea rows="2" data-batch-note="${code}" placeholder="${escapeHtml(machtileTranslate("report_fail_reason_other_note_required"))}"${disabled}>${escapeHtml(row.reportNote)}</textarea></label>
         </div>

@@ -187,6 +187,16 @@
       batch_command_none: "請至少勾選一台可操作的機台",
       batch_command_no_orders: "此課別目前沒有可操作的工單",
       batch_command_sending: "逐台送出中…",
+      dispatch_command_pending_confirm: "這台有一筆指令還在等確認，請先處理那筆。",
+      station_cmd_start_title: "舊 MES 開工（會先出確認卡）", station_cmd_stop_title: "舊 MES 停工（會先出確認卡）", station_cmd_legacy_mes: "舊 MES",
+      station_cmd_machine: "機台", station_cmd_order_no: "工單號", station_cmd_part: "料號／品名", station_cmd_step_process: "第幾道／工序", station_cmd_step: "第幾道",
+      station_cmd_legacy_status: "舊 MES 現況（派工橋同步的畫面資料）", station_cmd_other_orders_confirm: "；請確認你現在做的就是上面這張。",
+      station_cmd_factory_detail: "工廠說明：", station_cmd_code: "代碼",
+      batch_command_wait_confirm: "等待確認（可用同一筆重送）", batch_command_waiting: "指令等待中", batch_command_missing_manufacture: "缺少 ManufactureII Id",
+      batch_command_service_unavailable: "開停工服務目前不可用", batch_command_not_operator: "此帳號不可操作", batch_command_machine_disabled: "此機台未開放", batch_command_order_incomplete: "工單資料不完整",
+      batch_command_cannot_resend: "這筆指令不能重送", batch_command_resending_same: "使用同一筆指令重送中…", batch_command_confirm: "{{action}}：{{machines}}", batch_command_resend_same: "用同一筆重送", batch_command_operable: "可操作",
+      batch_select_operator: "— 選報工人 —", batch_no_dispatch: "目前沒有派工", batch_reported: "已報", batch_legacy_progress: "舊 MES {{good}}／{{fail}}", batch_legacy_no_settlement: "舊 MES 尚無結算",
+      batch_reported_good: "已報 良", batch_defect: "不良", batch_ordered: "訂", batch_status_running: "運轉中", batch_status_stopped: "停工", batch_status_not_started: "未開工", batch_daily_start: "今日開工", batch_operator: "報工人", batch_current_defect: "這次不良",
       lathe_single_operator_draft: "車床報工一次只能選一位報工人員，請取消其他人員後再送出。",
       select_work_order: "選擇工單",
       details: "完整單",
@@ -1095,6 +1105,16 @@
       batch_command_none: "Vui lòng chọn ít nhất một máy có thể thao tác", // _draft
       batch_command_no_orders: "Hiện không có lệnh sản xuất có thể thao tác trong bộ phận này", // _draft
       batch_command_sending: "Đang gửi lần lượt…", // _draft
+      dispatch_command_pending_confirm: "Máy này có một lệnh đang chờ xác nhận; vui lòng xử lý lệnh đó trước.", // _draft
+      station_cmd_start_title: "Bắt đầu MES cũ (sẽ hiện thẻ xác nhận)", station_cmd_stop_title: "Dừng MES cũ (sẽ hiện thẻ xác nhận)", station_cmd_legacy_mes: "MES cũ", // _draft
+      station_cmd_machine: "Máy", station_cmd_order_no: "Mã lệnh sản xuất", station_cmd_part: "Mã hàng / tên hàng", station_cmd_step_process: "Công đoạn / quy trình", station_cmd_step: "Công đoạn", // _draft
+      station_cmd_legacy_status: "Trạng thái MES cũ (dữ liệu màn hình đồng bộ từ cầu điều độ)", station_cmd_other_orders_confirm: "; hãy xác nhận bạn đang làm đúng phiếu ở trên.", // _draft
+      station_cmd_factory_detail: "Nhà máy ghi chú: ", station_cmd_code: "Mã", // _draft
+      batch_command_wait_confirm: "Đang chờ xác nhận (có thể gửi lại cùng lệnh)", batch_command_waiting: "Lệnh đang chờ", batch_command_missing_manufacture: "Thiếu ManufactureII Id", // _draft
+      batch_command_service_unavailable: "Dịch vụ bắt đầu / dừng hiện không khả dụng", batch_command_not_operator: "Tài khoản này không được thao tác", batch_command_machine_disabled: "Máy này chưa được mở", batch_command_order_incomplete: "Dữ liệu lệnh sản xuất không đầy đủ", // _draft
+      batch_command_cannot_resend: "Không thể gửi lại lệnh này", batch_command_resending_same: "Đang gửi lại cùng lệnh…", batch_command_confirm: "{{action}}: {{machines}}", batch_command_resend_same: "Gửi lại cùng lệnh", batch_command_operable: "Có thể thao tác", // _draft
+      batch_select_operator: "— Chọn người báo công —", batch_no_dispatch: "Hiện chưa có lệnh được phân", batch_reported: "Đã báo", batch_legacy_progress: "MES cũ {{good}} / {{fail}}", batch_legacy_no_settlement: "MES cũ chưa có kết toán", // _draft
+      batch_reported_good: "Đã báo đạt", batch_defect: "Lỗi", batch_ordered: "Đặt", batch_status_running: "Đang chạy", batch_status_stopped: "Đã dừng", batch_status_not_started: "Chưa bắt đầu", batch_daily_start: "Bắt đầu hôm nay", batch_operator: "Người báo công", batch_current_defect: "Lỗi lần này", // _draft
       lathe_single_operator_draft: "Báo cáo máy tiện chỉ được chọn một người vận hành. Vui lòng bỏ chọn những người khác rồi gửi lại.", // _draft
       select_work_order: "Chọn lệnh sản xuất",
       details: "Xem đầy đủ",
