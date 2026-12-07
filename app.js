@@ -27786,6 +27786,7 @@ const machtileStationReportOptions = () => ({
   enableOverPreviousReasonPrompt: config.enableOverPreviousReasonPrompt === true
 });
 const machtileStationReportResultCard = (row) => machtileStationReportCore()?.resultCard(row, machtileStationReportOptions());
+const machtileStationReportBusyFeedback = () => showToast(machtileTranslate("station_report_busy_feedback"));
 const machtileMissingDoc4Step = (card) => String(card?.values?.previous_step_name ||
   card?.snapshot?.report?.previous_step_name || card?.snapshot?.report?.guard?.Details?.previous_step_name ||
   "委外加工").trim() || "委外加工";
@@ -28503,7 +28504,7 @@ var machtileSimpleReportSubmitInFlight = false;
 var machtileSimpleReportPrimaryInFlight = false;
 
 async function machtileSimpleReportPrimary(code) {
-  if (machtileSimpleReportPrimaryInFlight) return;
+  if (machtileSimpleReportPrimaryInFlight) { machtileStationReportBusyFeedback(); return; }
   machtileSimpleReportPrimaryInFlight = true;
   try { await machtileSimpleReportPrimaryRun(code); }
   finally { machtileSimpleReportPrimaryInFlight = false; }
@@ -28516,7 +28517,8 @@ async function machtileSimpleReportPrimaryRun(code) {
   machtileSyncSingleStationReportRow();
   const row = machtileBatchRow(code);
   const flow = machtileStationReportState(row);
-  if (!core || machtileStationReportFlowBusy(flow)) return;
+  if (!core) return;
+  if (machtileStationReportFlowBusy(flow)) { machtileStationReportBusyFeedback(); return; }
   const card = flow.result ? core.resultCard(flow.result, machtileStationReportOptions()) : null;
   if (machtileSimpleReportFinalUncertain(flow, card)) {
     if (machtileReportUncertainRecoverEnabled()) {
@@ -29039,7 +29041,7 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
   if (machtileReturnClaimBlockMessage(code)) { block(machtileReturnClaimBlockMessage(code)); return; }
   if (!core) { block("智慧報工尚未載入，請重新整理後再試。"); return; }
   if (!context) { block("智慧報工缺少舊 MES 對照資料，本次未送出；請重新整理或通知主管。"); return; }
-  if (machtileStationReportFlowBusy(flow)) { block("上一筆智慧報工仍在處理，請稍候查看結果。"); return; }
+  if (machtileStationReportFlowBusy(flow)) { block(machtileTranslate("station_report_busy_feedback")); return; }
   if (singleOrder) {
     const validationMessage = validateReportForm(activeReportType);
     const operatorMessage = machtileValidateOperatorSelection(code);
@@ -29308,7 +29310,9 @@ async function machtileStationReportSubmitFinal(code, options = {}) {
   const core = machtileStationReportCore();
   const row = machtileBatchRow(code);
   const flow = machtileStationReportState(row);
-  if (!core || machtileStationReportFlowBusy(flow) || !flow.preview) return;
+  if (!core) return;
+  if (machtileStationReportFlowBusy(flow)) { machtileStationReportBusyFeedback(); return; }
+  if (!flow.preview) return;
   if (machtileReturnClaimBlockMessage(code)) { flow.error = machtileReturnClaimBlockMessage(code); machtileRenderStationReportSurfaces(); return; }
   let snapshot;
   try { snapshot = core.buildClientGuardSnapshot(flow.preview, machtileStationReportOptions()); }
@@ -30337,7 +30341,8 @@ async function machtileBatchSendSmartReport(item) {
 async function machtileSubmitBatchReport() {
   const core = machtileBatchCore();
   const group = core?.groupFor(machtileBatchState.group);
-  if (!core || !group || machtileBatchState.submitting) return;
+  if (!core || !group) return;
+  if (machtileBatchState.submitting) { machtileStationReportBusyFeedback(); return; }
   const mode = machtileBatchState.mode;
   if (machtileStationReportEnabled() && state.source === "supabase" && mode !== "dailyStart" && machtileBatchState.stationReportSettings.status !== "loaded") {
     machtileBatchState.formError = "無法確認哪些機台已啟用智慧報工；本次未送出任何報工。請重新整理設定後再試。";
@@ -31553,7 +31558,7 @@ function bindEvents() {
   $("#reportForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!machtileSimpleReportActive()) { await machtileReportFormSubmit(event); return; }
-    if (machtileSimpleReportSubmitInFlight) return;
+    if (machtileSimpleReportSubmitInFlight) { machtileStationReportBusyFeedback(); return; }
     // 「改數量」：數量類硬擋、數字沒改 → 只把游標帶回數量欄，不預覽、不送出、不重讀。
     const fixQtyCode = machtileSingleStationReportState.machineCode;
     if (fixQtyCode && !machtileSimpleReportPrimaryInFlight

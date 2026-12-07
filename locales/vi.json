@@ -48,6 +48,7 @@
   "simple_report_change_operator_done": { "value": "Thu gọn", "_draft": true },
   "simple_report_waiting": { "value": "Nhà máy đang tính… {{seconds}} giây", "_draft": true },
   "simple_report_sending": { "value": "Đang gửi, vui lòng chờ…", "_draft": true },
+  "station_report_busy_feedback": { "value": "Đang xử lý, vui lòng chờ", "_draft": true },
   "simple_report_sending_button": { "value": "Đang gửi…", "_draft": true },
   "simple_report_resubmit": { "value": "Gửi lại", "_draft": true },
   "simple_report_fix_qty": { "value": "Sửa số lượng", "_draft": true },

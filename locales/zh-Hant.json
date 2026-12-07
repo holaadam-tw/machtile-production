@@ -48,6 +48,7 @@
   "simple_report_change_operator_done": "收起",
   "simple_report_waiting": "工廠計算中… {{seconds}} 秒",
   "simple_report_sending": "送出中，請稍候…",
+  "station_report_busy_feedback": "處理中，請稍候",
   "simple_report_sending_button": "送出中…",
   "simple_report_resubmit": "重新送出",
   "simple_report_fix_qty": "改數量",
