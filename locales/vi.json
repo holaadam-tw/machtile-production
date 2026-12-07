@@ -149,6 +149,23 @@
     "value": "Nếu đã đăng nhập, bạn sẽ vào thẳng hệ thống; nếu chưa, hệ thống sẽ chuyển đến trang đăng nhập.",
     "_draft": true
   },
+  "login_production_environment": { "value": "Môi trường chính thức MachTile", "_draft": true },
+  "login_config_missing_title": { "value": "Chưa thiết lập kết nối", "_draft": true },
+  "login_config_missing_body": { "value": "Chế độ strict cần Supabase URL và anon key. Vui lòng kiểm tra config.js.", "_draft": true },
+  "login_incomplete_title": { "value": "Đăng nhập chưa hoàn tất", "_draft": true },
+  "login_incomplete_body": { "value": "Vui lòng quay lại trung tâm đăng nhập chung; hệ thống không dùng hoặc lưu mật khẩu khác.", "_draft": true },
+  "login_use_sso": { "value": "Đăng nhập chung MachTile", "_draft": true },
+  "login_use_password_fallback": { "value": "Dùng tài khoản và mật khẩu dự phòng", "_draft": true },
+  "login_required_title": { "value": "Vui lòng đăng nhập", "_draft": true },
+  "login_required_body": { "value": "Mọi thao tác đọc và ghi đều cần tài khoản (kế hoạch, quản lý hoặc tài khoản dùng chung tại trạm).", "_draft": true },
+  "login_account_label": { "value": "Tài khoản (mã nhân viên hoặc Email)", "_draft": true },
+  "login_password_label": { "value": "Mật khẩu", "_draft": true },
+  "login_remember_device": { "value": "Ghi nhớ thiết bị này 7 ngày", "_draft": true },
+  "login_remember_device_hint": { "value": "Chỉ dùng trên máy cá nhân; không chọn trên máy dùng chung tại xưởng.", "_draft": true },
+  "login_signing_in": { "value": "Đang đăng nhập…", "_draft": true },
+  "login_submit": { "value": "Đăng nhập", "_draft": true },
+  "login_success": { "value": "Đăng nhập thành công", "_draft": true },
+  "login_failed": { "value": "Đăng nhập thất bại, vui lòng thử lại.", "_draft": true },
   "monitor_title": {
     "value": "Trạng thái máy theo thời gian thực",
     "_draft": true
