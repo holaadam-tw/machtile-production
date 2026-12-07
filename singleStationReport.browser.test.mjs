@@ -1717,6 +1717,22 @@ await failedGuard.locator("[data-station-report-reload-guard]").click();
 await failedGuard.waitForFunction(() => !document.querySelector("#reportForm .submit-report").disabled);
 assert.equal(await failedGuard.locator("#reportForm .submit-report").innerText(), "送出報工", "guard reload restores the one primary action");
 
+// C-068: a first final intent that lands while preview/final state is busy must not be silent.
+// It is deliberately not queued: the busy guard must keep the final write count at zero.
+const busyClick = await context.newPage();
+await busyClick.goto(base, { waitUntil: "domcontentloaded" });
+await busyClick.waitForFunction(() => document.getElementById("dataSourceLabel")?.textContent.includes("Supabase"));
+const busyFinalsBefore = calls.commands.filter(command => !command.p_preview).length;
+const busyFeedback = await busyClick.evaluate(async () => {
+  const flow = machtileStationReportState(machtileBatchRow("A04"));
+  Object.assign(flow, { phase: "submitting-preview", preview: null, result: null, error: "" });
+  await machtileStationReportSubmitFinal("A04");
+  return document.getElementById("toast")?.textContent || "";
+});
+assert.equal(busyFeedback, "處理中，請稍候", "busy first final click gives immediate operator feedback");
+assert.equal(calls.commands.filter(command => !command.p_preview).length, busyFinalsBefore, "busy first click never queues or duplicates a final submit");
+await busyClick.close();
+
 assert.deepEqual(errors, []);
 console.log("PASS single station smart report browser contract");
 await browser.close();
