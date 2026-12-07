@@ -53,10 +53,10 @@ test("source uses translation keys without changing required login controls or u
   assert.equal(updateCore.includes("20261208-app-zh-p1-r2"), false);
 });
 
-test("version and index are synchronized to the required r2 release", () => {
+test("version and index remain synchronized after the r3 release", () => {
   const version = JSON.parse(fs.readFileSync(path.join(root, "version.json"), "utf8"));
   const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.deepEqual(version, { version: "20261208-app-zh-p1-r2", deploymentSequence: 20261208003 });
+  assert.deepEqual(version, { version: "20261208-app-zh-p1-r3", deploymentSequence: 20261208004 });
   assert.doesNotMatch(index, /20261208-app-zh-p1-r1/);
-  assert.match(index, /<meta name="machtile-version" content="20261208-app-zh-p1-r2">/);
+  assert.match(index, /<meta name="machtile-version" content="20261208-app-zh-p1-r3">/);
 });

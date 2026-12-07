@@ -923,7 +923,7 @@ async function machtileLoadDepartmentAccess({ readOnly = false, force = false } 
         const label = $("#dataSourceLabel");
         if (label) label.textContent = `Supabase · ${machtileDepartmentAccessError}`;
       }
-      throw new Error("課別權限確認失敗，本次未送出；已保留表單，請重試。");
+      throw new Error(machtileTranslate("feedback_department_access_submit_failed"));
     } finally { clearTimeout(timer); }
   })().finally(() => { if (machtileDepartmentAccessPending === pending) machtileDepartmentAccessPending = null; });
   machtileDepartmentAccessPending = pending;
@@ -11120,7 +11120,7 @@ async function machtileLoadMachineMasters(stage = null) {
     if (stage) throw error;
     if (machtileStrictMode()) {
       state.machineMasters = []; state.machines = []; state.workOrders = [];
-      throw new Error("機台清單讀取失敗，已停用機台操作；請重新整理。");
+      throw new Error(machtileTranslate("feedback_machine_list_load_failed_disabled"));
     }
     console.warn("v_machine_management_cards is not ready yet; using local machine defaults.", error);
     state.machineMasters = [];
@@ -11526,7 +11526,7 @@ function machtileOpenProcessFlow(orderNo,currentId) {
   if (machtileStrictMode() && !machtileDepartmentAccess) return;
   const route=machtileProcessFlows.get(orderNo);
   if (route?.unavailable) { showToast(machtileTranslate("process_route_unavailable")); return; }
-  if (!route || !window.MachTileProcessFlow) { showToast('製程路線尚未驗證，請重新整理。'); return; }
+  if (!route || !window.MachTileProcessFlow) { showToast(machtileTranslate("feedback_process_route_stale")); return; }
   machtileCloseProcessFlow();
   machtileFlowReturnFocus=document.activeElement;
   const dialog=document.createElement('div');dialog.id='machtileFullProcessFlow';dialog.className='process-flow-overlay';
@@ -11550,7 +11550,7 @@ function machtileRefreshOpenProcessFlow() {
   const hadFocus=old.contains(document.activeElement);
   old.outerHTML=route?.unavailable?`<p class="process-flow-empty">${escapeHtml(machtileTranslate("process_route_unavailable"))}</p>`:route?window.MachTileProcessFlow.render(route.processes,{quantity:route.quantity,currentId:dialog.dataset.currentId||null,alignCurrent:false,
     outsourceStatusEnabled: config.enableOutsourceStatusStrip === true, outsourceLabels: machtileOutsourceStatusLabels(),
-    ...machtileProcessFlowOptions(dialog.dataset.orderNo,route.auditAvailable)}):'<p class="process-flow-empty">製程路線讀取失敗；不顯示舊資料，請重新整理。</p>';
+    ...machtileProcessFlowOptions(dialog.dataset.orderNo,route.auditAvailable)}):`<p class="process-flow-empty">${escapeHtml(machtileTranslate("feedback_process_route_load_failed"))}</p>`;
   if(hadFocus)dialog.querySelector('[data-close-flow]').focus();
 }
 document.addEventListener('click',event=>{
@@ -11601,10 +11601,10 @@ document.addEventListener('click',async event=>{
     result.textContent='已預排到佇列末端；舊 MES 派工為準。';
     await loadFromSupabase();deriveMachines();renderAll();
     machtilePreplanRequests.delete(key);
-    showToast('已預排下一站（不寫舊 MES）');
+    showToast(machtileTranslate("feedback_preplan_success"));
   } catch(error) {
     // Retain request_id on uncertain network outcome. Retry cannot duplicate/replay a move.
-    result.textContent=committed?'已預排，但畫面更新失敗；請重新整理確認，不要重送。':`預排未完成：${error?.message||'請重試'}。重新載入可確認目前指派。`;
+    result.textContent=committed?machtileTranslate("feedback_preplan_refresh_failed"):machtileTranslate("feedback_preplan_failed", { error: error?.message || machtileTranslate("feedback_retry") });
   } finally {machtilePreplanBusy.delete(target);if(control.isConnected){control.disabled=committed;holder.querySelector('select').disabled=committed;}}
 },true);
 
@@ -14539,10 +14539,10 @@ async function machtileScheduleCommit(actions) {
     if (machtileStrictMode()) {
       await loadFromSupabase();
       renderAll();
-      showToast("排程已更新");
+      showToast(machtileTranslate("feedback_schedule_updated"));
     }
   } catch (error) {
-    showToast(`排程更新失敗：${String(error?.message || error || "")}`);
+    showToast(machtileTranslate("feedback_schedule_update_failed_detail", { error: String(error?.message || error || "") }));
     renderAll();
   }
 }
@@ -16663,8 +16663,8 @@ function machtileStationCmdParts(machine) {
   let line = "";
   let retry = "";
   if (pending && pending.unconfirmed) {
-    line = `<p class="station-cmd-status is-warn" data-station-cmd-status role="status">${escapeHtml(machtileStationCmdCore.pauseAware(pending.commandType, code) || machtileTranslate(machtileStopIsPause(code) ? "takeover_stop_title_pause" : "takeover_stop_title"))}：上次送出時網路斷了，正在確認有沒有送到</p>`;
-    retry = pending.commandType === "stop_report" ? "" : `<button type="button" class="station-cmd-retry" data-station-cmd-retry="${escapeHtml(code)}">用同一筆重送</button>`;
+    line = `<p class="station-cmd-status is-warn" data-station-cmd-status role="status">${escapeHtml(machtileStationCmdCore.pauseAware(pending.commandType, code) || machtileTranslate(machtileStopIsPause(code) ? "takeover_stop_title_pause" : "takeover_stop_title"))}：${escapeHtml(machtileTranslate("feedback_station_network_checking"))}</p>`;
+    retry = pending.commandType === "stop_report" ? "" : `<button type="button" class="station-cmd-retry" data-station-cmd-retry="${escapeHtml(code)}">${escapeHtml(machtileTranslate("feedback_resend_same"))}</button>`;
   } else if (pending) {
     const view = pending.view || machtileStationCmdCore.statusView({ status: "pending" }, pending.commandType, null, code);
     line = `<p class="station-cmd-status is-wait" data-station-cmd-status role="status">${escapeHtml(machtileStationCmdCore.pauseAware(pending.commandType, code) || machtileTranslate(machtileStopIsPause(code) ? "takeover_stop_title_pause" : "takeover_stop_title"))}：${escapeHtml(view.title)}${view.late ? `　${escapeHtml(view.text)}` : ""}${releaseNote ? `　（${escapeHtml(releaseNote.text)}）` : ""}</p>`;
@@ -16788,10 +16788,10 @@ function machtileStationCmdRenderSheet(focus) {
       ${sheet.phase === "sendError" ? `<p class="station-cmd-notice is-bad" role="alert" data-station-cmd-error>${escapeHtml(sheet.errorText)}</p>` : ""}`;
     const requiredBackfill = config.startBackfillEnabled === true && sheet.dailyStart?.reportedVerified === true && sheet.dailyStart?.gap;
     actions = requiredBackfill ? `
-      <button type="button" class="station-cmd-confirm is-${escapeHtml(sheet.type)}" data-station-cmd-confirm ${canSend ? "" : "disabled"}>${sending ? "送出中…" : escapeHtml(machtileTranslate("start_backfill_button", sheet.dailyStart.gap))}</button>
+      <button type="button" class="station-cmd-confirm is-${escapeHtml(sheet.type)}" data-station-cmd-confirm ${canSend ? "" : "disabled"}>${sending ? escapeHtml(machtileTranslate("feedback_sending")) : escapeHtml(machtileTranslate("start_backfill_button", sheet.dailyStart.gap))}</button>
       <button type="button" class="station-cmd-secondary" data-station-cmd-backfill-edit ${sending ? "disabled" : ""}>${escapeHtml(machtileTranslate("start_backfill_edit"))}</button>` : `
-      <button type="button" class="station-cmd-confirm is-${escapeHtml(sheet.type)}" data-station-cmd-confirm ${canSend ? "" : "disabled"}>${sending ? "送出中…" : sheet.phase === "sendError" && sheet.canRetry ? "重送" : escapeHtml(model.confirmLabel)}</button>
-      ${sheet.isRetry ? "" : `<button type="button" class="station-cmd-secondary" data-station-cmd-notthis-open ${sending ? "disabled" : ""}>不是這張單</button>`}
+      <button type="button" class="station-cmd-confirm is-${escapeHtml(sheet.type)}" data-station-cmd-confirm ${canSend ? "" : "disabled"}>${sending ? escapeHtml(machtileTranslate("feedback_sending")) : sheet.phase === "sendError" && sheet.canRetry ? escapeHtml(machtileTranslate("feedback_resend")) : escapeHtml(model.confirmLabel)}</button>
+      ${sheet.isRetry ? "" : `<button type="button" class="station-cmd-secondary" data-station-cmd-notthis-open ${sending ? "disabled" : ""}>${escapeHtml(machtileTranslate("feedback_not_this_order"))}</button>`}
       <button type="button" class="station-cmd-secondary" data-station-cmd-close ${sending ? "disabled" : ""}>取消</button>`;
   } else {
     const view = sheet.view || core.statusView({ status: "pending" }, sheet.type, null, sheet.code);
@@ -16925,7 +16925,7 @@ function machtileStationCmdOpenRetry(code, returnFocus) {
     code, type: rec.commandType, order, uuid: rec.commandUuid, phase: "sendError", loading: false, fresh, attempts: 1, isRetry: true,
     startBackfill: rec.startBackfill || null,
     returnFocus: returnFocus || null, canRetry: true,
-    errorText: "上次送出時網路斷了，不知道有沒有送到。按「重送」會用同一筆指令，不會重複。",
+    errorText: machtileTranslate("feedback_previous_submit_uncertain"),
     fields: { orderNo: rec.orderNo, step: rec.step, manufactureIiId: rec.manufactureIiId, partNo: rec.partNo, poolItemId: rec.poolItemId },
     model: core.confirmModel({ commandType: rec.commandType, machineCode: code, order, fresh,
       actorRole: core.isAdminActor(machtileActualRole(), machtileDepartmentAccess?.is_bridge === true) ? "admin" : "operator",
@@ -17642,7 +17642,7 @@ async function machtileStationCmdRunSubmission(options) {
     if (timer) clearTimeout(timer);
   }
   if (validateRow && !validateRow(row)) {
-    const error = new Error("伺服器沒有回傳這筆指令，結果未確認");
+    const error = new Error(machtileTranslate("feedback_command_not_returned"));
     const info = { missing: false, retry: true, text: error.message };
     const errorResult = onError ? await onError({ error, info, previousRecord }) : null;
     if (errorResult?.cancel) return { ok: false, cancelled: true, error, info, payload, row };
@@ -17941,7 +17941,7 @@ function machtileStationCmdPoll(code) {
           machtileStationCmdSavePending();
           const sheet = machtileStationCmd.sheet;
           if (sheet && sheet.code === code && sheet.uuid === current.commandUuid && sheet.phase === "sendError") {
-            sheet.errorText = "目前查不到這筆（已等 30 秒、查了 3 次）。可以按「重送」，會用同一筆指令，不會重複。";
+            sheet.errorText = machtileTranslate("feedback_command_poll_timeout");
             sheet.canRetry = true;
             machtileStationCmdRenderSheet();
           }
@@ -27493,7 +27493,7 @@ async function machtileUpdateOutboxBadge() {
   // 手機版底部有分頁列（56px）：徽章放在它上面，別擋住「監控」等分頁
   badge.style.bottom = window.matchMedia?.("(max-width: 720px)").matches ? "72px" : "16px";
   const failedText = failedCount
-    ? `<button type="button" data-outbox-retry style="border:0;border-radius:8px;padding:4px 8px;background:#dc2626;color:#fff;cursor:pointer;">送失敗 ${failedCount} 筆，點擊重試</button>`
+    ? `<button type="button" data-outbox-retry style="border:0;border-radius:8px;padding:4px 8px;background:#dc2626;color:#fff;cursor:pointer;">${escapeHtml(machtileTranslate("feedback_outbox_failed", { count: failedCount }))}</button>`
     : "";
   badge.innerHTML = `${pendingCount ? `<span>報工待送 ${pendingCount} 筆</span>` : ""}${failedText}`;
   badge.querySelector("[data-outbox-retry]")?.addEventListener("click", async () => {
@@ -28035,7 +28035,7 @@ async function machtileStationReportPreFinalBlock(code, order, flow) {
       const totals = await machtileFreshReportedTotals(order);
       const previewReported = Number(flow.singleReport?.previewReported ?? machtileBatchState.freshReportedByProcess.get(String(order.processId)));
       const previewFail = flow.singleReport ? flow.singleReport.previewFailReported : machtileBatchState.freshFailReportedByProcess.get(String(order.processId));
-      if (Number(totals.goodDone) !== previewReported || machtileReportedFailChanged(totals, previewFail)) return "已報數量已改變，請重新預覽後再送出";
+      if (Number(totals.goodDone) !== previewReported || machtileReportedFailChanged(totals, previewFail)) return machtileTranslate("feedback_reported_quantity_changed");
     }
   } catch (error) { return machtileTranslate("report_total_unavailable"); }
   return "";
@@ -29092,7 +29092,7 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
       if (freshValidation) { block(freshValidation); return; }
       machtileSyncSingleStationReportRow();
       if (Number(row.good) !== Number(counterResult.delta) || Number(row.bad) !== Number(counterResult.fail)) {
-        block("已報數量已改變，請重新預覽後再送出"); return;
+        block(machtileTranslate("feedback_reported_quantity_changed")); return;
       }
     }
     flow.singleReport = {
@@ -29122,7 +29122,7 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
       machtileRenderStationReportSurfaces();
       try {
         const fresh = await machtileRefreshReportTotalState(order);
-        if (!fresh || Number(fresh.reported) !== Number(flow.singleReport.previewReported)) throw new Error("已報數量已改變，請重新預覽後再送出");
+        if (!fresh || Number(fresh.reported) !== Number(flow.singleReport.previewReported)) throw new Error(machtileTranslate("feedback_reported_quantity_changed"));
         const saved = await submitReport(0, 0, buildReportRemark("finish", row.reportNote || ""), "finish", {
           order, reportUuid: zeroCommandUuid, reportPayload: flow.singleReport.reportPayload,
           operators: flow.singleReport.operators, requireStructured: true,
@@ -29360,7 +29360,7 @@ async function machtileStationReportSubmitFinal(code, options = {}) {
       const previewFail = flow.singleReport ? flow.singleReport.previewFailReported : machtileBatchState.freshFailReportedByProcess.get(String(order.processId));
       if (Number(totals.goodDone) !== previewReported || machtileReportedFailChanged(totals, previewFail)) {
         flow.phase = "blocked";
-        flow.error = "已報數量已改變，請重新預覽後再送出";
+        flow.error = machtileTranslate("feedback_reported_quantity_changed");
         flow.preview = null;
         machtileRenderStationReportSurfaces();
         return;
@@ -29371,7 +29371,7 @@ async function machtileStationReportSubmitFinal(code, options = {}) {
   // L3 #2：不良數也要等於預覽時送的不良數（改了不良就必須重新預覽）
   if ((flow.singleReport?.previewGood !== undefined && Number(row.good) !== Number(flow.singleReport.previewGood))
     || (flow.args && Number(row.bad || 0) !== Number(flow.args.p_fail_qty || 0))) {
-    flow.phase = "blocked"; flow.error = "已報數量已改變，請重新預覽後再送出"; flow.preview = null;
+    flow.phase = "blocked"; flow.error = machtileTranslate("feedback_reported_quantity_changed"); flow.preview = null;
     machtileRenderStationReportSurfaces();
     return;
   }
