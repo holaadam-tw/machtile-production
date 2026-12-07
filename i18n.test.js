@@ -84,9 +84,14 @@ test("instant quantity and start timeout copy exists in both languages", () => {
 });
 
 test("locale files have matching keys and every Vietnamese entry is marked draft", () => {
+  const i18n = freshI18n();
   const zh = JSON.parse(fs.readFileSync(path.join(__dirname, "locales/zh-Hant.json"), "utf8"));
   const vi = JSON.parse(fs.readFileSync(path.join(__dirname, "locales/vi.json"), "utf8"));
   assert.deepEqual(Object.keys(vi).sort(), Object.keys(zh).sort());
+  for (const [key, value] of Object.entries(zh)) {
+    assert.equal(i18n.dictionaries["zh-Hant"][key], value, `${key} zh-Hant embedded dictionary`);
+    assert.equal(i18n.dictionaries.vi[key], vi[key].value, `${key} vi embedded dictionary`);
+  }
   Object.values(vi).forEach((entry) => {
     assert.equal(entry._draft, true);
     assert.equal(typeof entry.value, "string");

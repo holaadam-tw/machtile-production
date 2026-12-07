@@ -166,6 +166,7 @@
   "login_submit": { "value": "Đăng nhập", "_draft": true },
   "login_success": { "value": "Đăng nhập thành công", "_draft": true },
   "login_failed": { "value": "Đăng nhập thất bại, vui lòng thử lại.", "_draft": true },
+  "login_http_failed": { "value": "Đăng nhập thất bại (HTTP {{status}})", "_draft": true },
   "monitor_title": {
     "value": "Trạng thái máy theo thời gian thực",
     "_draft": true
@@ -225,7 +226,7 @@
     "_draft": true
   },
   "finish_work_close_hint": {
-    "value": "Sau khi báo cáo hoàn tất thành công, hệ thống sẽ đóng công đoạn MES cũ và đưa bước tiếp theo vào hàng chờ",
+    "value": "Sau khi báo hoàn tất thành công, hệ thống sẽ đóng công đoạn MES cũ và đưa công đoạn tiếp theo vào danh sách.",
     "_draft": true
   },
   "card_finish_recorded": { "value": "Đã ghi nhận hoàn tất", "_draft": true },
@@ -551,8 +552,8 @@
     "_draft": true
   },
   "report_qty_jump_confirm": { "value": "Lần này thêm {{quantity}} sản phẩm, nhiều hơn dự kiến rất nhiều. Bạn có chắc đây là số của lệnh này không?", "_draft": true },
-  "home_overtime_title": { "value": "Tăng ca tối nay", "_draft": true },
-  "home_overtime_empty": { "value": "Hiện không có máy đang gia công hoặc đã báo công hôm nay.", "_draft": true },
+  "home_overtime_title": { "value": "Máy đã có thao tác tối nay", "_draft": true },
+  "home_overtime_empty": { "value": "Hiện không có máy có thao tác thực tế sau 17:30.", "_draft": true },
   "overtime_start_active": { "value": "Đang làm tăng ca từ {{time}}", "_draft": true },
   "counter_manual_help": {
     "value": "Không tìm thấy mốc bắt đầu hoặc báo cáo hôm nay. Hãy bấm bắt đầu trước; nếu hiện trường có mốc trên giấy, có thể nhập tay và lưu cùng báo cáo này.",

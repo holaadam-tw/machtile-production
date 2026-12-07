@@ -14,6 +14,46 @@ function functionSource(name) {
   return next === -1 ? rest : rest.slice(0, next + 1);
 }
 
+function stripLineComment(line) {
+  let quote = "";
+  let escaped = false;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (quote && char === "\\") {
+      escaped = true;
+      continue;
+    }
+    if (quote) {
+      if (char === quote) quote = "";
+      continue;
+    }
+    if (char === '"' || char === "'" || char === "`") {
+      quote = char;
+      continue;
+    }
+    if (char === "/" && line[index + 1] === "/") return line.slice(0, index);
+  }
+  return line;
+}
+
+test("line-comment stripping preserves URL strings so later Chinese is detected", () => {
+  const source = 'const message = "https://example.com/path" + "登入失敗"; // comment';
+  const code = stripLineComment(source);
+  assert.match(code, /https:\/\/example\.com\/path/);
+  assert.match(code, /\p{Script=Han}/u);
+  assert.doesNotMatch(code, /comment/);
+});
+
+test("login HTTP fallback uses the translated status message", () => {
+  const source = functionSource("machtileLogin");
+  assert.match(source, /machtileTranslate\("login_http_failed", \{ status: response\.status \}\)/);
+  assert.doesNotMatch(source, /`\$\{response\.status\} 登入失敗`/);
+});
+
 test("operator login and newly added C-line feedback do not render hard-coded Chinese", () => {
   const names = [
     "machtileRenderLoginGate",
@@ -28,7 +68,7 @@ test("operator login and newly added C-line feedback do not render hard-coded Ch
   for (const name of names) {
     const source = functionSource(name).replace(/^\s*\/\/.*$/gm, "");
     for (const [index, line] of source.split(/\r?\n/).entries()) {
-      const code = line.replace(/\/\/.*$/, "");
+      const code = stripLineComment(line);
       if (/\p{Script=Han}/u.test(code) && !allow.some((item) => code.includes(item.text))) {
         offenders.push(`${name}:${index + 1}: ${code.trim()}`);
       }
