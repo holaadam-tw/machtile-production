@@ -56,13 +56,24 @@ test("login HTTP failures use the localized auth error mapper without exposing s
 
 test("operator login and newly added C-line feedback do not render hard-coded Chinese", () => {
   const names = [
+    "machtileEnforceCentralAccess",
+    "machtilePasswordField",
+    "machtileLogin",
+    "machtileRenderOauthProgress",
+    "machtileRenderOauthHandedOff",
+    "machtileRenderOauthWaiting",
+    "machtileBeginOauthSignIn",
+    "machtileTryOauthSignIn",
     "machtileRenderLoginGate",
+    "machtileEnsureSessionBadge",
     "machtileDataRefreshRun",
     "machtileDataRefreshRenderStamp",
   ];
   const allow = [
     // data-i18n fallback is replaced immediately by machtileTranslate; it is kept for no-script/source readability.
     { text: "重新整理", reason: "data-i18n fallback inside machtileDataRefreshEnsureTopbarUi" },
+    // PWA install is not a login/session action; it shares the compact account-menu container only.
+    { text: "安裝 App", reason: "PWA install button is outside this login i18n task" },
   ];
   const offenders = [];
   for (const name of names) {
@@ -76,6 +87,23 @@ test("operator login and newly added C-line feedback do not render hard-coded Ch
   }
   assert.deepEqual(offenders, [], `hard-coded operator Chinese:\n${offenders.join("\n")}`);
   assert.match(appSource, /machtileStationReportBusyFeedback\s*=\s*\(\)\s*=>\s*showToast\(machtileTranslate\("station_report_busy_feedback"\)\)/);
+});
+
+test("password toggle and login/session boundary contain no hard-coded Chinese UI copy", () => {
+  const boundary = [
+    appSource.slice(
+      appSource.indexOf("function machtileEnforceCentralAccess"),
+      appSource.indexOf("const machtileStrictErrorMessages"),
+    ),
+    appSource.slice(
+      appSource.indexOf("function machtileEnsureSessionBadge"),
+      appSource.indexOf("// the topbar carried hardcoded prototype branding"),
+    ),
+  ].join("\n");
+  const offenders = boundary.split(/\r?\n/)
+    .map(stripLineComment)
+    .filter((line) => /\p{Script=Han}/u.test(line) && !line.includes("安裝 App"));
+  assert.deepEqual(offenders, [], `hard-coded login/session Chinese:\n${offenders.join("\n")}`);
 });
 
 test("Vietnamese locale has no Chinese except the intentional language-name option", () => {
