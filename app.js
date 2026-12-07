@@ -10031,7 +10031,7 @@ async function machtileLogin(email, password, rememberDevice = false) {
   }
 
   if (!response.ok) {
-    throw new Error(payload.error_description || payload.msg || payload.message || `${response.status} 登入失敗`);
+    throw new Error(payload.error_description || payload.msg || payload.message || machtileTranslate("login_http_failed", { status: response.status }));
   }
 
   const createdAt = Date.now();
