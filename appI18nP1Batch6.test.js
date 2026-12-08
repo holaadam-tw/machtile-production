@@ -50,8 +50,8 @@ test("batch 6 Traditional Chinese and interpolation remain exact", () => {
 test("r6 version and deployment sequence are synchronized without touching update parser", () => {
   const version = JSON.parse(fs.readFileSync(path.join(root, "version.json"), "utf8"));
   const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.deepEqual(version, { version: "20261208-app-zh-p1-r7", deploymentSequence: 20261208008 });
-  assert.match(index, /<meta name="machtile-version" content="20261208-app-zh-p1-r7">/);
+  assert.deepEqual(version, { version: "20261208-app-zh-p1-r8", deploymentSequence: 20261208009 });
+  assert.match(index, /<meta name="machtile-version" content="20261208-app-zh-p1-r8">/);
   assert.doesNotMatch(index, /20261208-app-zh-p1-r5/);
-  assert.doesNotMatch(fs.readFileSync(path.join(root, "appUpdateCore.js"), "utf8"), /20261208-app-zh-p1-r7/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, "appUpdateCore.js"), "utf8"), /20261208-app-zh-p1-r8/);
 });
