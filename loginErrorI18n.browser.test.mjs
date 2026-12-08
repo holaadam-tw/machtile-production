@@ -102,7 +102,19 @@ test("empty credentials, password toggle and expired session stay localized", as
     await toggle.click();
     assert.equal(await toggle.getAttribute("aria-label"), scenario.hide);
 
-    await page.locator("[data-machtile-login-form] input").evaluateAll((inputs) => inputs.forEach((input) => input.removeAttribute("required")));
+    const email = page.locator('[data-machtile-login-form] input[name="email"]');
+    const password = page.locator('[data-machtile-login-form] input[name="password"]');
+    await page.locator('[data-machtile-login-form] button[type="submit"]').click();
+    assert.equal(await email.evaluate((input) => input.validationMessage), scenario.required);
+    assert.equal(await email.getAttribute("required"), "");
+    await email.fill("operator");
+    assert.equal(await email.evaluate((input) => input.validationMessage), "");
+    await page.locator('[data-machtile-login-form] button[type="submit"]').click();
+    assert.equal(await password.evaluate((input) => input.validationMessage), scenario.required);
+    assert.equal(await password.getAttribute("required"), "");
+
+    await page.locator("[data-machtile-login-form] input").evaluateAll((inputs) => inputs.forEach((input) => { input.setCustomValidity(""); input.removeAttribute("required"); }));
+    await email.fill("");
     await page.locator('[data-machtile-login-form] button[type="submit"]').click();
     assert.equal((await page.locator(".machtile-login-error").innerText()).trim(), scenario.required);
 

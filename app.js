@@ -1448,18 +1448,18 @@ function stationSelectCard(station) {
     <article class="station-select-card ${isSelected ? "is-selected" : ""} ${isDemo ? "is-demo" : ""} ${isActive ? "" : "is-disabled"}">
       <div class="station-select-card-head">
         <span class="station-select-code">${escapeHtml(station.stationCode)}</span>
-        <span class="station-select-status">${isActive ? "可使用" : "未啟用"}</span>
+        <span class="station-select-status">${escapeHtml(machtileTranslate(isActive ? "tablet_station_available" : "tablet_station_disabled"))}</span>
       </div>
       <h2>${escapeHtml(reportWorkDisplayText(station.stationName || station.stationCode))}</h2>
       <p>${escapeHtml(stationTypeText(station.stationType))}</p>
       <div class="station-select-metrics" aria-label="Station mock counts">
-        <span><strong>${metrics.active}</strong><small>加工中</small></span>
-        <span><strong>${metrics.waiting}</strong><small>待處理</small></span>
+        <span><strong>${metrics.active}</strong><small>${escapeHtml(machtileTranslate("tablet_station_processing"))}</small></span>
+        <span><strong>${metrics.waiting}</strong><small>${escapeHtml(machtileTranslate("tablet_station_pending"))}</small></span>
       </div>
       <button type="button" data-select-station="${escapeHtml(station.stationId)}" ${isActive ? "" : "disabled"}>
         ${isSelected ? "已選擇" : "選擇工站"}
       </button>
-      ${isDemo ? `<em>目前測試用 CNC 工站</em>` : ""}
+      ${isDemo ? `<em>${escapeHtml(machtileTranslate("tablet_station_demo_cnc"))}</em>` : ""}
     </article>
   `;
 }
@@ -1504,7 +1504,7 @@ function renderStationSelectRoute() {
         <span>${stations.length} 個工站</span>
       </header>
       <div class="station-select-grid">
-        ${stations.length ? stations.map(stationSelectCard).join("") : `<p class="station-select-empty">目前沒有可用的示範工站。</p>`}
+        ${stations.length ? stations.map(stationSelectCard).join("") : `<p class="station-select-empty">${escapeHtml(machtileTranslate("tablet_station_empty"))}</p>`}
       </div>
     </section>
   `;
@@ -1708,16 +1708,16 @@ function renderWorkListCard(item) {
         <small>${escapeHtml(item.workOrder.partNo || "-")} · ${escapeHtml(reportWorkDisplayText(item.operation.operationName || "-"))}</small>
       </div>
       <div class="work-list-metrics">
-        <span><strong>${item.plannedQty || "-"}</strong><small>計畫數</small></span>
-        <span><strong>${item.completedQty}</strong><small>已完成</small></span>
-        <span><strong>${item.remainingQty}</strong><small>剩餘</small></span>
-        <span><strong>${item.defectQty}</strong><small>不良</small></span>
+        <span><strong>${item.plannedQty || "-"}</strong><small>${escapeHtml(machtileTranslate("tablet_work_planned"))}</small></span>
+        <span><strong>${item.completedQty}</strong><small>${escapeHtml(machtileTranslate("tablet_work_completed"))}</small></span>
+        <span><strong>${item.remainingQty}</strong><small>${escapeHtml(machtileTranslate("tablet_work_remaining"))}</small></span>
+        <span><strong>${item.defectQty}</strong><small>${escapeHtml(machtileTranslate("tablet_work_defect"))}</small></span>
       </div>
       <footer>
-        <span>交期 ${escapeHtml(item.workOrder.dueDate || "-")}</span>
+        <span>${escapeHtml(machtileTranslate("tablet_work_due", { date: item.workOrder.dueDate || "-" }))}</span>
         ${active ? `<b>加工中</b>` : `<b class="is-muted">未開工</b>`}
       </footer>
-      <a class="work-list-card-link" href="${escapeHtml(workDetailRouteUrl(item))}">查看工單明細</a>
+      <a class="work-list-card-link" href="${escapeHtml(workDetailRouteUrl(item))}">${escapeHtml(machtileTranslate("tablet_work_view_detail"))}</a>
     </article>
   `;
 }
@@ -10778,7 +10778,12 @@ function machtileRenderLoginGate() {
     </section>
   `;
 
-  overlay.querySelector("[data-machtile-login-form]")?.addEventListener("submit", async (event) => {
+  const loginForm = overlay.querySelector("[data-machtile-login-form]");
+  loginForm?.querySelectorAll('input[name="email"], input[name="password"]').forEach((input) => {
+    input.addEventListener("invalid", () => { if (input.validity.valueMissing) input.setCustomValidity(machtileTranslate("login_credentials_required")); });
+    input.addEventListener("input", () => input.setCustomValidity(""));
+  });
+  loginForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     const email = machtileAccountToEmail(formData.get("email"));
@@ -10820,7 +10825,7 @@ function machtileEnsureSessionBadge() {
     <button type="button" class="machtile-session-toggle" data-machtile-session-toggle aria-expanded="false" aria-label="${escapeHtml(machtileTranslate("session_account_menu"))}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4 4-6 8-6s8 2 8 6"></path></svg></button>
     <span>${escapeHtml(machtileAuthState.email || machtileTranslate("session_signed_in"))}</span>
     <small>${escapeHtml(machtileAuthState.role || "member")}</small>
-    <button type="button" class="machtile-install-app" data-machtile-install-app hidden>安裝 App</button>
+    <button type="button" class="machtile-install-app" data-machtile-install-app hidden>${escapeHtml(machtileTranslate("session_install_app"))}</button>
     <a href="https://login.machtile.com/" data-machtile-system-switch>${escapeHtml(machtileTranslate("session_switch_system"))}</a>
     <button type="button" data-machtile-logout>${escapeHtml(machtileTranslate("session_logout"))}</button>
   `;
@@ -13295,13 +13300,13 @@ function machtileOpenCardSelection(machineCode, { poolOnly = false, refreshPool 
   }
   machtileCloseCardSelection();
   if (refreshPool) machtileRefreshDispatchPoolOnOpen(machineCode, poolOnly);
-  const listMarkup = (orders, empty) => orders.map(order => `<li data-pick-search-item data-pick-search-order="${escapeHtml(order.id)}" data-pick-search-part-no="${escapeHtml(order.partNo || order.part_no || "")}" data-pick-search-part-name="${escapeHtml(order.part || order.partName || "")}" data-pick-search-process="${escapeHtml(order.process || order.processName || "")}"><strong>${escapeHtml(order.id)}</strong><span>${escapeHtml(machtileOperationLabel(order))} · ${escapeHtml(order.part)}</span><span>已報 ${escapeHtml(order.done)} / ${escapeHtml(order.total)}</span><button type="button" data-card-select-machine="${escapeHtml(machineCode)}" data-card-select-process="${escapeHtml(order.processId)}">設為目前工單</button>${machtileDispatchPoolReturnMarkup(order, machineCode)}</li>`).join("") || `<li>${empty}</li>`;
+  const listMarkup = (orders, empty) => orders.map(order => `<li data-pick-search-item data-pick-search-order="${escapeHtml(order.id)}" data-pick-search-part-no="${escapeHtml(order.partNo || order.part_no || "")}" data-pick-search-part-name="${escapeHtml(order.part || order.partName || "")}" data-pick-search-process="${escapeHtml(order.process || order.processName || "")}"><strong>${escapeHtml(order.id)}</strong><span>${escapeHtml(machtileOperationLabel(order))} · ${escapeHtml(order.part)}</span><span>${escapeHtml(machtileTranslate("dispatch_reported_qty", { done: order.done, total: order.total }))}</span><button type="button" data-card-select-machine="${escapeHtml(machineCode)}" data-card-select-process="${escapeHtml(order.processId)}">${escapeHtml(machtileTranslate("dispatch_set_current_order"))}</button>${machtileDispatchPoolReturnMarkup(order, machineCode)}</li>`).join("") || `<li>${empty}</li>`;
   let selectionMarkup = "";
   if (!poolOnly) {
     const { assigned, unassigned } = machtileCardSelectionCandidates(machine);
     selectionMarkup = `<p>選取後儲存為排程佇列第①張，成為這台目前工單；不重建工序、不清除已報數量。</p>
-    <h3>這台身上的工序</h3><ul data-card-selection-assigned>${listMarkup(assigned, "這台沒有未完成的工序。")}</ul>
-    <h3>未排機（同課）</h3><p>依機台課別與工序名稱判斷；委外、已完成及課別不明的工序不列入。</p><ul data-card-selection-unassigned>${listMarkup(unassigned, "沒有同課可派的未排機工序。")}</ul>`;
+    <h3>${escapeHtml(machtileTranslate("dispatch_machine_processes"))}</h3><ul data-card-selection-assigned>${listMarkup(assigned, machtileTranslate("dispatch_machine_processes_empty"))}</ul>
+    <h3>${escapeHtml(machtileTranslate("dispatch_unassigned_same_department"))}</h3><p>${escapeHtml(machtileTranslate("dispatch_unassigned_rule"))}</p><ul data-card-selection-unassigned>${listMarkup(unassigned, machtileTranslate("dispatch_unassigned_empty"))}</ul>`;
   }
   const holder = document.createElement("div");
   holder.id = "machtileCardSelection";
@@ -14296,23 +14301,23 @@ function machtileScheduleCard(order, index, total, colKey, canEdit, forecast) {
   const canOverride = canEdit && duration.ready && (state.source === "mock" || canManageContract);
   return `
     <article class="schedule-card ${status.className} ${isFirst ? "is-first" : ""}" ${canEdit ? 'draggable="true"' : ""} data-schedule-card="${escapeHtml(order.id)}" data-schedule-process="${escapeHtml(order.processId || "")}" data-schedule-from="${escapeHtml(colKey)}">
-      <span class="schedule-card-index" aria-label="第 ${index + 1} 順位">${index + 1}</span>
+      <span class="schedule-card-index" aria-label="${escapeHtml(machtileTranslate("schedule_position", { position: index + 1 }))}">${index + 1}</span>
       <div class="schedule-card-body">
         <div class="schedule-card-head">
           <strong>${escapeHtml(order.id)}</strong>
-          ${isFirst ? '<span class="schedule-now-tag">▶ 目前加工</span>' : `<span class="schedule-card-status">${escapeHtml(status.label)}</span>`}
+          ${isFirst ? `<span class="schedule-now-tag">${escapeHtml(machtileTranslate("schedule_current_processing"))}</span>` : `<span class="schedule-card-status">${escapeHtml(status.label)}</span>`}
         </div>
         <p>${escapeHtml(order.part)}</p>
-        <small>${order.done}/${order.total} 件 · 交期 ${escapeHtml(order.dueDate || "-")}</small>
+        <small>${escapeHtml(machtileTranslate("schedule_qty_due", { done: order.done, total: order.total, date: order.dueDate || "-" }))}</small>
         ${machtileProcessFlowMarkup(order)}
         ${machtileScheduleForecastMarkup(order, forecast)}
         ${canEdit ? `
         <div class="schedule-card-tools">
-          <button type="button" data-schedule-move="up" ${index === 0 ? "disabled" : ""} aria-label="往前排">↑</button>
-          <button type="button" data-schedule-move="down" ${index === total - 1 ? "disabled" : ""} aria-label="往後排">↓</button>
+          <button type="button" data-schedule-move="up" ${index === 0 ? "disabled" : ""} aria-label="${escapeHtml(machtileTranslate("schedule_move_forward"))}">↑</button>
+          <button type="button" data-schedule-move="down" ${index === total - 1 ? "disabled" : ""} aria-label="${escapeHtml(machtileTranslate("schedule_move_backward"))}">↓</button>
           ${canManageContract ? `<button type="button" data-schedule-editor="input" data-schedule-order="${escapeHtml(order.id)}">${duration.ready ? "標準工時" : "補標準工時"}</button>` : ""}
           ${canOverride ? `<button type="button" data-schedule-editor="override" data-schedule-order="${escapeHtml(order.id)}">${duration.source === "override" ? "查看修正" : "調整工時"}</button>` : ""}
-          ${canManageContract ? `<button type="button" data-schedule-editor="hold" data-schedule-order="${escapeHtml(order.id)}">設定停等</button>` : ""}
+          ${canManageContract ? `<button type="button" data-schedule-editor="hold" data-schedule-order="${escapeHtml(order.id)}">${escapeHtml(machtileTranslate("schedule_set_hold"))}</button>` : ""}
         </div>` : ""}
         ${machtileScheduleHoldsMarkup(order, canManageContract)}
         ${machtileScheduleInputEditor(order)}
@@ -14321,11 +14326,11 @@ function machtileScheduleCard(order, index, total, colKey, canEdit, forecast) {
         ${machtileScheduleHoldEditor(order)}
         ${canEdit && !colKey ? `
         <div class="schedule-assign-row">
-          <select data-schedule-assign-select aria-label="選擇 ${escapeHtml(order.id)} 的指派機台">
-            <option value="">選擇機台</option>
+          <select data-schedule-assign-select aria-label="${escapeHtml(machtileTranslate("schedule_choose_assignment_for", { order: order.id }))}">
+            <option value="">${escapeHtml(machtileTranslate("schedule_choose_machine"))}</option>
             ${machtileAssignableMachineOptions()}
           </select>
-          <button type="button" data-schedule-assign="${escapeHtml(order.id)}">指派機台</button>
+          <button type="button" data-schedule-assign="${escapeHtml(order.id)}">${escapeHtml(machtileTranslate("schedule_assign_machine"))}</button>
         </div>` : ""}
       </div>
     </article>
@@ -14468,13 +14473,13 @@ function renderSchedule() {
       </header>
       ${machtileScheduleHmcPanel(expandedData.def)}
       <div class="schedule-list" ${expandedData.def.assignable === false ? "" : `data-schedule-list="${escapeHtml(expandedData.def.code)}"`}>
-        ${expandedData.list.map((order, index) => machtileScheduleCard(order, index, expandedData.list.length, expandedData.def.code, canEdit, forecast.items.get(order.processId || order.id))).join("") || '<p class="schedule-empty">沒有工單；從下方「未排機」拖卡片過來＝派給這台機</p>'}
+        ${expandedData.list.map((order, index) => machtileScheduleCard(order, index, expandedData.list.length, expandedData.def.code, canEdit, forecast.items.get(order.processId || order.id))).join("") || `<p class="schedule-empty">${escapeHtml(machtileTranslate("schedule_machine_empty"))}</p>`}
       </div>
     </section>
   ` : "";
   holder.innerHTML = `
     ${machtileScheduleOverview(forecast, byMachine, unassigned)}
-    <p class="schedule-hint">${canEdit ? "第 ① 張會同步為監控頁的目前工單。桌機可拖拉；手機請在未排機工單使用「指派機台」。維修與停用機台不可接受派工。" : "唯讀檢視：點機台卡看派工順序；調整需要排程以上權限。"}${machtileStrictMode() ? "" : "（示範模式：改動只在畫面上）"}</p>
+    <p class="schedule-hint">${escapeHtml(machtileTranslate(canEdit ? "schedule_edit_hint" : "schedule_readonly_hint"))}${machtileStrictMode() ? "" : "（示範模式：改動只在畫面上）"}</p>
     ${zones.map((zone) => `
       <section class="schedule-zone">
         <h3 class="schedule-zone-title ${zone.tone}">${escapeHtml(zone.title)}</h3>
@@ -14484,11 +14489,11 @@ function renderSchedule() {
     ${expanded}
     <section class="schedule-unassigned" data-schedule-col="">
       <header class="schedule-column-head">
-        <div><strong>未排機</strong><small>還沒派機台的工單${canEdit ? "；拖到上面的機台卡＝派機" : ""}</small></div>
+        <div><strong>${escapeHtml(machtileTranslate("schedule_unassigned"))}</strong><small>${escapeHtml(machtileTranslate("schedule_unassigned_orders"))}${canEdit ? escapeHtml(machtileTranslate("schedule_drag_assign_suffix")) : ""}</small></div>
         <span>${unassigned.length} 張</span>
       </header>
       <div class="schedule-list schedule-unassigned-grid" data-schedule-list="">
-        ${unassigned.map((order, index) => machtileScheduleCard(order, index, unassigned.length, "", canEdit, { status: "unassigned", reason: "先指派機台", duration: machtileScheduleDuration(order) })).join("") || '<p class="schedule-empty">沒有未排機的工單</p>'}
+        ${unassigned.map((order, index) => machtileScheduleCard(order, index, unassigned.length, "", canEdit, { status: "unassigned", reason: machtileTranslate("schedule_assign_first"), duration: machtileScheduleDuration(order) })).join("") || `<p class="schedule-empty">${escapeHtml(machtileTranslate("schedule_unassigned_empty"))}</p>`}
       </div>
     </section>
   `;
