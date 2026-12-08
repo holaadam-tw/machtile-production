@@ -287,6 +287,7 @@ ok(rk[2].basis === "actual" && rk[2].text.includes("10/21") && rk[2].text.includ
   ok(summary.includes("已報滿／超量 1 張不列") && summary.includes("資料不足 2 張") && summary.includes("OK 1 張"), "摘要：超量 1、資料不足 2（A03、B05）、OK 1（A02）", summary);
   const formulas = await page.evaluate(() => [...document.querySelectorAll(".analytics-formula")].map((d) => d.textContent));
   ok(formulas.length === 3 && formulas[1].includes("估算") && formulas[1].includes("430 分") && formulas[2].includes("週六、週日不算"), "三個區塊都有公式說明（估算標明、週六日不算）");
+  ok(await page.locator('[data-analytics-section="capacity"]').count() === 0, "生管（非管理員）看不到產能利用率表（owner 2026-12-08：只給管理員）");
   ok(await page.locator("#reportsLegacy").count() === 1 && !(await page.locator("#reportsLegacy").evaluate((d) => d.open)), "原本內容收在下方摺疊（預設收起）");
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
