@@ -131,6 +131,26 @@
       session_account_menu: "帳號選單",
       session_install_app: "安裝 App",
       session_signed_in: "已登入",
+      feedback_department_access_submit_failed: "課別權限確認失敗，本次未送出；已保留表單，請重試。",
+      feedback_machine_list_load_failed_disabled: "機台清單讀取失敗，已停用機台操作；請重新整理。",
+      feedback_process_route_stale: "製程路線尚未驗證，請重新整理。",
+      feedback_process_route_load_failed: "製程路線讀取失敗；不顯示舊資料，請重新整理。",
+      feedback_preplan_success: "已預排下一站（不寫舊 MES）",
+      feedback_preplan_refresh_failed: "已預排，但畫面更新失敗；請重新整理確認，不要重送。",
+      feedback_preplan_failed: "預排未完成：{{error}}。重新載入可確認目前指派。",
+      feedback_retry: "請重試",
+      feedback_schedule_updated: "排程已更新",
+      feedback_schedule_update_failed_detail: "排程更新失敗：{{error}}",
+      feedback_station_network_checking: "上次送出時網路斷了，正在確認有沒有送到",
+      feedback_resend_same: "用同一筆重送",
+      feedback_sending: "送出中…",
+      feedback_resend: "重送",
+      feedback_not_this_order: "不是這張單",
+      feedback_previous_submit_uncertain: "上次送出時網路斷了，不知道有沒有送到。按「重送」會用同一筆指令，不會重複。",
+      feedback_command_not_returned: "伺服器沒有回傳這筆指令，結果未確認",
+      feedback_command_poll_timeout: "目前查不到這筆（已等 30 秒、查了 3 次）。可以按「重送」，會用同一筆指令，不會重複。",
+      feedback_outbox_failed: "送失敗 {{count}} 筆，點擊重試",
+      feedback_reported_quantity_changed: "已報數量已改變，請重新預覽後再送出",
       tablet_station_available: "可使用",
       tablet_station_disabled: "未啟用",
       tablet_station_processing: "加工中",
@@ -1019,6 +1039,26 @@
       session_account_menu: "Trình đơn tài khoản", // _draft
       session_install_app: "Cài đặt App", // _draft
       session_signed_in: "Đã đăng nhập", // _draft
+      feedback_department_access_submit_failed: "Không thể xác nhận quyền bộ phận nên chưa gửi; biểu mẫu đã được giữ lại, vui lòng thử lại.", // _draft
+      feedback_machine_list_load_failed_disabled: "Không tải được danh sách máy; thao tác máy đã bị tắt, vui lòng làm mới.", // _draft
+      feedback_process_route_stale: "Quy trình chưa được xác minh, vui lòng làm mới.", // _draft
+      feedback_process_route_load_failed: "Không tải được quy trình; dữ liệu cũ không được hiển thị, vui lòng làm mới.", // _draft
+      feedback_preplan_success: "Đã xếp trước trạm tiếp theo (không ghi vào MES cũ)", // _draft
+      feedback_preplan_refresh_failed: "Đã xếp trước nhưng cập nhật màn hình thất bại; vui lòng làm mới để xác nhận, không gửi lại.", // _draft
+      feedback_preplan_failed: "Chưa xếp trước xong: {{error}}. Tải lại để xác nhận phân công hiện tại.", // _draft
+      feedback_retry: "Vui lòng thử lại", // _draft
+      feedback_schedule_updated: "Đã cập nhật lịch", // _draft
+      feedback_schedule_update_failed_detail: "Cập nhật lịch thất bại: {{error}}", // _draft
+      feedback_station_network_checking: "Mạng bị ngắt khi gửi lần trước, đang kiểm tra đã nhận được chưa", // _draft
+      feedback_resend_same: "Gửi lại cùng lệnh", // _draft
+      feedback_sending: "Đang gửi…", // _draft
+      feedback_resend: "Gửi lại", // _draft
+      feedback_not_this_order: "Không phải lệnh này", // _draft
+      feedback_previous_submit_uncertain: "Mạng bị ngắt khi gửi lần trước nên chưa biết đã nhận được chưa. Nhấn “Gửi lại” sẽ dùng cùng lệnh và không tạo bản trùng.", // _draft
+      feedback_command_not_returned: "Máy chủ không trả về lệnh này; kết quả chưa được xác nhận", // _draft
+      feedback_command_poll_timeout: "Hiện chưa tìm thấy lệnh này (đã chờ 30 giây và kiểm tra 3 lần). Có thể nhấn “Gửi lại”; hệ thống sẽ dùng cùng lệnh và không tạo bản trùng.", // _draft
+      feedback_outbox_failed: "Gửi thất bại {{count}} mục, nhấn để thử lại", // _draft
+      feedback_reported_quantity_changed: "Số lượng đã báo đã thay đổi, vui lòng xem trước lại rồi gửi", // _draft
       tablet_station_available: "Có thể sử dụng", // _draft
       tablet_station_disabled: "Chưa bật", // _draft
       tablet_station_processing: "Đang gia công", // _draft
