@@ -12127,6 +12127,7 @@ body .machtile-session-badge .machtile-session-toggle {
 .cycle-machine-time.is-editable:focus-visible { background: var(--brand-blue-soft) !important; outline: none; }
 .cycle-machine-time .cycle-edit-hint { display: block; margin-top: 2px; color: var(--brand-blue); font-size: 11px; font-weight: 700; }
 .cycle-daily-estimate small { display: block; margin-top: 2px; color: #475467; font-size: 11px; line-height: 1.35; }
+.cycle-daily-estimate small.cycle-actual-daily { color: var(--green-strong); font-weight: 700; }
 /* 車床卡片：每日那格只放一行「實際／理論，達成%」＋紅綠燈（owner 2026-12-08 晚） */
 .cycle-daily-estimate .cycle-actual-compare { display: block; margin-top: 2px; font-size: 14px; font-weight: 800; line-height: 1.35; }
 .cycle-actual-compare.is-good { color: var(--green-strong); }

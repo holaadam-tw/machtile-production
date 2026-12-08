@@ -269,6 +269,18 @@ ok(!(await grid("B03")).includes("達成"), "B03 銑床：不顯示實際對理�
 ok(!/8小時|11小時|上下料/.test(await grid("A04")), "A04 卡片：8h／11h、上下料都拿掉了", await grid("A04"));
   ok((await grid("B03")).match(/每日估算\s*\n?\s*33 件/) && (await grid("B03")).includes("上下料 3分（預設）"), "B03 銑床：25800 ÷（600＋180）＝ 33 件", await grid("B03"));
   ok(!(await grid("B03")).includes("實際約"), "B03 沒有實績樣本 → 不顯示實際約");
+  // 審查 #253：銑床照舊顯示「實際約 N 個／天」（只有車床改成一行達成％）
+  const millActual = await page.evaluate(() => {
+    const order = state.workOrders.find((o) => String(o.machine || "").toUpperCase() === "B03") || machtileCardOrders().find((o) => String(o.machine || "").toUpperCase() === "B03");
+    const key = machtileOrderProductKey(order);
+    const saved = machtileCardState.dailyActualByKey;
+    machtileCardState.dailyActualByKey = new Map([[key, { average: 33, days: [{ date: "2026-12-07", qty: 30 }, { date: "2026-12-06", qty: 36 }] }]]);
+    try {
+      const machine = state.machines.find((m) => String(m.code || m.name).toUpperCase() === "B03");
+      return machtileCardCycleGrid(machine, order, getProgramProfile(order), null, 33);
+    } finally { machtileCardState.dailyActualByKey = saved; }
+  });
+  ok(millActual.includes("實際約 33 個／天（近 2 天平均）") && !millActual.includes("達成"), "B03 銑床有實績 → 照舊顯示實際約 33 個／天、沒有達成％", millActual);
   ok((await grid("B01")).match(/每日估算\s*\n?\s*53 件/) && (await grid("B01")).includes("上下料 3分（預設）"), "B01 臥式：暫用銑床 180 秒（25800 ÷ 480 ＝ 53）", await grid("B01"));
   ok((await grid("A02")).includes("未填") && (await grid("A02")).match(/每日達成\s*\n?\s*-/), "A02 沒填機台加工時間 → 每日達成「-」", await grid("A02"));
   ok(be.reads.includes("work_orders") && be.reads.includes("calibration"), "有讀品號與報工樣本（只讀）");

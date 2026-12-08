@@ -32431,6 +32431,7 @@ function machtileCardCycleGrid(machine, order, profile, delta, dailyQty) {
             <span>每日估算</span>
             <strong>${dailyQty ? `${dailyQty} 件` : "-"}</strong>
             ${luText ? `<small class="cycle-load-unload" data-lu-source="${escapeHtml(lu.source)}">${escapeHtml(luText)}</small>` : ""}
+            ${machtileCardActualDailyHtml(order)}
           </div>`;
   return `
         <div class="cycle-mini-grid">
@@ -32443,6 +32444,14 @@ function machtileCardCycleGrid(machine, order, profile, delta, dailyQty) {
         </div>`;
 }
 
+// 銑床／臥式照舊：近 14 天實際約 N 個／天（車床改成上面那一行達成％）
+function machtileCardActualDailyHtml(order) {
+  const key = order ? machtileOrderProductKey(order) : null;
+  const stats = key ? machtileCardState.dailyActualByKey.get(key) || null : null;
+  if (!stats?.average) return "";
+  return `<small class="cycle-actual-daily" data-actual-days="${stats.days.length}" title="${escapeHtml(stats.days.map((d) => `${d.date.slice(5)} ${d.qty} 件`).join("、"))}">實際約 ${stats.average} 個／天（近 ${stats.days.length} 天平均）</small>`;
+}
+
 // 車床的理論／實際（卡片和「產能利用率」表共用同一份算法，數字才會一致）；不是車床 → null。
 //   理論＝cardEstimateCore.shiftEstimates（8 小時／11 小時，上下料固定 1 分）；達成％對 11 小時。
 //   實際＝近 14 天整天開工日的每天實報件數平均（buildDailyActualStats）；沒有資料 → actual null，不當 0。
@@ -32450,8 +32459,9 @@ function machtileLatheUtilization(machine, order, profile) {
   const core = machtileCardEstimateCore();
   if (!core || core.machineKind(machine) !== "lathe") return null;
   const cycleSec = Number(profile?.pureCycleSec) > 0 ? Number(profile.pureCycleSec) : null;
-  const lu = profile?.loadUnload || null;
-  const shifts = cycleSec && core.shiftEstimates ? core.shiftEstimates(cycleSec, lu?.seconds ?? 60, "lathe") : null;
+  // 車床上下料一律固定（1 分，owner 12/08），不吃 profile.loadUnload（那邊用另一條路找機型，對不到時會變 180 秒）
+  const luSec = core.defaultLoadUnloadSeconds ? core.defaultLoadUnloadSeconds("lathe") : 60;
+  const shifts = cycleSec && core.shiftEstimates ? core.shiftEstimates(cycleSec, luSec, "lathe") : null;
   const key = order ? machtileOrderProductKey(order) : null;
   const stats = key ? machtileCardState.dailyActualByKey.get(key) || null : null;
   const actual = stats?.average || null;
