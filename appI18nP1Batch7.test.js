@@ -40,7 +40,7 @@ test("batch 7 has exactly 40 synchronized Vietnamese draft sentences without Han
 test("batch 7 visible report and batch UI uses translation keys", () => {
   const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
   for (const key of keys) assert.match(app, new RegExp(`["']${key}["']`), `${key} not used by app.js`);
-  assert.doesNotMatch(fs.readFileSync(path.join(root, "appUpdateCore.js"), "utf8"), /20261209-capacity-cycle-history-r2/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, "appUpdateCore.js"), "utf8"), /20261211-app-refresh-flag-r2/);
 });
 
 test("batch 7 Traditional Chinese remains exact and interpolation is preserved", () => {
@@ -55,7 +55,7 @@ test("batch 7 Traditional Chinese remains exact and interpolation is preserved",
 test("r8 version, deployment sequence, and index cache keys are synchronized", () => {
   const version = JSON.parse(fs.readFileSync(path.join(root, "version.json"), "utf8"));
   const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.deepEqual(version, { version: "20261209-capacity-cycle-history-r2", deploymentSequence: 20261209002 });
-  assert.match(index, /<meta name="machtile-version" content="20261209-capacity-cycle-history-r2">/);
+  assert.deepEqual(version, { version: "20261211-app-refresh-flag-r2", deploymentSequence: 20261211001 });
+  assert.match(index, /<meta name="machtile-version" content="20261211-app-refresh-flag-r2">/);
   assert.doesNotMatch(index, /20261208-app-zh-p1-r6/);
 });
