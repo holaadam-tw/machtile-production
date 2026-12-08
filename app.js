@@ -32364,11 +32364,25 @@ function machtileCardCycleGrid(machine, order, profile, delta, dailyQty) {
             ${shifts ? shifts.map((s) => `<strong class="cycle-shift-estimate" data-shift-hours="${s.hours}">${escapeHtml(machtileTranslate("card_shift_estimate", { hours: s.hours, qty: s.qty }))}</strong>`).join("") : `<strong>${dailyQty ? `${dailyQty} 件` : "-"}</strong>`}
             ${luText ? `<small class="cycle-load-unload" data-lu-source="${escapeHtml(lu.source)}">${escapeHtml(luText)}</small>` : ""}
             ${actualDaily ? `<small class="cycle-actual-daily" data-actual-days="${actualStats.days.length}" title="${escapeHtml(actualStats.days.map((d) => `${d.date.slice(5)} ${d.qty} 件`).join("、"))}">實際約 ${actualDaily} 個／天（近 ${actualStats.days.length} 天平均）</small>` : ""}
+            ${machtileCardActualCompareHtml(shifts, actualDaily, value)}
             ${shiftValues ? shiftValues.map((s) => `<small class="cycle-daily-value" data-admin-only data-shift-hours="${s.hours}" data-daily-value="${s.value}">${escapeHtml(machtileTranslate("card_shift_value", { hours: s.hours, value: s.value.toLocaleString("en-US") }))}</small>`).join("") : value?.daily ? `<small class="cycle-daily-value" data-admin-only data-daily-value="${value.daily}">${escapeHtml(machtileTranslate("card_daily_value", { value: value.daily.toLocaleString("en-US") }))}</small>` : ""}
           </div>
         </div>`;
 }
 
+// 實際 vs 理論（owner 2026-12-08「有一個實際的數量來對比理論數量」）：車床卡片在估算下面列
+//   實際 92 件 ／ 理論 11小時 180 件 → 達成 51%；管理員另列實際產值（實際件數 × 加工費）。
+//   實際＝近 14 天整天開工日的每天實報件數平均（buildDailyActualStats）；沒有就寫還沒有資料，不顯示 0%。
+function machtileCardActualCompareHtml(shifts, actualDaily, value) {
+  if (!shifts) return "";
+  const full = shifts[shifts.length - 1];
+  if (!actualDaily) return `<small class="cycle-actual-compare is-missing" data-actual-compare="none">${escapeHtml(machtileTranslate("card_actual_compare_none"))}</small>`;
+  const pct = Math.round((actualDaily / full.qty) * 100);
+  const tone = pct >= 90 ? "good" : pct >= 70 ? "warn" : "bad";
+  const money = value?.fee ? actualDaily * value.fee : null;
+  return `<small class="cycle-actual-compare is-${tone}" data-actual-compare="${pct}">${escapeHtml(machtileTranslate("card_actual_compare", { actual: actualDaily, hours: full.hours, theory: full.qty, pct }))}</small>`
+    + (money ? `<small class="cycle-daily-value" data-admin-only data-actual-value="${money}">${escapeHtml(machtileTranslate("card_actual_value", { value: money.toLocaleString("en-US") }))}</small>` : "");
+}
 // 加工費／每日產值（owner 2026-12-08）：只有管理員（admin）看得到；目前只有車床有單價。
 // 加工費＝機台加工時間進位到整分 × 6 元，再進位到 5 元；產值＝8 小時／11 小時估算件數 × 加工費（見 cardEstimateCore.machiningFee）。
 function machtileCardProductionValue(machine, profile, dailyQty) {
