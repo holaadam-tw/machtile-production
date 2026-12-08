@@ -12127,16 +12127,12 @@ body .machtile-session-badge .machtile-session-toggle {
 .cycle-machine-time.is-editable:focus-visible { background: var(--brand-blue-soft) !important; outline: none; }
 .cycle-machine-time .cycle-edit-hint { display: block; margin-top: 2px; color: var(--brand-blue); font-size: 11px; font-weight: 700; }
 .cycle-daily-estimate small { display: block; margin-top: 2px; color: #475467; font-size: 11px; line-height: 1.35; }
-.cycle-daily-estimate small.cycle-actual-daily { color: var(--green-strong); font-weight: 700; }
-/* 加工費／每日產值：只給管理員看（owner 2026-12-08） */
-.cycle-machine-time .cycle-machining-fee,
-.cycle-daily-estimate small.cycle-daily-value { display: block; margin-top: 2px; color: #a15c00; font-size: 12px; font-weight: 800; }
-.cycle-daily-estimate strong.cycle-shift-estimate { display: block; line-height: 1.3; }
-.cycle-daily-estimate small.cycle-actual-compare { display: block; margin-top: 2px; font-size: 12px; font-weight: 800; }
+/* 車床卡片：每日那格只放一行「實際／理論，達成%」＋紅綠燈（owner 2026-12-08 晚） */
+.cycle-daily-estimate .cycle-actual-compare { display: block; margin-top: 2px; font-size: 14px; font-weight: 800; line-height: 1.35; }
 .cycle-actual-compare.is-good { color: var(--green-strong); }
 .cycle-actual-compare.is-warn { color: #a15c00; }
 .cycle-actual-compare.is-bad { color: #c62828; }
-.cycle-actual-compare.is-missing { color: #6b7280; font-weight: 600; }
+.cycle-actual-compare.is-missing { color: #6b7280; font-size: 12px; font-weight: 600; }
 .card-today-status { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
 .card-today-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
 .card-today-status.is-started { color: var(--green-strong); }
@@ -13730,3 +13726,16 @@ body.finish-sheet-mode #reportForm .submit-report::first-line { font-weight: 900
 .hmc-merge-dialog dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .hmc-merge-dialog fieldset { display: grid; gap: 8px; margin: 14px 0; border: 1px solid #d0d5dd; border-radius: 10px; }
 .hmc-merge-result { color: #b42318; font-weight: 700; }
+
+/* 分析頁「產能利用率」表：只給管理員（owner 2026-12-08 晚） */
+.capacity-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.capacity-table { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+.capacity-table th, .capacity-table td { padding: 6px 8px; border-bottom: 1px solid #e4e7ec; text-align: right; }
+.capacity-table th:first-child, .capacity-table td:first-child { text-align: left; position: sticky; left: 0; background: #fff; }
+.capacity-table thead th { color: #475467; font-weight: 700; background: #f8fafc; }
+.capacity-table tfoot td { font-weight: 800; border-top: 2px solid #98a2b3; border-bottom: 0; }
+.capacity-table td.is-missing { color: #98a2b3; }
+.capacity-table .capacity-pct.is-good { color: var(--green-strong); font-weight: 800; }
+.capacity-table .capacity-pct.is-warn { color: #a15c00; font-weight: 800; }
+.capacity-table .capacity-pct.is-bad { color: #c62828; font-weight: 800; }
+.capacity-table .capacity-pct.is-missing { color: #98a2b3; font-weight: 600; }

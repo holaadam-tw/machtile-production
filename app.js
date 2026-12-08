@@ -21468,15 +21468,17 @@ function machtileAnalyticsHtml() {
   if (st.status === "demo") {
     return `${toggle}<section class="report-panel analytics-panel"><p class="analytics-reason" data-analytics-state="demo">示範資料模式沒有真實報工，分析不顯示（不拿示範資料冒充實績）。</p></section>`;
   }
+  // 產能利用率表只用卡片已讀到的資料，不靠近 7 天報工；報工讀失敗／讀取中也照樣顯示。
+  const capacityHtml = machtileCapacityTableHtml(machtileAnalyticsMachines());
   if (st.status === "error") {
-    return `${toggle}<section class="report-panel analytics-panel analytics-error" data-analytics-state="error" role="alert">
+    return `${toggle}${capacityHtml}<section class="report-panel analytics-panel analytics-error" data-analytics-state="error" role="alert">
       <div class="panel-title"><h2>營運分析</h2><span>讀取失敗</span></div>
       <p>真資料讀取失敗，以下三個分析都不顯示（不顯示假資料）：${escapeHtml(st.error)}</p>
       <button type="button" class="secondary-button" data-analytics-retry>重新讀取</button>
     </section>`;
   }
   if (st.status !== "ok") {
-    return `${toggle}<section class="report-panel analytics-panel" data-analytics-state="loading"><p class="admin-module-note">正在讀取報工資料（近 7 天）…</p></section>`;
+    return `${toggle}${capacityHtml}<section class="report-panel analytics-panel" data-analytics-state="loading"><p class="admin-module-note">正在讀取報工資料（近 7 天）…</p></section>`;
   }
   const machines = machtileAnalyticsMachines();
   const warnings = [];
@@ -21484,9 +21486,81 @@ function machtileAnalyticsHtml() {
   if (st.unknownMachine) warnings.push(`${st.unknownMachine} 筆報工對不到機台，沒有算進去。`);
   const warnHtml = warnings.length ? `<p class="analytics-warning">${warnings.map(escapeHtml).join("<br>")}</p>` : "";
   return `${toggle}${warnHtml}
+    ${capacityHtml}
     ${machtileAnalyticsUtilHtml(core, machines, range, rangeLabel, nowMs)}
     ${machtileAnalyticsOutputHtml(core, machines, range, rangeLabel, nowMs)}
     ${machtileAnalyticsRiskHtml(core, nowMs)}`;
+}
+
+// 產能利用率表（owner 2026-12-08 晚）：車床卡片只留一行達成％，細節搬來這裡；只有管理員（admin）看得到。
+//   每台車床一列：機台加工時間、8h／11h 件數、實際／天（近 14 天整天開工日平均）、達成％（對 11h）、加工費、8h／11h／實際產值；最下面全廠合計。
+//   數字跟卡片同一個函式（machtileLatheUtilization）。沒資料寫「—」，不當 0。
+function machtileCapacityTableHtml(machines) {
+  if (String(machtileAuthState.role || "").toLowerCase() !== "admin") return "";
+  const card = machtileCardEstimateCore();
+  if (!card) return "";
+  const rows = (machines || []).filter((m) => card.machineKind(m.machine) === "lathe")
+    .sort((a, b) => a.code.localeCompare(b.code, "en", { numeric: true })).map((m) => {
+    const order = m.machine.order || null;
+    const profile = order ? getProgramProfile(order) : null;
+    return { ...m, order, util: machtileLatheUtilization(m.machine, order, profile) || {} };
+  });
+  if (!rows.length) return "";
+  const num = (v) => (v === null || v === undefined ? null : Number(v).toLocaleString("en-US"));
+  const td = (v, unit = "", attr = "") => (v === null || v === undefined
+    ? `<td class="is-missing"${attr}>—</td>`
+    : `<td${attr}>${escapeHtml(num(v))}${unit}</td>`);
+  const pctCell = (pct, tone) => `<td class="capacity-pct is-${tone}" data-capacity-pct="${pct === null ? "none" : pct}">${pct === null ? "—" : `${pct}%`}</td>`;
+  const body = rows.map((r) => {
+    const u = r.util;
+    return `
+          <tr data-capacity-machine="${escapeHtml(r.code)}">
+            <td><strong>${escapeHtml(r.label)}</strong>${r.order ? `<br><small>${escapeHtml(r.order.partNo || r.order.part || "")}</small>` : "<br><small>沒有目前工單</small>"}</td>
+            ${u.cycleSec ? `<td>${escapeHtml(formatSeconds(u.cycleSec))}</td>` : `<td class="is-missing">${r.order ? "未填" : "—"}</td>`}
+            ${td(u.shift8?.qty ?? null, " 件", " data-capacity-8h")}
+            ${td(u.full?.qty ?? null, " 件", " data-capacity-11h")}
+            ${td(u.actual ?? null, " 件", ` data-capacity-actual${u.actualDays?.length ? ` title="近 ${u.actualDays.length} 天平均"` : ""}`)}
+            ${pctCell(u.pct ?? null, u.tone || "missing")}
+            ${td(u.fee?.fee ?? null, " 元", u.fee ? ` data-capacity-fee title="${escapeHtml(machtileTranslate("card_machining_fee_formula", { minutes: u.fee.minutes, rate: u.fee.rate, raw: u.fee.raw, fee: u.fee.fee }))}"` : "")}
+            ${td(u.value8 ?? null, " 元", " data-capacity-value8")}
+            ${td(u.value11 ?? null, " 元", " data-capacity-value11")}
+            ${td(u.valueActual ?? null, " 元", " data-capacity-value-actual")}
+          </tr>`;
+  }).join("");
+  // 全廠合計：件數／產值直接加總（沒資料的機台不算）；達成％＝有實際資料的機台 Σ實際 ÷ Σ11h。
+  const sum = (pick) => { const vals = rows.map((r) => pick(r.util)).filter((v) => Number.isFinite(v)); return vals.length ? vals.reduce((a, b) => a + b, 0) : null; };
+  const withActual = rows.filter((r) => r.util.actual && r.util.full);
+  const totalPct = withActual.length ? Math.round((withActual.reduce((a, r) => a + r.util.actual, 0) / withActual.reduce((a, r) => a + r.util.full.qty, 0)) * 100) : null;
+  const totalTone = totalPct === null ? "missing" : totalPct >= 90 ? "good" : totalPct >= 70 ? "warn" : "bad";
+  return `
+    <section class="report-panel analytics-panel" data-analytics-section="capacity" data-admin-only>
+      <div class="panel-title"><h2>產能利用率（車床）</h2><span>只有管理員看得到</span></div>
+      <div class="capacity-table-wrap">
+        <table class="capacity-table">
+          <thead><tr><th>機台</th><th>機台加工時間</th><th>8h 件數</th><th>11h 件數</th><th>實際／天</th><th>達成%（對 11h）</th><th>加工費</th><th>8h 產值</th><th>11h 產值</th><th>實際產值</th></tr></thead>
+          <tbody>${body}
+          </tbody>
+          <tfoot><tr data-capacity-total>
+            <td>全廠合計</td><td></td>
+            ${td(sum((u) => u.shift8?.qty), " 件")}
+            ${td(sum((u) => u.full?.qty), " 件")}
+            ${td(sum((u) => u.actual), " 件")}
+            ${pctCell(totalPct, totalTone)}
+            <td></td>
+            ${td(sum((u) => u.value8), " 元")}
+            ${td(sum((u) => u.value11), " 元")}
+            ${td(sum((u) => u.valueActual), " 元")}
+          </tr></tfoot>
+        </table>
+      </div>
+      <details class="analytics-formula">
+        <summary>公式與口徑</summary>
+        <p>8h／11h 件數 ＝ 8 小時／11 小時 ÷（機台加工時間＋上下料 1 分）。</p>
+        <p>實際／天 ＝ 同產品＋工序近 14 天「整天開工」日子（第一筆報工中午前開始）每天實報件數（良品＋不良）的平均，至少 2 天才給數字。</p>
+        <p>達成% ＝ 實際 ÷ 11h 件數；≥90% 綠、≥70% 黃、其他紅；沒有實際資料寫「—」，不算 0%。合計的達成% 只算有實際資料的機台。</p>
+        <p>加工費 ＝ 機台加工時間進位到整分 × 6 元，再進位到 5 元；產值 ＝ 件數 × 加工費。</p>
+      </details>
+    </section>`;
 }
 
 function machtileAnalyticsUtilHtml(core, machines, range, rangeLabel, nowMs) {
@@ -32333,25 +32407,31 @@ function machtileCardCycleGrid(machine, order, profile, delta, dailyQty) {
   const has = Number(profile?.pureCycleSec) > 0;
   const editable = machtileCardCanEditMachineTime(machine, order);
   const machineCode = String(machine?.code || machine?.name || "");
-  const value = machtileCardProductionValue(machine, profile, dailyQty);
   const timeInner = `
             <span>機台加工時間</span>
             <strong>${has ? `${escapeHtml(formatSeconds(profile.pureCycleSec))}<small> / 件</small>` : "未填"}</strong>
-            ${editable ? `<small class="cycle-edit-hint">${has ? "點這裡修改" : "點這裡填"}</small>` : ""}
-            ${value ? `<small class="cycle-machining-fee" data-admin-only data-machining-fee="${value.fee}" title="${escapeHtml(machtileTranslate("card_machining_fee_formula", { minutes: value.minutes, rate: value.rate, raw: value.raw, fee: value.fee }))}">${escapeHtml(machtileTranslate("card_machining_fee", { fee: value.fee }))}</small>` : ""}`;
+            ${editable ? `<small class="cycle-edit-hint">${has ? "點這裡修改" : "點這裡填"}</small>` : ""}`;
   const timeCell = editable
     ? `<div class="cycle-machine-time is-editable${has ? "" : " is-missing"}" role="button" tabindex="0" data-no-detail data-card-ct-edit="${escapeHtml(String(order.processId))}" data-card-ct-machine="${escapeHtml(machineCode)}" aria-label="${escapeHtml(machineCode)} 機台加工時間：${has ? escapeHtml(formatSeconds(profile.pureCycleSec)) : "未填"}，點一下填寫">${timeInner}
           </div>`
     : `<div class="cycle-machine-time${has ? "" : " is-missing"}">${timeInner}
           </div>`;
   const lu = profile?.loadUnload || null;
-  const actualKey = machtileOrderProductKey(order);
-  const actualStats = actualKey ? machtileCardState.dailyActualByKey.get(actualKey) || null : null;
-  const actualDaily = actualStats?.average || null;
   const luText = core && lu ? core.loadUnloadLabel(lu) : "";
-  // 車床：8 小時／11 小時各做多少（owner 2026-12-08）
-  const shifts = core?.shiftEstimates && has ? core.shiftEstimates(profile.pureCycleSec, lu?.seconds ?? 60, lu?.kind) : null;
-  const shiftValues = shifts && value ? shifts.map((s) => ({ hours: s.hours, value: core.dailyProductionValue(s.qty, value.fee) })) : null;
+  const util = machtileLatheUtilization(machine, order, profile);
+  // 車床（owner 2026-12-08 晚）：每日那格只放一行「實際 92 件／理論 180 件，達成 51%」＋紅綠燈，走過去看平板一眼就懂；
+  //   8h／11h、上下料、實際約 N 個／天、加工費、產值全部搬到分析頁「產能利用率」表（只給管理員）。
+  // 銑床／臥式照舊。
+  const dailyCell = util
+    ? `<div class="cycle-daily-estimate is-lathe">
+            <span>每日達成</span>
+            ${util.shifts ? machtileCardActualCompareHtml(util) : `<strong>-</strong>`}
+          </div>`
+    : `<div class="cycle-daily-estimate">
+            <span>每日估算</span>
+            <strong>${dailyQty ? `${dailyQty} 件` : "-"}</strong>
+            ${luText ? `<small class="cycle-load-unload" data-lu-source="${escapeHtml(lu.source)}">${escapeHtml(luText)}</small>` : ""}
+          </div>`;
   return `
         <div class="cycle-mini-grid">
           ${timeCell}
@@ -32359,39 +32439,43 @@ function machtileCardCycleGrid(machine, order, profile, delta, dailyQty) {
             <span>基準差異</span>
             <strong class="${delta !== null && delta > 8 ? "cycle-warn" : ""}">${delta === null ? "-" : `${delta > 0 ? "+" : ""}${delta}%`}</strong>
           </div>
-          <div class="cycle-daily-estimate">
-            <span>每日估算</span>
-            ${shifts ? shifts.map((s) => `<strong class="cycle-shift-estimate" data-shift-hours="${s.hours}">${escapeHtml(machtileTranslate("card_shift_estimate", { hours: s.hours, qty: s.qty }))}</strong>`).join("") : `<strong>${dailyQty ? `${dailyQty} 件` : "-"}</strong>`}
-            ${luText ? `<small class="cycle-load-unload" data-lu-source="${escapeHtml(lu.source)}">${escapeHtml(luText)}</small>` : ""}
-            ${actualDaily ? `<small class="cycle-actual-daily" data-actual-days="${actualStats.days.length}" title="${escapeHtml(actualStats.days.map((d) => `${d.date.slice(5)} ${d.qty} 件`).join("、"))}">實際約 ${actualDaily} 個／天（近 ${actualStats.days.length} 天平均）</small>` : ""}
-            ${machtileCardActualCompareHtml(shifts, actualDaily, value)}
-            ${shiftValues ? shiftValues.map((s) => `<small class="cycle-daily-value" data-admin-only data-shift-hours="${s.hours}" data-daily-value="${s.value}">${escapeHtml(machtileTranslate("card_shift_value", { hours: s.hours, value: s.value.toLocaleString("en-US") }))}</small>`).join("") : value?.daily ? `<small class="cycle-daily-value" data-admin-only data-daily-value="${value.daily}">${escapeHtml(machtileTranslate("card_daily_value", { value: value.daily.toLocaleString("en-US") }))}</small>` : ""}
-          </div>
+          ${dailyCell}
         </div>`;
 }
 
-// 實際 vs 理論（owner 2026-12-08「有一個實際的數量來對比理論數量」）：車床卡片在估算下面列
-//   實際 92 件 ／ 理論 11小時 180 件 → 達成 51%；管理員另列實際產值（實際件數 × 加工費）。
-//   實際＝近 14 天整天開工日的每天實報件數平均（buildDailyActualStats）；沒有就寫還沒有資料，不顯示 0%。
-function machtileCardActualCompareHtml(shifts, actualDaily, value) {
-  if (!shifts) return "";
-  const full = shifts[shifts.length - 1];
-  if (!actualDaily) return `<small class="cycle-actual-compare is-missing" data-actual-compare="none">${escapeHtml(machtileTranslate("card_actual_compare_none"))}</small>`;
-  const pct = Math.round((actualDaily / full.qty) * 100);
-  const tone = pct >= 90 ? "good" : pct >= 70 ? "warn" : "bad";
-  const money = value?.fee ? actualDaily * value.fee : null;
-  return `<small class="cycle-actual-compare is-${tone}" data-actual-compare="${pct}">${escapeHtml(machtileTranslate("card_actual_compare", { actual: actualDaily, hours: full.hours, theory: full.qty, pct }))}</small>`
-    + (money ? `<small class="cycle-daily-value" data-admin-only data-actual-value="${money}">${escapeHtml(machtileTranslate("card_actual_value", { value: money.toLocaleString("en-US") }))}</small>` : "");
-}
-// 加工費／每日產值（owner 2026-12-08）：只有管理員（admin）看得到；目前只有車床有單價。
-// 加工費＝機台加工時間進位到整分 × 6 元，再進位到 5 元；產值＝8 小時／11 小時估算件數 × 加工費（見 cardEstimateCore.machiningFee）。
-function machtileCardProductionValue(machine, profile, dailyQty) {
-  if (String(machtileAuthState.role || "").toLowerCase() !== "admin") return null;
+// 車床的理論／實際（卡片和「產能利用率」表共用同一份算法，數字才會一致）；不是車床 → null。
+//   理論＝cardEstimateCore.shiftEstimates（8 小時／11 小時，上下料固定 1 分）；達成％對 11 小時。
+//   實際＝近 14 天整天開工日的每天實報件數平均（buildDailyActualStats）；沒有資料 → actual null，不當 0。
+function machtileLatheUtilization(machine, order, profile) {
   const core = machtileCardEstimateCore();
-  if (!core?.machiningFee) return null;
-  const fee = core.machiningFee(profile?.pureCycleSec, core.machineKind(machine));
-  if (!fee) return null;
-  return { ...fee, daily: core.dailyProductionValue(dailyQty, fee.fee) };
+  if (!core || core.machineKind(machine) !== "lathe") return null;
+  const cycleSec = Number(profile?.pureCycleSec) > 0 ? Number(profile.pureCycleSec) : null;
+  const lu = profile?.loadUnload || null;
+  const shifts = cycleSec && core.shiftEstimates ? core.shiftEstimates(cycleSec, lu?.seconds ?? 60, "lathe") : null;
+  const key = order ? machtileOrderProductKey(order) : null;
+  const stats = key ? machtileCardState.dailyActualByKey.get(key) || null : null;
+  const actual = stats?.average || null;
+  const full = shifts ? shifts[shifts.length - 1] : null;
+  const pct = full && actual ? Math.round((actual / full.qty) * 100) : null;
+  const tone = pct === null ? "missing" : pct >= 90 ? "good" : pct >= 70 ? "warn" : "bad";
+  const fee = cycleSec && core.machiningFee ? core.machiningFee(cycleSec, "lathe") : null;
+  const valueOf = (qty) => (fee && qty ? core.dailyProductionValue(qty, fee.fee) : null);
+  return {
+    cycleSec, shifts, full, actual, actualDays: stats?.days || [], pct, tone, fee,
+    shift8: shifts ? shifts[0] : null,
+    value8: shifts ? valueOf(shifts[0].qty) : null,
+    value11: full ? valueOf(full.qty) : null,
+    valueActual: valueOf(actual),
+  };
+}
+
+// 卡片上那一行（owner 2026-12-08「實際 92 件／理論 180 件，達成 51%」）：紅綠燈 is-good ≥90、is-warn ≥70、is-bad；
+//   沒有實際資料 → is-missing 灰字寫明，不顯示 0%。
+function machtileCardActualCompareHtml(util) {
+  if (!util?.full) return "";
+  if (!util.actual) return `<strong class="cycle-actual-compare is-missing" data-actual-compare="none">${escapeHtml(machtileTranslate("card_actual_compare_none"))}</strong>`;
+  const title = util.actualDays.map((d) => `${d.date.slice(5)} ${d.qty} 件`).join("、");
+  return `<strong class="cycle-actual-compare is-${util.tone}" data-actual-compare="${util.pct}" title="${escapeHtml(title)}">${escapeHtml(machtileTranslate("card_actual_compare", { actual: util.actual, hours: util.full.hours, theory: util.full.qty, pct: util.pct }))}</strong>`;
 }
 
 // ---- 小框 ----
