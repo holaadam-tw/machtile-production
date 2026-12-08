@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 
 const source = fs.readFileSync("app.js", "utf8");
+const zh = JSON.parse(fs.readFileSync("locales/zh-Hant.json", "utf8"));
 const start = source.indexOf("async function machtileRecoverUncertainReportRun");
 const end = source.indexOf("\nwindow.addEventListener(\"online\"", start);
 assert.ok(start > 0 && end > start, "minimal recovery implementation is present");
@@ -20,6 +21,7 @@ function harness({ rows = [], readError = null, enabled = true, waitResult = nul
   const core = { commandReadPath: (uuid) => `station_commands?command_uuid=eq.${uuid}`,
     isTerminal: (row) => ["applied", "rejected", "expired"].includes(row?.status) };
   const context = { console, structuredClone, machtileReportRecoveryInFlight: new Map(),
+    machtileTranslate: (key, params = {}) => String(zh[key] || key).replace(/\{\{\s*([^}\s]+)\s*\}\}/g, (_match, name) => String(params[name] ?? "")),
     machtileReportUncertainRecoverEnabled: () => enabled, machtileStationReportCore: () => core,
     machtileBatchRow: () => ({ stationReport: flow }), machtileStationReportState: (row) => row.stationReport,
     machtileRenderStationReportSurfaces: () => { calls.rendered += 1; },

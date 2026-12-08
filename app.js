@@ -15446,7 +15446,7 @@ function machtileOpenHmcMachineDetail(machineCode) {
       <div class="detail-head-order">
         <div class="detail-head-pills"><span class="machine-type-pill">${escapeHtml(machineTypeLabel(machine.type))}</span></div>
         <h3>${escapeHtml(code)}</h3>
-        <p>${escapeHtml(machine.note || "目前沒有指派工單")}</p>
+        <p>${escapeHtml(machine.note || machtileTranslate("machine_detail_unassigned"))}</p>
       </div>
     </section>
     ${machtileHmcDetailSection(machine) || '<p class="empty-note">目前沒有盤況資料。</p>'}`;
@@ -15529,9 +15529,9 @@ function machtileTakeoverStopValidation(viewState) {
   return machtileTakeoverCore.validateStop(viewState.form, viewState.policies, viewState.totals);
 }
 function machtileTakeoverStopQuantityError(viewState, validation) {
-  if (validation.errors.good_qty === "total_below_baseline") return "機台數字比系統少，請確認是這張單的數字";
-  if (validation.errors.fail_qty === "fail_done_unknown") return "暫時無法核對已報不良數，請稍後再按";
-  if (validation.errors.fail_qty === "fail_exceeds_added") return "不良數比這次多出來的件數還多，請確認";
+  if (validation.errors.good_qty === "total_below_baseline") return machtileTranslate("takeover_stop_total_below_baseline");
+  if (validation.errors.fail_qty === "fail_done_unknown") return machtileTranslate("takeover_stop_fail_done_unknown");
+  if (validation.errors.fail_qty === "fail_exceeds_added") return machtileTranslate("takeover_stop_fail_exceeds_added");
   if (validation.errors.good_qty === "total_less_than_done") return machtileTranslate("takeover_stop_total_less_than_done", { done: viewState.totals.goodDone });
   if (validation.errors.fail_qty === "total_less_than_done") return machtileTranslate("takeover_stop_fail_total_less_than_done", { done: viewState.totals.failDone });
   return "";
@@ -17383,7 +17383,7 @@ async function machtileStartBackfillResolve(commandUuid) {
     const saved = await submitReport(good, 0, remark, "noon", { order: target, reportUuid, reportPayload: payload, operators: actorId ? [actorId] : [], noFiles: true, requireStructured: true });
     if (!saved?.wroteCloud || saved.deadLetter) throw new Error("開工補報正式紀錄尚未送達");
     machtileStartBackfillQueueRemove(commandUuid);
-    showToast(`${item.machineCode} 已補報 ${good} 件`);
+    showToast(machtileTranslate("start_backfill_success", { machine: item.machineCode, quantity: good }));
   } catch (error) {
     console.warn("start backfill pending", error);
     if (machtileStationReportCore()?.reportedBaselineChanged(error) || error?.guardCode === "REPORTED_BASELINE_CHANGED") {
@@ -28290,8 +28290,8 @@ function machtileSimpleReportFinalUncertain(flow, card) {
 
 function machtileReportRecoveryMessage(flow) {
   if (!machtileReportUncertainRecoverEnabled()) return "";
-  if (flow?.phase === "recovery-ready") return flow.recoveryMessage || "上一筆沒有送到工廠，按『重送同一筆』";
-  if (flow?.phase === "recovering-report") return flow.recoveryMessage || "正在查證上一筆報工…";
+  if (flow?.phase === "recovery-ready") return flow.recoveryMessage || machtileTranslate("report_recovery_not_sent");
+  if (flow?.phase === "recovering-report") return flow.recoveryMessage || machtileTranslate("report_recovery_checking");
   return "";
 }
 
@@ -28568,7 +28568,7 @@ async function machtileSimpleReportPrimaryRun(code) {
   if (machtileSimpleReportFinalUncertain(flow, card)) {
     if (machtileReportUncertainRecoverEnabled()) {
       if (String(flow.finalOrder?.id || "") !== String(flow.args?.p_expected_order_no || "")) {
-        machtileStationReportBlockAfterUncertainFailure(flow, new Error("工單已切換；請勿重送上一筆報工。"));
+        machtileStationReportBlockAfterUncertainFailure(flow, new Error(machtileTranslate("report_recovery_order_changed")));
         machtileRenderStationReportSurfaces();
         return;
       }
@@ -29254,7 +29254,7 @@ async function machtileRecoverUncertainReportRun(code, options = {}) {
   } catch (error) {
     machtileRecordReportRecoveryDiagnostic(flow, "status-read", error);
     flow.phase = "recovery-ready";
-    flow.recoveryMessage = "網路不通，恢復後按重送同一筆";
+    flow.recoveryMessage = machtileTranslate("report_recovery_offline");
     machtileRenderStationReportSurfaces();
     return true;
   }
@@ -29275,7 +29275,7 @@ async function machtileRecoverUncertainReportRun(code, options = {}) {
     machtileRenderStationReportSurfaces(); return true;
   }
   flow.phase = "recovery-ready";
-  flow.recoveryMessage = "上一筆沒有送到工廠，按『重送同一筆』";
+  flow.recoveryMessage = machtileTranslate("report_recovery_not_sent");
   machtileRenderStationReportSurfaces(); return true;
 }
 
@@ -29285,7 +29285,7 @@ async function machtileResendUncertainReport(code) {
     || flow.args?.p_preview !== false || !flow.args.p_command_uuid) return false;
   const args = flow.args;
   if (String(flow.finalOrder?.id || "") !== String(args.p_expected_order_no || "")) {
-    machtileStationReportBlockAfterUncertainFailure(flow, new Error("工單已切換；請勿重送上一筆報工。"));
+    machtileStationReportBlockAfterUncertainFailure(flow, new Error(machtileTranslate("report_recovery_order_changed")));
     machtileRenderStationReportSurfaces();
     return false;
   }
@@ -29313,7 +29313,7 @@ window.addEventListener("online", () => {
   if (!machtileReportUncertainRecoverEnabled()) return;
   machtileBatchState.rows.forEach((row) => {
     const flow = row?.stationReport;
-    if (flow?.phase === "recovery-ready") flow.recoveryMessage = "網路已恢復，請按重送同一筆";
+    if (flow?.phase === "recovery-ready") flow.recoveryMessage = machtileTranslate("report_recovery_online");
   });
   machtileRenderStationReportSurfaces();
 });
@@ -29478,7 +29478,7 @@ async function machtileRecordSingleStationProductionReport(code, args, submitted
     });
     row.stationProductionReportUuid = commandUuid;
   } catch (error) {
-    row.stationReport.error = `舊 MES 已套用，但 App 報工紀錄未確認：${error.message || error}。請勿重送數量。`;
+    row.stationReport.error = machtileTranslate("report_followup_record_unconfirmed", { message: error.message || error });
   } finally {
     if (row.stationProductionReportPendingUuid === commandUuid) row.stationProductionReportPendingUuid = null;
   }
@@ -29506,7 +29506,7 @@ async function machtileStationReportFinalizeApplied(code, args, options = {}) {
       machtileRefreshCardAfterReportApplied(commandUuid);
     } catch (error) {
       failed = true;
-      flow.error = `舊 MES 結果已回來，但 App 後續紀錄失敗：${error?.message || error}。請勿重送數量。`;
+      flow.error = machtileTranslate("report_followup_failed", { message: error?.message || error });
     } finally {
       flow.appliedFollowUpUuid = commandUuid;
       flow.appliedFollowUpPendingUuid = null;
@@ -29584,7 +29584,7 @@ async function machtileStationReportSendFinal(code, args, options = {}) {
       await machtileFinishCloseAfterAppliedReport(code, resultArgs, resultArgs.p_command_uuid);
     } catch (error) {
       followUpFailed = true;
-      flow.error = `舊 MES 結果已回來，但 App 後續紀錄失敗：${error?.message || error}。請勿重送數量。`;
+      flow.error = machtileTranslate("report_followup_failed", { message: error?.message || error });
     }
     if (applied) {
       const submittedOrder = options.order || machtileStationReportOrderForCode(code);
@@ -29720,10 +29720,10 @@ async function machtileStationReportReconcile(code) {
     flow.phase = core.isTerminal(result)
       ? (result.command_type === "report_preview" && result.status === "previewed" ? "previewed" : "finished")
       : result.command_type === "report_preview" ? "waiting-preview" : "waiting-report";
-    flow.error = core.isTerminal(result) ? "" : "原報工仍在處理；請勿建立第二筆。";
+    flow.error = core.isTerminal(result) ? "" : machtileTranslate("report_original_processing");
     await machtileRecordSingleStationProductionReport(code, flow.args);
   } catch (error) {
-    flow.error = `仍無法確認原報工狀態，請勿重送。${error.message || ""}`;
+    flow.error = machtileTranslate("report_original_unconfirmed", { message: error.message || "" });
   }
   machtileRenderStationReportSurfaces();
 }
