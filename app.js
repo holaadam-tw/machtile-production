@@ -12844,13 +12844,13 @@ function machtileCardOrderProgressMarkup(order) {
 
 function machtileCardOrderActivityMarkup(latest) {
   const core = machtileCardActiveCore;
-  if (!latest) return `<div class="card-order-activity is-none" data-card-order-activity>沒有活動紀錄</div>`;
+  if (!latest) return `<div class="card-order-activity is-none" data-card-order-activity>${escapeHtml(machtileTranslate("card_order_no_activity"))}</div>`;
   const rel = (core?.relativeActivityText ? core.relativeActivityText(latest.at) : "") || formatDateTime(latest.at);
   const source = ["report", "legacy", "start"].includes(latest.source) ? latest.source : "legacy";
   const short = core?.SOURCE_SHORT?.[source] || latest.label;
-  const full = `最後活動 ${formatDateTime(latest.at)}（${latest.label}）`;
+  const full = machtileTranslate("card_order_last_activity", { time: `${formatDateTime(latest.at)}（${latest.label}）` });
   return `<div class="card-order-activity" data-card-order-activity title="${escapeHtml(full)}" data-card-order-at="${escapeHtml(formatDateTime(latest.at))}">
-          <span class="card-order-when">最後活動 ${escapeHtml(rel)}</span><span class="card-order-src is-${source}" data-card-order-src="${source}">${escapeHtml(short)}</span>
+          <span class="card-order-when">${escapeHtml(machtileTranslate("card_order_last_activity", { time: rel }))}</span><span class="card-order-src is-${source}" data-card-order-src="${source}">${escapeHtml(short)}</span>
         </div>`;
 }
 
@@ -12873,8 +12873,8 @@ function machtileCardOrdersMarkup(machine) {
       <li class="${cls}" data-card-order-key="${escapeHtml(key)}">
         <strong class="card-order-part">${escapeHtml(part || order.id)}</strong>
         ${isShown
-          ? `<span class="card-order-shown">目前顯示</span>`
-          : `<button type="button" class="card-order-pick" data-card-pick="${escapeHtml(machineKey)}" data-card-pick-key="${escapeHtml(key)}">切換顯示</button>`}
+          ? `<span class="card-order-shown">${escapeHtml(machtileTranslate("card_order_currently_shown"))}</span>`
+          : `<button type="button" class="card-order-pick" data-card-pick="${escapeHtml(machineKey)}" data-card-pick-key="${escapeHtml(key)}">${escapeHtml(machtileTranslate("card_order_switch_display"))}</button>`}
         <span class="card-order-no">${escapeHtml(order.id)}</span>
         ${machtileCardOrderProgressMarkup(order)}
         ${machtileCardOrderActivityMarkup(latest)}
@@ -12884,9 +12884,9 @@ function machtileCardOrdersMarkup(machine) {
   const open = machtileCardOrdersIsOpen(machineKey);
   return `
     <details class="machine-card-orders${manual ? " is-manual" : ""}" data-no-detail data-card-orders="${escapeHtml(machineKey)}"${open ? " open" : ""}>
-      <summary data-card-orders-summary><span class="card-orders-label">${escapeHtml(label)}</span><span class="card-orders-caret" aria-hidden="true"></span>${manual ? `<span class="card-orders-manual">手動切換中</span>` : ""}</summary>
+      <summary data-card-orders-summary><span class="card-orders-label">${escapeHtml(label)}</span><span class="card-orders-caret" aria-hidden="true"></span>${manual ? `<span class="card-orders-manual">${escapeHtml(machtileTranslate("card_order_manual_switch"))}</span>` : ""}</summary>
       <ol class="card-order-list">${items}</ol>
-      <p class="card-order-note"><span>${machine.cardPickBasis === "queue" ? "依排程第①張顯示；切換只影響這個畫面" : "依最近活動自動挑選；切換只影響這個畫面"}</span>${manual ? `<button type="button" class="card-order-auto" data-card-pick="${escapeHtml(machineKey)}" data-card-pick-key="">恢復自動</button>` : ""}</p>
+      <p class="card-order-note"><span>${escapeHtml(machtileTranslate(machine.cardPickBasis === "queue" ? "card_order_queue_display_note" : "card_order_activity_display_note"))}</span>${manual ? `<button type="button" class="card-order-auto" data-card-pick="${escapeHtml(machineKey)}" data-card-pick-key="">${escapeHtml(machtileTranslate("card_order_restore_auto"))}</button>` : ""}</p>
     </details>`;
 }
 
@@ -13288,16 +13288,16 @@ function machtileDispatchPoolReturnMarkup(order, machineCode) {
 
 async function machtileReturnDispatchPool(sourceKey) {
   if (!sourceKey || machtileDispatchPoolState.claimBusy || !machtileCanReturnDispatchPool() || machtileReturnClaimEnabled()) return;
-  const reason = window.prompt("請輸入退回池子的原因（1–500 字）", "");
+  const reason = window.prompt(machtileTranslate("dispatch_return_reason_prompt"), "");
   if (reason === null) return;
   const args = machtileDispatchPoolCore.returnArgs(sourceKey, reason);
-  if (!args.p_reason || args.p_reason.length > 500) { showToast("請填寫 1–500 字退回原因。", "error"); return; }
+  if (!args.p_reason || args.p_reason.length > 500) { showToast(machtileTranslate("dispatch_return_reason_invalid"), "error"); return; }
   machtileDispatchPoolState.claimBusy = sourceKey;
   try {
     await supabaseFetch("rpc/dispatch_pool_return", { method: "POST", body: JSON.stringify(args) });
     await loadFromSupabase({ preserveDepartmentOnFailure: true });
     deriveMachines(); renderAll(); machtileCloseCardSelection();
-    showToast("已退回池子，可由其他合格空閒機台重新接單。", "success");
+    showToast(machtileTranslate("dispatch_return_success"), "success");
   } catch (error) {
     showToast(machtileDispatchPoolCore.returnErrorText(error), "error");
   } finally { machtileDispatchPoolState.claimBusy = ""; }
@@ -13393,7 +13393,7 @@ async function machtileCommitCardSelection(machineCode, processId) {
     if (state.cardProcessError) throw new Error(state.cardProcessError);
     const machine = machtileScheduleMachine(machineCode);
     if (!machine || !machtileCanAssignToMachine(machineCode)) throw new Error("MACHINE_UNAVAILABLE");
-    if (machtileStrictMode() && !state.machineMasters.some(m => m.name === machine.name)) throw new Error("機台資料讀取失敗，請重新整理後再選工單");
+    if (machtileStrictMode() && !state.machineMasters.some(m => m.name === machine.name)) throw new Error(machtileTranslate("card_selection_machine_load_failed"));
     const { assigned, unassigned } = machtileCardSelectionCandidates(machine);
     const chosen = [...assigned, ...unassigned].find(order => order.processId === processId);
     if (!chosen) throw new Error("PROCESS_NOT_FOUND");
@@ -13402,7 +13402,7 @@ async function machtileCommitCardSelection(machineCode, processId) {
     if (machtileStrictMode()) await loadFromSupabase();
     renderAll();
     machtileCloseCardSelection();
-    showToast(`已儲存 ${machine.name} 目前工單：${chosen.id} N${chosen.stationStep || "?"}`);
+    showToast(machtileTranslate("card_selection_saved_current_order", { machine: machine.name, order: chosen.id, step: chosen.stationStep || "?" }));
   } catch (error) {
     errorBox.textContent = machtileWoErrorText(error);
   } finally {
@@ -15330,7 +15330,7 @@ function renderWorkOrders() {
   const holder = $("#workOrderGrid");
   holder.innerHTML = machines.length
     ? machines.map(renderMachineCard).join("")
-    : `<article class="empty-card"><strong>沒有符合條件的機台</strong><span>請調整課別或狀態篩選。</span></article>`;
+    : `<article class="empty-card"><strong>${escapeHtml(machtileTranslate("machine_filter_empty"))}</strong><span>${escapeHtml(machtileTranslate("machine_filter_adjust"))}</span></article>`;
   machtileRefreshDetailHmc();
 }
 
@@ -16537,7 +16537,7 @@ async function machtileFinishCloseAfterAppliedReport(code, args, reportCommandUu
   const blockedClose = flow.close;
   const identity = { orderNo: args.p_expected_order_no, partNo: args.p_expected_part_no, indexSn: args.p_expected_index_sn,
     simulationId: args.p_expected_simulation_id || null };
-  flow.close = { phase: "pending", title: "關站中…", message: "完工報工已成功，正在請 Factory 關閉舊 MES 工站。", reportCommandUuid, identity };
+  flow.close = { phase: "pending", title: machtileTranslate("finish_close_pending_title"), message: machtileTranslate("finish_close_pending_message"), reportCommandUuid, identity };
   machtileFinishOverlaySet("pending");
   machtileRenderStationReportSurfaces();
   // 送出時開著的完工畫面代號：結果回來時只有「還是這個畫面」才自動關（作業員重開過就不動）
@@ -16568,7 +16568,7 @@ async function machtileFinishCloseAfterAppliedReport(code, args, reportCommandUu
     startedAt: Date.now(),
     onError: ({ info }) => {
       machtileFinishOverlaySet("hidden");
-      flow.close = { phase: "rejected", title: "關站未完成", message: `完工報工已成功；${info.text}`, reportCommandUuid, identity };
+      flow.close = { phase: "rejected", title: machtileTranslate("finish_close_failed_title"), message: machtileTranslate("finish_close_failed_message", { error: info.text }), reportCommandUuid, identity };
     },
     afterRecord: ({ record, view }) => {
       if (view.terminal || view.needsConfirmation) {
@@ -20302,7 +20302,7 @@ function renderMachineCard(machine) {
   const status = statusMeta[machine.status] || statusMeta.idle;
   const orderRiskKey = order ? deriveOrderStatus(order) : "";
   const orderRisk = order ? (statusMeta[orderRiskKey] || statusMeta.normal) : null;
-  const due = order ? dueInfo(order) : { label: machine.status === "maintenance" ? "維修中" : "空閒", date: "-", diffDays: 999 };
+  const due = order ? dueInfo(order) : { label: machtileTranslate(machine.status === "maintenance" ? "machine_card_maintenance" : "machine_card_idle"), date: "-", diffDays: 999 };
   const percent = order ? pct(order) : 0;
   // 超量（已報良品 ≥ 訂單數量）仍在站：百分比照實（例 128%）、進度條滿格改紅色、加「超量 +N」標籤
   const overInfo = order ? machtileOverQtyInfo(order) : null;
@@ -20397,17 +20397,17 @@ function renderMachineCard(machine) {
 
       ${order ? `
         <details class="machine-program-details" data-no-detail>
-          <summary aria-label="CNC 程式：${escapeHtml(programBadgeLabel)}">
-            <span>CNC 程式</span>
+          <summary aria-label="${escapeHtml(machtileTranslate("machine_card_program_aria", { program: programBadgeLabel }))}">
+            <span>${escapeHtml(machtileTranslate("machine_card_program"))}</span>
             <strong class="machine-program-badge is-${programBadgeTone}">${escapeHtml(programBadgeLabel)}</strong>
-            <small>點擊看細節</small>
+            <small>${escapeHtml(machtileTranslate("machine_card_program_details"))}</small>
           </summary>
           <div class="machine-program-panel">
-            <p><span>上傳人</span><strong>${escapeHtml(profile.programUploadedBy || "—")}</strong></p>
-            <p><span>上傳時間</span><strong>${profile.programUploadedAt ? escapeHtml(formatDateTime(profile.programUploadedAt)) : "—"}</strong></p>
-            <p><span>版本</span><strong>${escapeHtml(profile.programVersion || "—")}</strong></p>
-            <p><span>檔名</span><strong>${escapeHtml(profile.programName || "—")}</strong></p>
-            <p><span>版本比較</span><strong>${profile.previousVersion && profile.previousVersion !== profile.programVersion ? `較 ${escapeHtml(profile.previousVersion)} 有差異` : "與上版相同"}</strong></p>
+            <p><span>${escapeHtml(machtileTranslate("machine_card_program_uploader"))}</span><strong>${escapeHtml(profile.programUploadedBy || "—")}</strong></p>
+            <p><span>${escapeHtml(machtileTranslate("machine_card_program_uploaded_at"))}</span><strong>${profile.programUploadedAt ? escapeHtml(formatDateTime(profile.programUploadedAt)) : "—"}</strong></p>
+            <p><span>${escapeHtml(machtileTranslate("machine_card_program_version"))}</span><strong>${escapeHtml(profile.programVersion || "—")}</strong></p>
+            <p><span>${escapeHtml(machtileTranslate("machine_card_program_filename"))}</span><strong>${escapeHtml(profile.programName || "—")}</strong></p>
+            <p><span>${escapeHtml(machtileTranslate("machine_card_program_compare"))}</span><strong>${escapeHtml(machtileTranslate(profile.previousVersion && profile.previousVersion !== profile.programVersion ? "machine_card_program_diff" : "machine_card_program_same", { version: profile.previousVersion }))}</strong></p>
           </div>
         </details>
       ` : ""}
@@ -20451,7 +20451,7 @@ function renderMachineCard(machine) {
         `}
         <section class="machine-advice">
           <div class="advice-title"><span></span>${escapeHtml(machtileTranslate("handling_advice"))}</div>
-          <p>${escapeHtml(order ? riskSuggestion(order) : machine.status === "idle" ? "目前空閒，可安排新工單。" : "請先確認機台狀態，再調整派工順序。")}</p>
+          <p>${escapeHtml(order ? riskSuggestion(order) : machtileTranslate(machine.status === "idle" ? "machine_card_idle_advice" : "machine_card_check_status_advice"))}</p>
         </section>
       </details>
 
@@ -28063,7 +28063,7 @@ const MACHTILE_STALE_AUTO_RETRY_LIMIT = 1;
 async function machtileStationReportPreFinalBlock(code, order, flow) {
   if (!order) return "工序識別資料不完整；已阻擋正式送出。";
   try {
-    if (await machtileHasPendingReport(code, order)) return "這台還有報工在送出中，請等它送完再報";
+    if (await machtileHasPendingReport(code, order)) return machtileTranslate("station_report_pending_submit");
     if (config.reportTotalSemanticsEnabled === true) {
       const totals = await machtileFreshReportedTotals(order);
       const previewReported = Number(flow.singleReport?.previewReported ?? machtileBatchState.freshReportedByProcess.get(String(order.processId)));
@@ -29014,7 +29014,7 @@ async function machtileStationReportWait(code, commandUuid, kind) {
   const row = machtileBatchRow(code);
   const flow = machtileStationReportState(row);
   const client = machtileStationReportCreateClient();
-  if (!client) throw new Error("智慧報工介面尚未載入。");
+  if (!client) throw new Error(machtileTranslate("station_report_interface_unavailable"));
   // B（owner 2026-12-04）：間隔讀設定；預覽逾時 20 秒、正式送出 180 秒的總時間不變（ceil(總時間/間隔)次）。
   const terminalPoll = machtileStationReportTerminalPoll(kind === "preview"
     ? MACHTILE_STATION_REPORT_PREVIEW_TIMEOUT_MS : MACHTILE_STATION_REPORT_WAIT_TOTAL_MS);
@@ -29029,7 +29029,7 @@ async function machtileStationReportWait(code, commandUuid, kind) {
     flow.phase = "preview-timeout";
     flow.error = "";
   } else {
-    flow.error = core.isTerminal(result) ? "" : "套用結果仍未確認；請勿重送，先查詢原識別碼。";
+    flow.error = core.isTerminal(result) ? "" : machtileTranslate("station_report_result_unconfirmed");
   }
   if (core.isTerminal(result)) await machtileHandleOutsourceReceiptResult(code, result, kind);
 }
@@ -29092,7 +29092,7 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
     if (validationMessage || operatorMessage) { block(validationMessage || operatorMessage); return; }
   }
   try {
-    if (await machtileHasPendingReport(code, order)) { block("這台還有報工在送出中，請等它送完再報"); return; }
+    if (await machtileHasPendingReport(code, order)) { block(machtileTranslate("station_report_pending_submit")); return; }
     if (!backgroundStillOwns()) return;
     if (config.reportTotalSemanticsEnabled === true) {
       const totals = await machtileFreshReportedTotals(order);
@@ -29190,7 +29190,7 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
   try {
     args = core.buildSubmitArgs(form, crypto.randomUUID(), true, machtileBatchState.stationReportSettings.failReasonCodesByMachine[code] || []);
   } catch (error) {
-    block(error.message || "報工資料不完整。");
+    block(error.message || machtileTranslate("station_report_data_incomplete"));
     return;
   }
   flow.args = args;
@@ -29370,7 +29370,7 @@ async function machtileStationReportSubmitFinal(code, options = {}) {
     manufactureIiId: flow.args.p_manufacture_ii_id,
     expectedSimulationId: flow.args.p_expected_simulation_id,
   } : machtileStationReportContext(order, code);
-  if (!context) { flow.error = "工序識別資料不完整；已阻擋正式送出。"; machtileRenderStationReportSurfaces(); return; }
+  if (!context) { flow.error = machtileTranslate("station_report_identity_incomplete"); machtileRenderStationReportSurfaces(); return; }
   // 完工防呆（背景預覽後長按送出也要問；同一畫面同一數量已確認過就不重問）。旗標關＝整段不跑。
   if (!options.batch && flow.singleReport?.reportType === "finish" && activeReportType === "finish"
     && machtileCloseShortGuardEnabled(code)) {
@@ -29386,7 +29386,7 @@ async function machtileStationReportSubmitFinal(code, options = {}) {
     if (outcome !== "proceed") { machtileRenderStationReportSurfaces(); return; }
   }
   try {
-    if (await machtileHasPendingReport(code, order)) { flow.error = "這台還有報工在送出中，請等它送完再報"; machtileRenderStationReportSurfaces(); return; }
+    if (await machtileHasPendingReport(code, order)) { flow.error = machtileTranslate("station_report_pending_submit"); machtileRenderStationReportSurfaces(); return; }
     if (config.reportTotalSemanticsEnabled === true) {
       const totals = await machtileFreshReportedTotals(order);
       const previewReported = Number(flow.singleReport?.previewReported ?? machtileBatchState.freshReportedByProcess.get(String(order.processId)));
@@ -29423,10 +29423,10 @@ async function machtileStationReportSubmitFinal(code, options = {}) {
       reportCounterMeta: flow.singleReport?.reportCounterMeta ?? null,
       ...machtileReportedBaselineFields(order, flow) }, crypto.randomUUID(), false,
     machtileBatchState.stationReportSettings.failReasonCodesByMachine[code] || []);
-  } catch (error) { flow.error = error.message || "報工資料不完整。"; machtileRenderStationReportSurfaces(); return; }
+  } catch (error) { flow.error = error.message || machtileTranslate("station_report_data_incomplete"); machtileRenderStationReportSurfaces(); return; }
   return machtileStationReportSendFinal(code, args, { background: true, order, autoCloseEligible: !options.batch }).catch((error) => {
     machtileSetStationReportBackgroundStatus(
-      `工廠寫入結果未確認：${error?.message || error}。請勿重複報工並通知主管。`,
+      machtileTranslate("station_report_factory_write_unconfirmed", { error: error?.message || error }),
       { error: true },
     );
   });
@@ -29711,7 +29711,7 @@ async function machtileStationReportReconcile(code) {
   const flow = machtileStationReportState(machtileBatchRow(code));
   const commandUuid = flow.args?.p_command_uuid;
   if (!core || !commandUuid) return;
-  flow.error = "正在查詢原報工識別碼…";
+  flow.error = machtileTranslate("station_report_querying_original");
   machtileRenderStationReportSurfaces();
   try {
     const result = await machtileStationReportCreateClient().read(commandUuid);
@@ -29752,7 +29752,7 @@ function machtileStationReportCreateClient() {
 // 卡片報工與開工補報共用唯一送出 seam；兩者都只能走同一個 client／RPC。
 async function machtileStationReportSubmitCommand(args) {
   const client = machtileStationReportCreateClient();
-  if (!client) throw new Error("智慧報工介面尚未載入。");
+  if (!client) throw new Error(machtileTranslate("station_report_interface_unavailable"));
   return client.submit(args);
 }
 
@@ -30432,7 +30432,7 @@ async function machtileSubmitBatchReport() {
     try {
       for (const { model } of toSend) {
         if (await machtileHasPendingReport(model.machineCode, model.order)) {
-          machtileBatchState.formError = "這台還有報工在送出中，請等它送完再報";
+          machtileBatchState.formError = machtileTranslate("station_report_pending_submit");
           machtileRenderBatchReport();
           showToast(machtileBatchState.formError);
           return;
@@ -31672,7 +31672,7 @@ function bindEvents() {
     if (["noon", "finish"].includes(activeReportType)) {
       try {
         if (await machtileHasPendingReport(String(selectedOrder.machine || "").trim().toUpperCase(), selectedOrder)) {
-          machtileShowReportSubmitError("這台還有報工在送出中，請等它送完再報");
+          machtileShowReportSubmitError(machtileTranslate("station_report_pending_submit"));
           return;
         }
       } catch (error) {
