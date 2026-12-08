@@ -83,14 +83,16 @@ console.log("== buildLoadUnloadStats ==");
   eq("報工順序亂也照 created_at 算當時的時間", c.buildLoadUnloadStats(rows.slice().reverse(), keys).get("MPW-01-03|車削").loadUnloadSamples.slice().sort((a, b) => a - b), [70, 80, 90, 2900]);
 
   console.log("== resolveLoadUnload ==");
-  const r = c.resolveLoadUnload({ kind: "lathe", stats: s });
+  // 實績校正只用在非車床（車床上下料固定 1 分鐘，owner 2026-12-08）
+  const r = c.resolveLoadUnload({ kind: "mill", stats: s });
   eq("≥ 3 筆 → 實績中位數（(80+90)/2＝85），不是平均（785）", [r.source, r.seconds, r.samples], ["actual", 85, 4]);
   eq("實際每件時間中位數 (190+220)/2＝205", r.actualPerPieceSec, 205);
   eq("標籤：實績", c.loadUnloadLabel(r), "上下料 1分25秒（實績 4 次）");
-  const few = c.resolveLoadUnload({ kind: "lathe", stats: { loadUnloadSamples: [80, 90], perPieceSamples: [180, 190] } });
-  eq("只有 2 筆 → 用預設 車床 60", [few.source, few.seconds, few.samples], ["default", 60, 2]);
+  const few = c.resolveLoadUnload({ kind: "mill", stats: { loadUnloadSamples: [80, 90], perPieceSamples: [180, 190] } });
+  eq("只有 2 筆 → 用預設 銑床 180", [few.source, few.seconds, few.samples], ["default", 180, 2]);
   eq("樣本不足（< 3 筆）時不給實際每件時間（卡片不顯示實際約 N 個／天，owner 2026-10-02）", few.actualPerPieceSec, null);
-  eq("標籤：預設", c.loadUnloadLabel(few), "上下料 1分（預設）");
+  eq("標籤：預設", c.loadUnloadLabel(few), "上下料 3分（預設）");
+  eq("車床：上下料固定 1 分鐘、不用實績", [c.resolveLoadUnload({ kind: "lathe", stats: s }).source, c.resolveLoadUnload({ kind: "lathe", stats: s }).seconds], ["fixed", 60]);
   const none = c.resolveLoadUnload({ kind: "mill", stats: null });
   eq("沒有樣本 → 銑床預設 180", [none.source, none.seconds, none.actualPerPieceSec, none.actualSamples], ["default", 180, null, 0]);
   eq("臥式 → 180（暫同銑床）", c.resolveLoadUnload({ kind: "hmc" }).seconds, 180);
@@ -161,11 +163,42 @@ console.log(`\n${pass} passed, ${fail} failed`);
   const reps = [380, 425, 447, 509].map((per, i) => ({ process_id: "p", created_at: `2026-12-0${i + 2}T00:00:00Z`, cycle_time_seconds: i === 0 ? 160 : null, completed_qty: 10, defect_qty: 0, started_at: "2026-12-01T00:00:00Z", ended_at: new Date(Date.parse("2026-12-01T00:00:00Z") + per * 10000).toISOString() }));
   const st = c.buildLoadUnloadStats(reps, () => "K");
   const lu = c.resolveLoadUnload({ kind: "lathe", stats: st.get("K") });
-  assert.equal(lu.source, "outlier"); assert.equal(lu.seconds, 60); assert.equal(lu.actualSeconds, 276);
+  // 車床上下料固定 1 分鐘（owner 12/08），不用實績
+  const luMill = c.resolveLoadUnload({ kind: "mill", stats: { loadUnloadSamples: [400, 500, 600], perPieceSamples: [] } });
+  assert.equal(luMill.source, "outlier"); assert.equal(luMill.seconds, 180); assert.equal(luMill.actualSeconds, 500);
+  assert.equal(lu.source, "fixed"); assert.equal(lu.seconds, 60);
   assert.equal(c.dailyEstimate(160, lu.seconds), 117);   // 25800 ÷ (160+60)
-  assert.equal(c.actualDailyEstimate(lu.actualPerPieceSec), 59); // 實際約 59 個／天 照舊顯示
-  assert.equal(c.loadUnloadLabel(lu), "上下料 1分（預設；實績 4分36秒 偏長未採用）");
+
+  assert.equal(c.loadUnloadLabel(lu), "上下料 1分");
+  assert.deepEqual(c.shiftEstimates(160, 60, "lathe"), [{ hours: 8, qty: 130 }, { hours: 11, qty: 180 }]); // A01：28800÷220、39600÷220
+  assert.deepEqual(c.shiftEstimates(435, 60, "lathe"), [{ hours: 8, qty: 58 }, { hours: 11, qty: 80 }]);  // A02
+  assert.equal(c.shiftEstimates(600, 180, "mill"), null);
   console.log("outlier load/unload OK");
+  // ---- 車床 660 分＋實際＝每天實報件數平均（owner 2026-12-08）----
+  assert.equal(c.workMinutesFor("lathe"), 660);
+  assert.equal(c.workMinutesFor("mill"), 430);
+  assert.equal(c.dailyEstimate(160, 60, c.workMinutesFor("lathe")), 180); // A01 39600 ÷ 220
+  assert.equal(c.dailyEstimate(435, 60, c.workMinutesFor("lathe")), 80);  // A02 39600 ÷ 495（實際 63–84）
+  assert.equal(c.dailyEstimate(1140, 60, c.workMinutesFor("lathe")), 33); // A05 39600 ÷ 1200（實際 25–31）
+  // 正式 A01 CRG-03-01 報工（台灣時間）：12/04 10:27 起 1＋49＋27＝77、12/07 70＋37＝107 → 平均 92
+  const tw = (s) => new Date(`${s}+08:00`).toISOString();
+  const a01 = [
+    ["2026-12-04T10:27:54", "2026-12-04T10:28:32", 1], ["2026-12-04T10:28:32", "2026-12-04T16:33:11", 49], ["2026-12-04T16:33:11", "2026-12-04T20:22:13", 27],
+    ["2026-12-07T08:17:42", "2026-12-07T16:33:26", 70], ["2026-12-07T16:33:26", "2026-12-07T20:27:58", 37],
+    // 下午才開工的日子不算整天
+    ["2026-12-05T13:00:00", "2026-12-05T20:00:00", 20],
+    // 今天還沒做完不算
+    ["2026-12-08T08:10:00", "2026-12-08T12:00:00", 30],
+  ].map(([s, e, q]) => ({ process_id: "p1", started_at: tw(s), ended_at: tw(e), completed_qty: q, defect_qty: 0 }));
+  const now = Date.parse(tw("2026-12-08T16:00:00"));
+  const da = c.buildDailyActualStats(a01, () => "CRG|N2", now).get("CRG|N2");
+  assert.deepEqual(da.days, [{ date: "2026-12-04", qty: 77 }, { date: "2026-12-07", qty: 107 }]);
+  assert.equal(da.average, 92);
+  // 只有 1 天 → 不給數字
+  assert.equal(c.buildDailyActualStats(a01.slice(3, 5), () => "K", now).get("K").average, null);
+  // 超過 14 天的不算
+  assert.equal(c.buildDailyActualStats(a01, () => "K", Date.parse(tw("2026-12-30T16:00:00"))).get("K"), undefined);
+  console.log("lathe 660 / daily actual OK");
 }
 
 process.exit(fail ? 1 : 0);

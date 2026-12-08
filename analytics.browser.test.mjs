@@ -269,7 +269,7 @@ for (const [devName, device, tag] of [["手機 360px", phone360, "phone"], ["平
 
   const o = await outRows(page);
   ok(JSON.stringify(o.slice(0, 2).map((r) => r.code)) === JSON.stringify(["A01", "B03"]), "產量：落後最多的在前（A01 −115、B03 −23）", JSON.stringify(o.map((r) => r.code)));
-  ok(/實際良品 100 件 估算 215 件 差額 −115 件 達成率 47%/.test(o[0].text), "A01：實際 100、估算 215（430×60÷(60+60)）、差 −115、達成 47%", o[0].text);
+ok(/實際良品 100 件 估算 330 件 差額 −230 件 達成率 30%/.test(o[0].text), "A01：實際 100、估算 330（車床 660×60÷(60+60)，owner 12/08）、差 −230、達成 30%", o[0].text);
   ok(/實際良品 30 件 估算 53 件 差額 −23 件 達成率 57%/.test(o[1].text), "B03：實際 30、估算 53（430×60÷(300+180)）", o[1].text);
   const byO = Object.fromEntries(o.map((r) => [r.code, r]));
   ok(byO.A02.status === "noEstimate" && byO.A02.text.includes("估算缺值") && byO.A02.text.includes("實際良品 50 件"), "A02 估算缺值有標出、實際照列", byO.A02.text);
@@ -277,11 +277,11 @@ for (const [devName, device, tag] of [["手機 360px", phone360, "phone"], ["平
   ok(byO.B01.reason === "今日未開工", "B01 沒工單也沒報工＝今日未開工");
 
   const rk = await riskRows(page);
-  ok(JSON.stringify(rk.map((r) => [r.wo, r.level])) === JSON.stringify([["WO-A04-LATE", "overdue"], ["WO-A01", "late"], ["WO-A05", "late"], ["WO-B03", "late"]]), "交期風險依嚴重度：逾期 → 延誤 → 緊", JSON.stringify(rk.map((r) => [r.wo, r.level])));
+ok(JSON.stringify(rk.map((r) => [r.wo, r.level])) === JSON.stringify([["WO-A04-LATE", "overdue"], ["WO-A01", "late"], ["WO-B03", "late"], ["WO-A05", "tight"]]), "交期風險依嚴重度：逾期 → 延誤 → 緊（車床 660 分後 A05 估算 60 件／天 → 剛好趕上）", JSON.stringify(rk.map((r) => [r.wo, r.level])));
   ok(rk[0].text.includes("已逾期 4 天"), "A04 已逾期 4 天", rk[0].text);
   ok(rk[1].text.includes("會延誤 7 天") && rk[1].basis === "actual" && rk[1].text.includes("100 件／天") && rk[1].text.includes("10/12") && rk[1].text.includes("已報 300/1000・含舊 MES・待回寫 100"), "A01：已報 300（舊 MES＋待回寫）、實際 100 件／天、預計 10/12（週六日不算）、延誤 7 天", rk[1].text);
-  ok(rk[2].basis === "estimate" && rk[2].text.includes("估算") && rk[2].text.includes("39 件／天") && rk[2].text.includes("10/05"), "A05：速度用估算並標「估算」、預計 10/05", rk[2].text);
-  ok(rk[3].basis === "actual" && rk[3].text.includes("10/21") && rk[3].text.includes("會延誤 1 天"), "B03：實際 30 件／天、預計 10/21（週六日不算）、交期 10/20 → 延誤 1 天", rk[3].text);
+ok(rk[3].basis === "estimate" && rk[3].text.includes("估算") && rk[3].text.includes("60 件／天") && rk[3].text.includes("10/05"), "A05：速度用估算並標「估算」、60 件／天、預計 10/05", rk[3].text);
+ok(rk[2].basis === "actual" && rk[2].text.includes("10/21") && rk[2].text.includes("會延誤 1 天"), "B03：實際 30 件／天、預計 10/21（週六日不算）、交期 10/20 → 延誤 1 天", rk[2].text);
   ok(!rk.some((r) => r.wo === "WO-B04-OVER"), "超量的 B04 不列");
   const summary = await page.locator("[data-risk-summary]").innerText();
   ok(summary.includes("已報滿／超量 1 張不列") && summary.includes("資料不足 2 張") && summary.includes("OK 1 張"), "摘要：超量 1、資料不足 2（A03、B05）、OK 1（A02）", summary);
@@ -302,7 +302,7 @@ for (const [devName, device, tag] of [["手機 360px", phone360, "phone"], ["平
   ok(a7.value === "21%" && a7.text.includes("（2 天）"), "近 7 天 A01：(100+100)×60 ÷ (9時＋7時)＝21%，2 天", a7.text);
   ok(a7.text.includes("1 天有數量報工但沒有「今日開工」") && a7.text.includes("卡片"), "註明 9/30 沒有開工紀錄、10/1 那筆用卡片的機台加工時間", a7.text);
   const o7 = (await outRows(page)).find((r) => r.code === "A01");
-  ok(/實際良品 300 件 估算 645 件/.test(o7.text) && o7.text.includes("開工 3 天 × 每日估算 215 件"), "近 7 天 A01：實際 300、估算 215×3 天", o7.text);
+ok(/實際良品 300 件 估算 990 件/.test(o7.text) && o7.text.includes("開工 3 天 × 每日估算 330 件"), "近 7 天 A01：實際 300、估算 330×3 天", o7.text);
   const totals = await page.locator("[data-out-totals]").innerText();
   ok(totals.includes("09/30") && totals.includes("10/02") && totals.includes("無報工") && totals.includes("180 件"), "每天合計：沒報工的天寫「無報工」、今天 180 件", totals);
   ok(await page.evaluate(() => localStorage.getItem("machtile-analytics-range")) === "7d", "記住期間選項");

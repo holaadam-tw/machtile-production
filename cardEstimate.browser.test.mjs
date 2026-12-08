@@ -98,9 +98,9 @@ const machineTimeRows = [
 ];
 // 上下料校正樣本：A01 這張單（機台 95 秒）＋同產品同工序、已完工的舊單 id(399)（機台 150 秒）
 //   上下料樣本：65、105（A01）、110、2850（舊單，後者跨午休）→ 中位數 107.5 → 108 秒（1分48秒），實績 4 次
-//   實際每件時間：160、200、260、3000 → 中位數 230 秒 → 實際約 25800/230 = 112 個／天
-//   每日估算：25800 /（95＋108）＝ 127 件
-// A04：同產品只有 2 筆 → 用車床預設 60 秒；每日估算 25800/(100+60) = 161；實際每件只有 2 筆 → 不顯示實際約
+//   實際約 N 個／天（owner 12/08）：近 14 天整天開工日的每天實報件數平均——昨天 100＋前天 80 → 90（下面 recentDailyRows）
+//   每日估算（owner 12/08）：車床上下料固定 1 分鐘 → 8 小時 28800 /（95＋60）＝ 185 件、11 小時 39600 / 155 ＝ 255 件
+// A04：同產品只有 2 筆 → 用車床預設 60 秒；每日估算 39600/(100+60) = 247；近 14 天沒有報工 → 不顯示實際約
 const calibrationRows = [
   { process_id: id(301), cycle_time_seconds: 95, created_at: "2026-09-20T00:00:00Z", completed_qty: 0, defect_qty: 0, started_at: t0, ended_at: t0, work_order_processes: wop("車削"), work_orders: prodA01 },
   { process_id: id(301), created_at: "2026-09-20T01:00:00Z", completed_qty: 10, defect_qty: 0, started_at: t0, ended_at: after(1600), work_order_processes: wop("車削"), work_orders: prodA01 },
@@ -115,6 +115,11 @@ const calibrationRows = [
   { process_id: id(304), created_at: "2026-09-20T01:00:00Z", completed_qty: 4, defect_qty: 0, started_at: t0, ended_at: after(720), work_order_processes: wop("車削"), work_orders: { part_no: "CPDG-03-01", part_name: "零件4" } },
   { process_id: id(304), created_at: "2026-09-20T02:00:00Z", completed_qty: 5, defect_qty: 0, started_at: t0, ended_at: after(1000), work_order_processes: wop("車削"), work_orders: { part_no: "CPDG-03-01", part_name: "零件4" } },
 ];
+// 近兩天 A01 每天實報件數（只有 ended_at，不影響上下料樣本）→ 實際約 90 個／天
+calibrationRows.push(
+  { process_id: id(301), created_at: yesterdayAt("20:20"), ended_at: yesterdayAt("20:20"), completed_qty: 100, defect_qty: 0, work_order_processes: wop("車削"), work_orders: prodA01 },
+  { process_id: id(301), created_at: new Date(Date.parse(yesterdayAt("20:20")) - 86400000).toISOString(), ended_at: new Date(Date.parse(yesterdayAt("20:20")) - 86400000).toISOString(), completed_qty: 80, defect_qty: 0, work_order_processes: wop("車削"), work_orders: prodA01 },
+);
 // 今日開工狀態：A01 今天 08:05 王小明開工（operator_ids）；A04 今天 08:00 開工、17:00 收工；A02 昨天開工（不算）；B03 沒有
 const todayRows = [
   { process_id: id(301), report_type: "dailyStart", ended_at: todayAt("08:05"), created_at: todayAt("08:05"), user_id: users[1].id, operator_ids: [users[0].id] },
@@ -253,10 +258,10 @@ console.log("== 手機（Pixel 7）==");
   const grid = async (code) => cardOf(page, code).locator(".cycle-mini-grid").innerText();
 
   console.log("-- 每日估算 --");
-  ok((await grid("A01")).match(/每日估算\s*\n?\s*127 件/), "A01：25800 ÷（95＋實績上下料 108）＝ 127 件", await grid("A01"));
-  ok((await grid("A01")).includes("上下料 1分48秒（實績 4 次）"), "A01：上下料標明實績、次數（中位數，跨單累積，排除 < 0 與 > 1 小時）", await grid("A01"));
-  ok((await grid("A01")).includes("實際約 112 個／天"), "A01：實際約 112 個／天（實際每件中位數 230 秒）", await grid("A01"));
-  ok((await grid("A04")).match(/每日估算\s*\n?\s*161 件/) && (await grid("A04")).includes("上下料 1分（預設）"), "A04：同產品只有 2 筆 → 車床預設 60 秒，161 件", await grid("A04"));
+ok(/8小時 185 件[\s\S]*11小時 255 件/.test(await grid("A01")), "A01：上下料固定 1 分 → 8小時 185 件、11小時 255 件", await grid("A01"));
+ok((await grid("A01")).includes("上下料 1分") && !(await grid("A01")).includes("實績 4 次"), "A01：車床上下料固定 1 分鐘、不用實績反推（owner 12/08）", await grid("A01"));
+  ok((await grid("A01")).includes("實際約 90 個／天（近 2 天平均）"), "A01：實際約 90 個／天＝昨天 100、前天 80 平均", await grid("A01"));
+ok(/8小時 180 件[\s\S]*11小時 247 件/.test(await grid("A04")) && (await grid("A04")).includes("上下料 1分"), "A04：8小時 28800 ÷ 160 ＝ 180、11小時 39600 ÷ 160 ＝ 247", await grid("A04"));
   ok(!(await grid("A04")).includes("實際約"), "A04：實績只有 2 筆（< 3）→ 不顯示實際約 N 個／天（owner 2026-10-02）", await grid("A04"));
   ok((await grid("B03")).match(/每日估算\s*\n?\s*33 件/) && (await grid("B03")).includes("上下料 3分（預設）"), "B03 銑床：25800 ÷（600＋180）＝ 33 件", await grid("B03"));
   ok(!(await grid("B03")).includes("實際約"), "B03 沒有實績樣本 → 不顯示實際約");
@@ -360,7 +365,7 @@ console.log("== 手機（Pixel 7）==");
   const norm = (o) => JSON.stringify(Object.keys(o).sort().reduce((a, k) => ({ ...a, [k]: o[k] }), {}));
   ok(norm(expected) === norm(sent), "payload 跟卡片時間專用 core 逐欄相同", `\n        card    ${norm(sent)}\n        expected ${norm(expected)}`);
   ok((await grid("A01")).includes("1分40秒"), "存完卡片立刻顯示新的值 1分40秒", await grid("A01"));
-  ok((await grid("A01")).match(/每日估算\s*\n?\s*124 件/), "每日估算跟著更新：25800 ÷（100＋108）＝ 124", await grid("A01"));
+ok(/8\D*180\D[\s\S]*11\D*247\D/.test(await grid("A01")), "每日估算跟著更新：100 秒 → 8小時 180、11小時 247", await grid("A01"));
   await cardOf(page, "A01").screenshot({ path: path.join(outDir, "04-phone-card-a01-saved.png") });
 
   console.log("-- 報工畫面的估算跟卡片一致 --");
@@ -369,7 +374,7 @@ console.log("== 手機（Pixel 7）==");
   await page.locator("#reportEstimate").waitFor();
   await page.waitForTimeout(300);
   const est = await page.locator("#reportEstimate").innerText();
-  ok(est.includes("每日約 161 件") && est.includes("上下料 1分（預設）"), "報工畫面 A04：每日約 161 件（同卡片），並列出上下料來源", est);
+ok(est.includes("每日約 247 件") && est.includes("上下料 1分"), "報工畫面 A04：每日約 247 件（11 小時，同卡片），並列出上下料", est);
   await page.screenshot({ path: path.join(outDir, "05-phone-report-estimate.png") });
   ok(realErrors(errors).length === 0, "頁面沒有 JS 錯誤（排除假網域觸發的 CATALOG_ENDPOINT_INVALID）", realErrors(errors).join(" | "));
   await context.close();
@@ -429,7 +434,7 @@ console.log("== 讀取失敗 → 退回原本的顯示 ==");
   ok(footA02 === "尚未回報", "A02 底部退回原本的「尚未回報」", footA02);
   ok(await page.locator(".card-today-status").count() === 0, "沒有任何今日狀態標籤");
   const g = await cardOf(page, "A01").locator(".cycle-mini-grid").innerText();
-  ok(g.match(/每日估算\s*\n?\s*166 件/) && g.includes("上下料 1分（預設）"), "樣本讀不到 → 用車床預設 60 秒（25800 ÷（95＋60）＝ 166）", g);
+ok(/8小時 185 件[\s\S]*11小時 255 件/.test(g) && g.includes("上下料 1分"), "樣本讀不到 → 車床照樣上下料 1 分（8小時 185、11小時 255）", g);
   ok(realErrors(errors).length === 0, "頁面沒有壞（沒有 JS 錯誤）", realErrors(errors).join(" | "));
   await page.screenshot({ path: path.join(outDir, "07-phone-read-failed.png"), fullPage: true });
   await context.close();
@@ -470,11 +475,11 @@ console.log("== 管理員（Pixel 7）：加工費／每日產值 ==");
   await waitLoaded(page);
   const fee = (code) => cardOf(page, code).locator("[data-machining-fee]");
   const daily = (code) => cardOf(page, code).locator("[data-daily-value]");
-  // A01 95 秒 → 進位 2 分 × 6 ＝ 12 → 進位到 15 元（進位到 5 元）；每日估算 127 件 × 15 ＝ 1,905 元
+// A01 95 秒 → 進位 2 分 × 6 ＝ 12 → 15 元；產值 8小時 185 × 15 ＝ 2,775、11小時 255 × 15 ＝ 3,825
   ok(await fee("A01").count() === 1 && (await fee("A01").innerText()) === "加工費 15 元", "A01：1分35秒 → 2 分 × 6 ＝ 12 → 加工費 15 元", await fee("A01").count() ? await fee("A01").innerText() : "none");
-  ok(await daily("A01").count() === 1 && (await daily("A01").innerText()) === "每日產值約 1,905 元", "A01：127 件 × 15 ＝ 每日產值約 1,905 元", await daily("A01").count() ? await daily("A01").innerText() : "none");
+ok(await daily("A01").count() === 2 && (await daily("A01").allInnerTexts()).join("|") === "8小時產值約 2,775 元|11小時產值約 3,825 元", "A01：產值 8小時 2,775、11小時 3,825", (await daily("A01").allInnerTexts()).join("|"));
   ok((await fee("A01").getAttribute("title")) === "2 分 × 6 元 ＝ 12 元，進位到 15 元", "A01：滑過看算法", await fee("A01").getAttribute("title"));
-  ok(await fee("A04").count() === 1 && (await daily("A04").innerText()) === "每日產值約 2,415 元", "A04：100 秒 → 15 元 × 161 件 ＝ 2,415 元");
+ok(await fee("A04").count() === 1 && (await daily("A04").allInnerTexts()).join("|") === "8小時產值約 2,700 元|11小時產值約 3,705 元", "A04：15 元 × 180／247 件", (await daily("A04").allInnerTexts()).join("|"));
   ok(await fee("B03").count() === 0 && await daily("B03").count() === 0, "B03 銑床還沒單價 → 不顯示");
   ok(await fee("A02").count() === 0, "A02 沒填機台加工時間 → 不顯示加工費");
   await cardOf(page, "A01").screenshot({ path: path.join(outDir, "11-admin-card-a01-fee.png") });

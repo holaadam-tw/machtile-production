@@ -2,7 +2,7 @@
 //
 // 為什麼存在：卡片的每日估算原本＝480 分 ÷ 機台加工時間，沒算上下料；報工畫面用 430 分，兩邊數字對不起來。
 // owner 定的規則：
-//   每日估算 ＝ 一天可加工時間（430 分）÷（機台加工時間 ＋ 上下料時間）
+//   每日估算 ＝ 一天可加工時間（車床 660 分、其他 430 分；12/08 改）÷（機台加工時間 ＋ 上下料時間）
 //   上下料時間：預設 車床 60 秒、銑床 180 秒（臥式多盤 B01/B02 暫時跟銑床一樣 180，待 owner 拍板）
 //   用實際報工校正：每筆有數量、有開始／結束時間的報工 → 實際每件時間 ＝（ended − started）÷（良品＋不良）；
 //     推算上下料 ＝ 實際每件時間 − 當時這道工序的機台加工時間（有填才算）；
@@ -20,6 +20,16 @@
   // ---- 集中常數（以後要改只改這裡）----
   // 一天可加工時間（分）。報工畫面原本的 reportDailyCapacity 也是 430。
   const WORK_MINUTES_PER_DAY = 430;
+  // 車床每日估算兩個數字（owner 2026-12-08）：「加工時間＋上下料 1 分鐘，8 小時／11 小時各做多少」。
+  // 車床上下料固定 1 分鐘（不用實績反推）；主數字（排程天數、分析頁）用 11 小時。
+  const LATHE_SHIFT_HOURS = Object.freeze([8, 11]);
+  const FIXED_LOAD_UNLOAD_KINDS = Object.freeze(["lathe"]);
+  // 依機型的一天可加工時間（分）。owner 2026-12-08：車床每天都做到 20:30（正式報工 A01–A05 每天 08:10–20:28），
+  // 11 小時 ＝ 660 分；其他機型維持 430。
+  const WORK_MINUTES_BY_KIND = Object.freeze({ lathe: 660 });
+  function workMinutesFor(kind) {
+    return WORK_MINUTES_BY_KIND[kind] ?? WORK_MINUTES_PER_DAY;
+  }
   // 中午前可加工時間（分），報工畫面「中午應完成約 N 件」用（原本的 210 不變）。
   const NOON_MINUTES = 210;
   // 上下料時間預設（秒／件），粗估值。hmc＝臥式多盤（B01/B02），一盤加工時另一盤可以同時上下料，
@@ -155,6 +165,9 @@
       actualPerPieceSec: perMedian === null || perSamples.length < MIN_SAMPLES ? null : Math.round(perMedian),
       actualSamples: perSamples.length,
     };
+    if (FIXED_LOAD_UNLOAD_KINDS.includes(k)) {
+      return { ...base, seconds: def, source: "fixed", samples: luSamples.length };
+    }
     if (luSamples.length >= MIN_SAMPLES) {
       const actual = Math.round(median(luSamples));
       if (actual > def * MAX_LOAD_UNLOAD_FACTOR) {
@@ -178,6 +191,60 @@
     return dailyEstimate(perPieceSec, 0, minutesPerDay);
   }
 
+  // 8 小時／11 小時各做多少件（車床）；不是車床 → null。
+  function shiftEstimates(machineSeconds, loadUnloadSeconds, kind) {
+    if (kind !== "lathe") return null;
+    const list = LATHE_SHIFT_HOURS.map((h) => ({ hours: h, qty: dailyEstimate(machineSeconds, loadUnloadSeconds, h * 60) }));
+    return list.every((x) => x.qty) ? list : null;
+  }
+
+  // ---- 實際約 N 個／天（owner 2026-12-08）----
+  // 同一個產品＋工序，近 14 天內「有整天開工」的日子，每天報工件數（良品＋不良）合計取平均。
+  // 整天開工＝那天第一筆報工的開始時間在中午 12:00 前；今天還沒做完不算。至少 2 天才給數字。
+  // 原本用「每筆報工起訖時間 ÷ 件數」換算，區間含午休／加班空檔，A01 只算出 59（實際 12/7 做 107 件）。
+  const ACTUAL_DAILY_LOOKBACK_DAYS = 14;
+  const ACTUAL_DAILY_MIN_DAYS = 2;
+  const FULL_DAY_FIRST_START_BEFORE = "12:00";
+  function buildDailyActualStats(reports, keyOfProcess, nowMs = Date.now()) {
+    const keyFn = typeof keyOfProcess === "function"
+      ? keyOfProcess
+      : keyOfProcess instanceof Map
+        ? (pid) => keyOfProcess.get(String(pid)) || null
+        : (pid) => (keyOfProcess && keyOfProcess[String(pid)]) || null;
+    const today = localParts(new Date(nowMs).toISOString())?.date;
+    const since = nowMs - ACTUAL_DAILY_LOOKBACK_DAYS * 86400000;
+    const byKeyDay = new Map();
+    (Array.isArray(reports) ? reports : []).forEach((r) => {
+      const qty = (Number(r?.completed_qty) || 0) + (Number(r?.defect_qty) || 0);
+      if (!(qty > 0) || !r?.process_id) return;
+      const key = keyFn(String(r.process_id));
+      const endAt = r.ended_at || r.created_at;
+      const endMs = Date.parse(endAt || "");
+      if (!key || !Number.isFinite(endMs) || endMs < since) return;
+      const end = localParts(endAt);
+      if (!end || end.date === today) return;
+      const start = r.started_at ? localParts(r.started_at) : null;
+      const startTime = start && start.date === end.date ? start.time : "00:00";
+      const k = `${key}\u0000${end.date}`;
+      const cur = byKeyDay.get(k) || { key, date: end.date, qty: 0, firstStart: "99:99" };
+      cur.qty += qty;
+      if (startTime < cur.firstStart) cur.firstStart = startTime;
+      byKeyDay.set(k, cur);
+    });
+    const stats = new Map();
+    byKeyDay.forEach((d) => {
+      if (!(d.firstStart < FULL_DAY_FIRST_START_BEFORE)) return;
+      const e = stats.get(d.key) || { days: [], total: 0 };
+      e.days.push({ date: d.date, qty: d.qty });
+      e.total += d.qty;
+      stats.set(d.key, e);
+    });
+    stats.forEach((e) => {
+      e.days.sort((a, b) => (a.date < b.date ? -1 : 1));
+      e.average = e.days.length >= ACTUAL_DAILY_MIN_DAYS ? Math.round(e.total / e.days.length) : null;
+    });
+    return stats;
+  }
   // ---- 加工費／每日產值（owner 2026-12-08，只給管理員看）----
   // 加工費（元／件）＝ 機台加工時間無條件進位到整分 × 每分鐘單價，再無條件進位到 5 元（12→15、18→20）。
   //   例 A01 2分40秒 → 3 分 × 6 元 ＝ 18 → 20 元；2 分 → 12 → 15 元；7分15秒 → 8 分 × 6 ＝ 48 → 50 元。
@@ -216,6 +283,7 @@
   function loadUnloadLabel(info) {
     if (!info) return "";
     if (info.source === "outlier") return `上下料 ${formatDuration(info.seconds)}（預設；實績 ${formatDuration(info.actualSeconds)} 偏長未採用）`;
+    if (info.source === "fixed") return `上下料 ${formatDuration(info.seconds)}`;
     const tail = info.source === "actual" ? `實績 ${info.samples} 次` : "預設";
     return `上下料 ${formatDuration(info.seconds)}（${tail}）`;
   }
@@ -271,10 +339,10 @@
   }
 
   return {
-    WORK_MINUTES_PER_DAY, NOON_MINUTES, DEFAULT_LOAD_UNLOAD_SECONDS, KIND_LABEL, MIN_SAMPLES, MAX_PER_PIECE_SECONDS, MAX_LOAD_UNLOAD_FACTOR, TODAY_TYPES,
+    WORK_MINUTES_PER_DAY, WORK_MINUTES_BY_KIND, workMinutesFor, buildDailyActualStats, ACTUAL_DAILY_MIN_DAYS, NOON_MINUTES, DEFAULT_LOAD_UNLOAD_SECONDS, KIND_LABEL, MIN_SAMPLES, MAX_PER_PIECE_SECONDS, MAX_LOAD_UNLOAD_FACTOR, TODAY_TYPES,
     machineKind, defaultLoadUnloadSeconds, productKey, median, perPieceSeconds, buildLoadUnloadStats, resolveLoadUnload,
     dailyEstimate, actualDailyEstimate, formatDuration, loadUnloadLabel,
-    MACHINING_RATE_PER_MINUTE, machiningFee, dailyProductionValue,
+    MACHINING_RATE_PER_MINUTE, machiningFee, dailyProductionValue, LATHE_SHIFT_HOURS, FIXED_LOAD_UNLOAD_KINDS, shiftEstimates,
     localParts, todayStartIso, todayStatusByProcess, todayStatusLabel,
   };
 });
