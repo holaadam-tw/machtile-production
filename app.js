@@ -13231,7 +13231,7 @@ async function machtileReplaceStoppedDispatchPool(sourceKey, machineCode) {
   if (!gate.enabled || !item || !current) return;
   const oldStep = Number(current.stationStep || current.processOrder || current.process_order || 0);
   const nextStep = Number(item.process_order || 0);
-  const warning = `${machtileTranslate("pool_replace_current", { order: current.id || "未提供", step: oldStep > 0 ? ` 第 ${oldStep} 道` : "" })}\n${machtileTranslate("pool_replace_next", { order: item.work_order_no || "未提供", step: nextStep > 0 ? ` 第 ${nextStep} 道` : "" })}\n\n${machtileTranslate("pool_replace_unchanged")}`;
+  const warning = `${machtileTranslate("pool_replace_current", { order: current.id || machtileTranslate("common_not_provided"), step: oldStep > 0 ? machtileTranslate("pool_replace_step_suffix", { step: oldStep }) : "" })}\n${machtileTranslate("pool_replace_next", { order: item.work_order_no || machtileTranslate("common_not_provided"), step: nextStep > 0 ? machtileTranslate("pool_replace_step_suffix", { step: nextStep }) : "" })}\n\n${machtileTranslate("pool_replace_unchanged")}`;
   if (!window.confirm(warning)) return;
   let uuid;
   try { uuid = machtileStationCmdCore.newUuid(window.crypto); } catch { showToast(machtileTranslate("pool_secure_command_unavailable"), "error"); return; }
@@ -28300,6 +28300,20 @@ function machtileSimpleReportPlainError(message) {
   if (/已報數量已改變|委外單剛被別人改過/.test(text)) return machtileTranslate("simple_block_changed");
   if (/仍待確認|不要重送|請勿重送|未確認|仍無法確認/.test(text)) return machtileTranslate("simple_report_unconfirmed");
   if (/後端尚未同步|尚未載入|舊 MES|guard|套用端|資料不完整/.test(text)) return machtileTranslate("simple_block_unavailable");
+  const marker = "\u0000";
+  const translatedPrefixes = [
+    ["feedback_reported_quantity_changed", "simple_block_changed"],
+    ["report_followup_record_unconfirmed", "simple_report_unconfirmed"],
+    ["report_followup_failed", "simple_report_unconfirmed"],
+    ["station_report_result_unconfirmed", "simple_report_unconfirmed"],
+    ["report_original_unconfirmed", "simple_report_unconfirmed"],
+    ["report_guard_not_loaded", "simple_block_unavailable"],
+    ["station_report_data_incomplete", "simple_block_unavailable"],
+  ];
+  for (const [key, category] of translatedPrefixes) {
+    const prefix = machtileTranslate(key, { message: marker }).split(marker, 1)[0];
+    if (prefix && text.startsWith(prefix)) return machtileTranslate(category);
+  }
   return text;
 }
 
@@ -30961,7 +30975,7 @@ async function handlePauseReport() {
     const pauseResult = await submitPauseReport(reason.trim());
     selectedOrder.processStatus = "paused";
     selectedOrder.workStatus = "paused";
-    selectedOrder.lastReport = "剛剛";
+    selectedOrder.lastReport = machtileTranslate("common_just_now");
     closeReport();
     renderAll();
     showToast(
@@ -30980,7 +30994,7 @@ function handleLocalReport(completed, defects, options = {}) {
   if (Number(completed || 0) > 0) {
     selectedOrder.done = Math.min(Number(selectedOrder.total || 0), Number(selectedOrder.done || 0) + completed);
   }
-  selectedOrder.lastReport = "剛剛";
+  selectedOrder.lastReport = machtileTranslate("common_just_now");
   if (defects > 0) {
     selectedOrder.workStatus = "abnormal";
     selectedOrder.processStatus = "abnormal";
@@ -31719,8 +31733,8 @@ function bindEvents() {
       if (!result.wroteCloud) handleLocalReport(meta.needsQty ? completed : 0, defects, meta);
       closeReport();
       renderAll();
-      const qtyText = meta.needsQty ? `：良品 ${completed} 件，不良 ${defects} 件` : "";
-      const fileText = result.uploaded ? `，附件 ${result.uploaded} 個` : result.uploadFailed ? "，附件待補" : "";
+      const qtyText = meta.needsQty ? machtileTranslate("report_result_quantity", { good: completed, bad: defects }) : "";
+      const fileText = result.uploaded ? machtileTranslate("report_result_attachment", { count: result.uploaded }) : result.uploadFailed ? machtileTranslate("report_result_attachment_pending") : "";
       showToast(
         !result.wroteCloud ? machtileTranslate("report_demo_sent", { label: meta.label, quantity: qtyText })
           : result.queuedOffline ? machtileTranslate("report_queued", { label: meta.label, quantity: qtyText })
