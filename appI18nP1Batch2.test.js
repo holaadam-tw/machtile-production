@@ -56,7 +56,7 @@ test("source uses translation keys without changing required login controls or u
 test("version and index remain synchronized after the r3 release", () => {
   const version = JSON.parse(fs.readFileSync(path.join(root, "version.json"), "utf8"));
   const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.deepEqual(version, { version: "20261208-app-card-fee-r2", deploymentSequence: 20261208013 });
+  assert.deepEqual(version, { version: "20261208-app-card-fee-r3", deploymentSequence: 20261208014 });
   assert.doesNotMatch(index, /20261208-app-zh-p1-r9/);
-  assert.match(index, /<meta name="machtile-version" content="20261208-app-card-fee-r2">/);
+  assert.match(index, /<meta name="machtile-version" content="20261208-app-card-fee-r3">/);
 });
