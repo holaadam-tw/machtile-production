@@ -185,6 +185,39 @@ document.getElementById("machtileLanguageSelect")?.addEventListener("change", (e
   window.MachTileI18n?.setLanguage(event.currentTarget.value, { reload: true });
 });
 
+function machtileSetReportFormDirectText(selector, key) {
+  const node = document.querySelector(selector);
+  if (!node) return;
+  const textNode = Array.from(node.childNodes).find((child) => child.nodeType === Node.TEXT_NODE && child.textContent.trim());
+  if (textNode) textNode.textContent = `${textNode.textContent.match(/^\s*/)?.[0] || ""}${machtileTranslate(key)}${textNode.textContent.match(/\s*$/)?.[0] || ""}`;
+}
+
+function machtileApplyReportFormTranslations() {
+  const text = (selector, key) => { const node = document.querySelector(selector); if (node) node.textContent = machtileTranslate(key); };
+  text('[data-report-section="workStart"] .report-section-head strong', "work_start_first");
+  text('[data-report-section="workStart"] .report-section-head span', "report_form_start_hint");
+  machtileSetReportFormDirectText('label[for="workTotalQty"]', "report_form_work_total");
+  text('label[for="cycleMinutes"] em', "report_form_cycle_excludes_load");
+  machtileSetReportFormDirectText('label[for="programUpload"]', "report_form_program_upload");
+  text("#reportEstimate", "report_form_estimate_hint");
+  machtileSetReportFormDirectText(".checklist-card strong", "report_form_first_article");
+  machtileSetReportFormDirectText('label:has(#firstArticleSize)', "report_form_first_article_size");
+  machtileSetReportFormDirectText('label:has(#firstArticleSurface)', "report_form_first_article_surface");
+  machtileSetReportFormDirectText('label:has(#firstArticleTool)', "report_form_first_article_tool");
+  text('[data-report-section="noon"] .report-section-head strong', "report");
+  text('[data-report-section="noon"] .report-section-head span', "report_form_report_hint");
+  text("#noonAdvice", "report_form_counter_progress_hint");
+  text('[data-report-section="finish"] .report-section-head strong', "finish_work");
+  text('[data-report-section="finish"] .report-section-head span', "report_form_finish_hint");
+  text('[data-report-section="abnormal"] .report-section-head strong', "abnormal_report");
+  text('[data-report-section="abnormal"] .report-section-head span', "report_form_abnormal_hint");
+  text("#completedQtyLabel", "report_form_total_label");
+  text("#reportQtyHelp", "report_form_qty_help");
+  text("#reportCounterPreview", "report_form_counter_initial");
+  machtileSetReportFormDirectText('label[for="reportCounterManualBaseline"]', "report_form_manual_baseline");
+  text("#defectQtyLabelText", "report_form_defect_qty");
+}
+
 const MACHTILE_PAGE_VERSION = document.querySelector('meta[name="machtile-version"]')?.content?.trim() || "";
 const MACHTILE_APP_RELOAD_KEY = "machtile.app-update.reload.v1";
 let machtilePendingAppVersion = "";
@@ -9062,7 +9095,7 @@ function updateReportEstimate() {
   const dailyQty = reportDailyCapacity(cycleSeconds);
   const noonTarget = reportDailyCapacity(cycleSeconds, 210);
   if (!totalQty || !cycleSeconds || !dailyQty) {
-    estimate.textContent = "輸入工件總數與 cycle time 後，系統會估算每日產能與完工天數。";
+    estimate.textContent = machtileTranslate("report_form_estimate_hint");
     return;
   }
   const workDays = Math.max(1, Math.ceil(totalQty / dailyQty));
@@ -9158,7 +9191,7 @@ function setReportType(type) {
   $("#quantitySection")?.classList.toggle("is-hidden", !meta.needsQty);
   $$("#quantitySection .field-label small").forEach((label) => {
     const optional = activeReportType === "dailyStart";
-    label.textContent = optional ? "選填" : "必填";
+    label.textContent = machtileTranslate(optional ? "optional" : "required");
     label.classList.toggle("opt", optional);
   });
   const submitButton = $(".submit-report");
@@ -28839,7 +28872,7 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
   const routePosition = routeSteps.findIndex((step) => step.current);
   const routeCurrent = routePosition >= 0 ? routeSteps[routePosition] : null;
   const routeSummary = routeLevel === "full" && routeSteps.length
-    ? `<div class="station-report-route-summary">第 ${routePosition >= 0 ? routePosition + 1 : "?"}／共 ${routeSteps.length} 道・本道累計已報 ${routeCurrent?.done == null ? "無資料" : escapeHtml(routeCurrent.done)}／${route.quantity != null && Number.isFinite(Number(route.quantity)) ? escapeHtml(route.quantity) : "工單量無資料"} 件</div>${machtileProcessFlowMarkup(order, { compact: true, level: routeLevel })}`
+    ? `<div class="station-report-route-summary">${escapeHtml(machtileTranslate("station_report_route_summary", { current: routePosition >= 0 ? routePosition + 1 : "?", total: routeSteps.length, reported: routeCurrent?.done == null ? machtileTranslate("station_report_no_data") : routeCurrent.done, quantity: route.quantity != null && Number.isFinite(Number(route.quantity)) ? route.quantity : machtileTranslate("station_report_order_qty_no_data") }))}</div>${machtileProcessFlowMarkup(order, { compact: true, level: routeLevel })}`
     : "";
   const missingContext = machtileStationReportMissingContext(order, code);
   const reasons = settings.failReasonCodesByMachine[code] || [];
@@ -28892,16 +28925,16 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
       const missingDoc4Copy = result.missingDoc4Defer
         ? `<p class="batch-notice" data-missing-doc4-defer-message>${escapeHtml(machtileTranslate("missing_doc4_defer_message", { step: missingDoc4Step }))}</p>` : "";
       resultHtml += snapshotReady
-        ? `${missingDoc4Copy}${confirmCard}<div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-station-report-preview-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}><span>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : `長按 0.8 秒確認照送（${result.guardLabel}）`)}</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : machtileTranslate("station_report_edit_repreview"))}</button></div>`
+        ? `${missingDoc4Copy}${confirmCard}<div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-station-report-preview-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}><span>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : machtileTranslate("station_report_hold_soft_confirm", { guard: result.guardLabel }))}</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : machtileTranslate("station_report_edit_repreview"))}</button></div>`
         : `<p class="batch-notice is-error" role="alert">${escapeHtml(machtileTranslate("station_report_soft_preview_incomplete"))}</p>`;
     } else if (result.kind === "preview-blocked" || result.kind === "preview-invalid") {
       resultHtml += `<p class="batch-notice is-error" role="alert">${escapeHtml(result.guardCode ? `${result.guardLabel}：` : "")}${escapeHtml(machtileTranslate(result.kind === "preview-invalid" ? "station_report_preview_invalid" : "station_report_confirmation_blocked"))}</p><div class="station-report-actions"><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_edit_repreview"))}</button></div>`;
     } else if (result.kind === "soft") {
       const missingDoc4Copy = result.missingDoc4Defer
         ? `<p class="batch-notice" data-missing-doc4-defer-message>${escapeHtml(machtileTranslate("missing_doc4_defer_message", { step: machtileMissingDoc4Step(result) }))}</p>` : "";
-      resultHtml += `${missingDoc4Copy}<div class="station-report-actions"><button type="button" class="primary-action station-report-action" data-station-report-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : "照送（使用新識別碼）")}</button><button type="button" class="secondary-action station-report-action" data-station-report-cancel="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : "取消")}</button></div>`;
+      resultHtml += `${missingDoc4Copy}<div class="station-report-actions"><button type="button" class="primary-action station-report-action" data-station-report-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : machtileTranslate("station_report_send_new_id"))}</button><button type="button" class="secondary-action station-report-action" data-station-report-cancel="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : machtileTranslate("cancel"))}</button></div>`;
     }
-    if (flow.phase === "blocked" && flow.args) resultHtml += `<button type="button" class="secondary-action station-report-action" data-station-report-reconcile="${escapeHtml(code)}">查詢原報工狀態</button>`;
+    if (flow.phase === "blocked" && flow.args) resultHtml += `<button type="button" class="secondary-action station-report-action" data-station-report-reconcile="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_query_original"))}</button>`;
     if (result.kind === "applied" || result.kind === "applied-late") resultHtml += `<button type="button" class="secondary-action station-report-action" data-station-report-new="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_next_clear"))}</button>`;
   }
   if (flow.close) {
@@ -33003,4 +33036,5 @@ machtileStartDataRefreshControls();
 
 machtileStartAppUpdateChecks();
 
+machtileApplyReportFormTranslations();
 init();
