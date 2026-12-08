@@ -8778,7 +8778,7 @@ function cycleDelta(profile) {
   return Math.round(((profile.pureCycleSec - profile.baselineCycleSec) / profile.baselineCycleSec) * 100);
 }
 
-// 每日估算（owner 2026-10-02）：一天可加工時間（430 分）÷（機台加工時間＋上下料時間）。
+// 每日估算（owner 2026-10-02；12/08 車床改 660 分）：一天可加工時間（車床 660 分、其他 430 分）÷（機台加工時間＋上下料時間）。
 // 卡片、明細、報工畫面都走 cardEstimateCore.dailyEstimate，數字才會一致（原本卡片 480 分、報工畫面 430 分、都沒算上下料）。
 function dailyPureCapacity(profile, minutesPerDay) {
   const core = machtileCardEstimateCore();
@@ -8786,7 +8786,7 @@ function dailyPureCapacity(profile, minutesPerDay) {
     if (!Number(profile?.pureCycleSec)) return null;
     return Math.floor(((minutesPerDay || 430) * 60) / profile.pureCycleSec);
   }
-  return core.dailyEstimate(profile?.pureCycleSec, profile?.loadUnload?.seconds ?? 0, minutesPerDay ?? core.WORK_MINUTES_PER_DAY);
+  return core.dailyEstimate(profile?.pureCycleSec, profile?.loadUnload?.seconds ?? 0, minutesPerDay ?? (core.workMinutesFor ? core.workMinutesFor(profile?.loadUnload?.kind) : core.WORK_MINUTES_PER_DAY));
 }
 
 function estimatedWorkDays(order, profile) {
@@ -9083,7 +9083,7 @@ function reportDailyCapacity(cycleSeconds, minutesPerDay, order = selectedOrder)
     return Math.max(1, Math.floor(((minutesPerDay || 430) * 60) / Number(cycleSeconds)));
   }
   const loadUnload = order ? machtileLoadUnloadFor(order) : null;
-  return core.dailyEstimate(cycleSeconds, loadUnload?.seconds ?? 0, minutesPerDay ?? core.WORK_MINUTES_PER_DAY);
+  return core.dailyEstimate(cycleSeconds, loadUnload?.seconds ?? 0, minutesPerDay ?? (core.workMinutesFor ? core.workMinutesFor(loadUnload?.kind) : core.WORK_MINUTES_PER_DAY));
 }
 
 function updateReportEstimate() {
@@ -21577,7 +21577,7 @@ function machtileAnalyticsOutputHtml(core, machines, range, rangeLabel, nowMs) {
       <details class="analytics-formula">
         <summary>公式與口徑</summary>
         <p>實際 ＝ 這段期間 App 報工的良品合計（不良另計，不算進實際）。只算 App 報工；舊 MES 沒有逐日紀錄（只有累計），所以不列，累計請看卡片上「含舊 MES」的完成數。</p>
-        <p><strong>估算</strong> ＝ 卡片上的每日估算 ＝ 430 分 ÷（機台加工時間＋上下料時間），照這台目前的工單算；近 7 天 ＝ 每日估算 × 有開工的天數。</p>
+        <p><strong>估算</strong> ＝ 卡片上的每日估算 ＝ 一天可加工時間（車床 660 分、其他 430 分）÷（機台加工時間＋上下料時間），照這台目前的工單算；近 7 天 ＝ 每日估算 × 有開工的天數。</p>
         <p>差額 ＝ 實際 − 估算；達成率 ＝ 實際 ÷ 估算。今天還沒收工時，達成率會隨時間往上走。</p>
       </details>
     </section>`;
@@ -21630,7 +21630,7 @@ function machtileAnalyticsRiskHtml(core, nowMs) {
       <details class="analytics-formula">
         <summary>公式與口徑</summary>
         <p>剩餘 ＝ 訂單數量 − 已報（跟卡片同一個口徑：有舊 MES 資料＝舊 MES 已報＋待回寫；沒有＝App 累計）。剩餘 ≤ 0（已報滿或超量）不列。</p>
-        <p>每日速度：優先用<strong>實際</strong>＝近 7 天這道工序 App 報工良品 ÷ 有報工的天數；沒有實際就用<strong>估算</strong>＝卡片每日估算（430 分 ÷（機台加工時間＋上下料））。</p>
+        <p>每日速度：優先用<strong>實際</strong>＝近 7 天這道工序 App 報工良品 ÷ 有報工的天數；沒有實際就用<strong>估算</strong>＝卡片每日估算（車床 660 分、其他 430 分 ÷（機台加工時間＋上下料））。</p>
         <p>預計完成日 ＝ 從今天起（含今天）第「剩餘 ÷ 每日速度（無條件進位）」個工作天；工作天＝週一到週五，週六、週日不算。</p>
         <p>已逾期＝交期已過還沒做完；會延誤 N 天＝預計完成日比交期晚 N 天；緊＝預計完成日離交期只剩 ${core.TIGHT_DAYS} 天以內。</p>
       </details>
@@ -32086,6 +32086,7 @@ const MACHTILE_CARD_FETCH_TIMEOUT_MS = 4000;
 const MACHTILE_CARD_CLOSE_REFETCH_MS = 5 * 60 * 1000;
 const machtileCardState = {
   statsByKey: new Map(),   // 產品＋工序 → 上下料／實際每件時間樣本
+  dailyActualByKey: new Map(), // 產品＋工序 → 近 14 天整天開工日的每天實報件數（實際約 N 個／天，owner 2026-12-08）
   statsStatus: "idle",     // idle | ok | error（error＝全部用預設值）
   today: new Map(),        // processId → 今天最新一筆 dailyStart／finish
   todayRows: [],           // 今天的 dailyStart／noon／finish 原始列（總覽「今日報工狀態」三格用，見 todayReportStatusCore.js）
@@ -32277,10 +32278,12 @@ async function machtileLoadCardLoadUnload(core, orders) {
       }));
     });
     machtileCardState.statsByKey = core.buildLoadUnloadStats(rows, keyByProcess);
+    machtileCardState.dailyActualByKey = core.buildDailyActualStats ? core.buildDailyActualStats(rows, keyByProcess) : new Map();
     machtileCardState.statsStatus = "ok";
   } catch (error) {
     console.warn("load/unload calibration unavailable; using defaults", error);
     machtileCardState.statsByKey = new Map();
+    machtileCardState.dailyActualByKey = new Map();
     machtileCardState.statsStatus = "error";
   }
 }
@@ -32342,8 +32345,13 @@ function machtileCardCycleGrid(machine, order, profile, delta, dailyQty) {
     : `<div class="cycle-machine-time${has ? "" : " is-missing"}">${timeInner}
           </div>`;
   const lu = profile?.loadUnload || null;
-  const actualDaily = core && lu?.actualPerPieceSec ? core.actualDailyEstimate(lu.actualPerPieceSec) : null;
+  const actualKey = machtileOrderProductKey(order);
+  const actualStats = actualKey ? machtileCardState.dailyActualByKey.get(actualKey) || null : null;
+  const actualDaily = actualStats?.average || null;
   const luText = core && lu ? core.loadUnloadLabel(lu) : "";
+  // 車床：8 小時／11 小時各做多少（owner 2026-12-08）
+  const shifts = core?.shiftEstimates && has ? core.shiftEstimates(profile.pureCycleSec, lu?.seconds ?? 60, lu?.kind) : null;
+  const shiftValues = shifts && value ? shifts.map((s) => ({ hours: s.hours, value: core.dailyProductionValue(s.qty, value.fee) })) : null;
   return `
         <div class="cycle-mini-grid">
           ${timeCell}
@@ -32353,16 +32361,16 @@ function machtileCardCycleGrid(machine, order, profile, delta, dailyQty) {
           </div>
           <div class="cycle-daily-estimate">
             <span>每日估算</span>
-            <strong>${dailyQty ? `${dailyQty} 件` : "-"}</strong>
+            ${shifts ? shifts.map((s) => `<strong class="cycle-shift-estimate" data-shift-hours="${s.hours}">${escapeHtml(machtileTranslate("card_shift_estimate", { hours: s.hours, qty: s.qty }))}</strong>`).join("") : `<strong>${dailyQty ? `${dailyQty} 件` : "-"}</strong>`}
             ${luText ? `<small class="cycle-load-unload" data-lu-source="${escapeHtml(lu.source)}">${escapeHtml(luText)}</small>` : ""}
-            ${actualDaily ? `<small class="cycle-actual-daily" data-actual-samples="${lu.actualSamples}">實際約 ${actualDaily} 個／天</small>` : ""}
-            ${value?.daily ? `<small class="cycle-daily-value" data-admin-only data-daily-value="${value.daily}">${escapeHtml(machtileTranslate("card_daily_value", { value: value.daily.toLocaleString("en-US") }))}</small>` : ""}
+            ${actualDaily ? `<small class="cycle-actual-daily" data-actual-days="${actualStats.days.length}" title="${escapeHtml(actualStats.days.map((d) => `${d.date.slice(5)} ${d.qty} 件`).join("、"))}">實際約 ${actualDaily} 個／天（近 ${actualStats.days.length} 天平均）</small>` : ""}
+            ${shiftValues ? shiftValues.map((s) => `<small class="cycle-daily-value" data-admin-only data-shift-hours="${s.hours}" data-daily-value="${s.value}">${escapeHtml(machtileTranslate("card_shift_value", { hours: s.hours, value: s.value.toLocaleString("en-US") }))}</small>`).join("") : value?.daily ? `<small class="cycle-daily-value" data-admin-only data-daily-value="${value.daily}">${escapeHtml(machtileTranslate("card_daily_value", { value: value.daily.toLocaleString("en-US") }))}</small>` : ""}
           </div>
         </div>`;
 }
 
 // 加工費／每日產值（owner 2026-12-08）：只有管理員（admin）看得到；目前只有車床有單價。
-// 加工費＝機台加工時間進位到整分 × 6 元，再進位到 10 元；每日產值＝每日估算 × 加工費（見 cardEstimateCore.machiningFee）。
+// 加工費＝機台加工時間進位到整分 × 6 元，再進位到 5 元；產值＝8 小時／11 小時估算件數 × 加工費（見 cardEstimateCore.machiningFee）。
 function machtileCardProductionValue(machine, profile, dailyQty) {
   if (String(machtileAuthState.role || "").toLowerCase() !== "admin") return null;
   const core = machtileCardEstimateCore();
