@@ -28178,18 +28178,18 @@ function machtileRenderSingleStationReportBase() {
   if (!allowlisted) { holder.innerHTML = ""; return; }
   machtileSetReportSubmitLabel("preview_and_submit");
   if (finishBlocked) {
-    holder.innerHTML = `<p class="batch-notice${finishReportedState.status === "loading" ? "" : " is-error"}" role="alert">${finishReportedState.status === "loading" ? "正在讀取已報數，請稍候。" : "讀不到已報數，請重新整理；本次未送出任何報工。"}</p>`;
+    holder.innerHTML = `<p class="batch-notice${finishReportedState.status === "loading" ? "" : " is-error"}" role="alert">${finishReportedState.status === "loading" ? machtileTranslate("report_validation_reported_loading") : machtileTranslate("report_guard_reported_unavailable_full")}</p>`;
     return;
   }
   if (machtileSingleStationReportState.loading) {
     submit.disabled = true;
-    holder.innerHTML = '<p class="batch-notice" role="status">正在載入智慧報工 guard…</p>';
+    holder.innerHTML = `<p class="batch-notice" role="status">${escapeHtml(machtileTranslate("report_guard_loading"))}</p>`;
     return;
   }
   const settings = machtileBatchState.stationReportSettings;
   if (settings.status !== "loaded") {
     submit.disabled = true;
-    const message = settings.error || "無法載入智慧報工 guard；已阻擋送出，請重新載入設定後再試。";
+    const message = settings.error || machtileTranslate("report_guard_load_failed");
     holder.innerHTML = `<p class="batch-notice is-error" role="alert">${escapeHtml(message)}</p><button type="button" class="secondary-action station-report-action" data-station-report-reload-guard>${escapeHtml(machtileTranslate("reload_guard_config"))}</button>`;
     const persistent = document.getElementById("reportSubmitError");
     if (persistent) { persistent.textContent = message; persistent.hidden = false; }
@@ -28249,7 +28249,7 @@ function machtileRenderSingleStationReportBase() {
   }
   submit.hidden = ["previewed", "submitting-report", "waiting-report"].includes(flow?.phase)
     || ["previewed", "preview-soft"].includes(machtileStationReportResultCard(flow?.result)?.kind);
-  holder.innerHTML = row && order ? machtileRenderStationReportPanel(code, order, row, false) : '<p class="batch-notice is-error" role="alert">工單資料不完整；已阻擋智慧報工。</p>';
+  holder.innerHTML = row && order ? machtileRenderStationReportPanel(code, order, row, false) : `<p class="batch-notice is-error" role="alert">${escapeHtml(machtileTranslate("report_guard_order_incomplete"))}</p>`;
 }
 
 // ---- 單台報工簡化（owner 2026-10-31「單台報工簡化 照圖做」）----
@@ -30140,16 +30140,16 @@ function machtileBatchPreviewSplitError(simple, model) {
   return config.reportTotalSemanticsEnabled === true && !simple.empty && !simple.belowReported && model?.counter?.valid === false;
 }
 function machtileBatchPreviewText(simple, model, translated) {
-  if (simple.empty) return translated ? machtileTranslate("batch_added_waiting") : "輸入後顯示本次增加";
-  if (simple.belowReported) return translated ? machtileTranslate("batch_total_below_reported", { reported: simple.reported }) : `總數不能少於已報 ${simple.reported} 件`;
+  if (simple.empty) return machtileTranslate("batch_added_waiting");
+  if (simple.belowReported) return machtileTranslate("batch_total_below_reported", { reported: simple.reported });
   if (config.reportTotalSemanticsEnabled === true && model?.counter) {
     if (!model.counter.valid) return model.counter.message;
     return machtileTranslate("batch_added_split", { good: model.counter.delta, fail: model.counter.fail });
   }
-  return translated ? machtileTranslate("batch_added_qty", { quantity: simple.added ?? "—" }) : `本次增加 +${simple.added ?? "—"} 件`;
+  return machtileTranslate("batch_added_qty", { quantity: simple.added ?? "—" });
 }
 
-const MACHTILE_BATCH_START_SOURCE_LABEL = { lastReport: "上次報工", deviceLedger: "本機上次報工", processStart: "開工" };
+const MACHTILE_BATCH_START_SOURCE_KEY = { lastReport: "batch_start_source_last_report", deviceLedger: "batch_start_source_device_ledger", processStart: "batch_start_source_process" };
 
 function machtileBatchSendableCount(group, nowIso) {
   const core = machtileBatchCore();
@@ -30157,7 +30157,7 @@ function machtileBatchSendableCount(group, nowIso) {
 }
 
 function machtileBatchSubmitText(n) {
-  return machtileBatchState.mode === "dailyStart" ? `送出今日開工（${n} 台）` : machtileTranslate("batch_submit_all_count", { count: n });
+  return machtileBatchState.mode === "dailyStart" ? machtileTranslate("batch_daily_submit_count", { count: n }) : machtileTranslate("batch_submit_all_count", { count: n });
 }
 
 function machtileRenderBatchReport() {
@@ -30184,12 +30184,12 @@ function machtileRenderBatchReport() {
     const orderCell = !order
       ? `<span class="batch-muted">${escapeHtml(machtileTranslate("batch_no_dispatch"))}</span>`
       : candidates.length > 1
-        ? `<select class="batch-order-select" data-batch-order="${code}" aria-label="${code} 工單"${busy ? " disabled" : ""}>${candidates.map((o) => `<option value="${escapeHtml(o.processId)}"${o.processId === order.processId ? " selected" : ""}>${escapeHtml(o.id)}・${escapeHtml(o.process)}</option>`).join("")}</select>`
+        ? `<select class="batch-order-select" data-batch-order="${code}" aria-label="${escapeHtml(machtileTranslate("batch_order_aria", { code }))}"${busy ? " disabled" : ""}>${candidates.map((o) => `<option value="${escapeHtml(o.processId)}"${o.processId === order.processId ? " selected" : ""}>${escapeHtml(o.id)}・${escapeHtml(o.process)}</option>`).join("")}</select>`
         : `<strong>${escapeHtml(order.id)}</strong><span>${escapeHtml(order.process)}・${escapeHtml(order.part)}</span>`;
     let doneHtml = `<div class="batch-done-empty"><span class="batch-label">${escapeHtml(machtileTranslate("batch_reported"))}</span><span class="batch-muted">—</span></div>`;
     if (order && progress) {
       const pendingText = progress.pendingCount
-        ? `<span class="batch-pending${progress.stalePending ? " is-stale" : ""}" title="${progress.stalePending ? "超過 2 小時還沒寫回舊 MES，請通知管理者確認" : "App 已送出、回寫橋還沒寫回舊 MES"}">含待回寫 ${progress.pendingOutput}／${progress.pendingFail}${progress.stalePending ? "（逾 2 小時，請通知管理者）" : ""}</span>`
+        ? `<span class="batch-pending${progress.stalePending ? " is-stale" : ""}" title="${escapeHtml(machtileTranslate(progress.stalePending ? "batch_pending_title_stale" : "batch_pending_title_waiting"))}">${escapeHtml(machtileTranslate("batch_pending_qty", { output: progress.pendingOutput, fail: progress.pendingFail }))}${progress.stalePending ? escapeHtml(machtileTranslate("batch_pending_stale_suffix")) : ""}</span>`
         : "";
       const legacyText = progress.legacyKnown ? machtileTranslate("batch_legacy_progress", { good: progress.legacyOutput, fail: progress.legacyFail }) : machtileTranslate("batch_legacy_no_settlement");
       doneHtml = `
@@ -30205,7 +30205,7 @@ function machtileRenderBatchReport() {
     let startText = "";
     if (order) {
       startText = model.startedAt
-        ? `工時從 ${escapeHtml(formatDateTime(model.startedAt))} 起算（${MACHTILE_BATCH_START_SOURCE_LABEL[model.startedAtSource] || ""}）`
+        ? machtileTranslate("batch_work_time_from", { time: formatDateTime(model.startedAt), source: MACHTILE_BATCH_START_SOURCE_KEY[model.startedAtSource] ? machtileTranslate(MACHTILE_BATCH_START_SOURCE_KEY[model.startedAtSource]) : "" })
         : `<span class="batch-warn" role="note">${escapeHtml(model.startedAtReason)}</span>`;
     }
     const result = row.result;
@@ -30249,7 +30249,7 @@ function machtileRenderBatchReport() {
           <label class="batch-note" data-batch-note-field="${code}"${hasBatchDefect && row.failReasonCode === "其他" ? "" : " hidden"}><span>${escapeHtml(machtileTranslate("report_fail_reason_note_label"))}</span><textarea rows="2" data-batch-note="${code}" placeholder="${escapeHtml(machtileTranslate("report_fail_reason_other_note_required"))}"${disabled}>${escapeHtml(row.reportNote)}</textarea></label>
         </div>
         <details class="batch-details"><summary>${escapeHtml(machtileTranslate("batch_technical_details"))}</summary><p>上次 ${escapeHtml(preview.baseline ?? "—")}｜累計差 ${escapeHtml(preview.delta ?? "—")}</p><p class="batch-machine-state" data-batch-machine-state="${code}">${escapeHtml(statusText)}｜本班開工→停工累計 ${shift.minutes == null ? "—" : `${escapeHtml(shift.minutes)} 分`}（來源 station_commands）</p>${startText ? `<p>${startText}</p>` : ""}</details>`
-      : `<p class="batch-notice" data-batch-guard-closed="${code}">此機台未列入 ReportPilotStations 報工名單。</p>`;
+      : `<p class="batch-notice" data-batch-guard-closed="${code}">${escapeHtml(machtileTranslate("batch_guard_not_enabled"))}</p>`;
     return `
       <article class="batch-row ${tone}${!order ? " is-idle" : ""}${isDailyStart && row.selected ? " is-selected" : ""}${row.error ? " has-error" : ""}${stationFlow.expanded ? " needs-confirmation" : ""}" data-batch-row="${code}">
         <header class="batch-row-head">
@@ -30261,39 +30261,39 @@ function machtileRenderBatchReport() {
         ${inputsHtml}
         ${isDailyStart && startText ? `<p class="batch-start">${startText}</p>` : ""}
         ${resultHtml}
-        ${stationFlow.expanded ? `<p class="batch-notice is-error" data-batch-needs-confirmation="${code}" role="status">需要確認</p>` : ""}
+        ${stationFlow.expanded ? `<p class="batch-notice is-error" data-batch-needs-confirmation="${code}" role="status">${escapeHtml(machtileTranslate("batch_needs_confirmation"))}</p>` : ""}
         ${stationReportHtml}
       </article>`;
   }).join("");
   // 有填數字／有勾的台數（能不能送，按下去才逐列檢查並用紅字說明；按鈕不因為某一列有問題就變灰、讓人不知道為什麼）
   const sendable = machtileBatchSendableCount(group, nowIso);
   const modeHint = isDailyStart
-    ? `勾選要記下<strong>今日開工</strong>的機台，一次送出＝每台各記一筆開工。`
+    ? machtileTranslate("batch_daily_intro")
     : machtileTranslate("batch_report_hint");
   const dailyStartCompatEntry = group.key === "mill"
     ? `<button type="button" class="batch-compat-entry" data-batch-mode="dailyStart" aria-label="今日開工相容入口"${busy ? " disabled" : ""}></button>`
     : "";
   holder.innerHTML = `
-    <div class="batch-mode-tabs" role="tablist" aria-label="報工類型"><button type="button" role="tab" aria-selected="true" class="batch-mode-btn is-active">${isDailyStart ? "今日開工" : "報工"}</button></div>
+    <div class="batch-mode-tabs" role="tablist" aria-label="報工類型"><button type="button" role="tab" aria-selected="true" class="batch-mode-btn is-active">${escapeHtml(machtileTranslate(isDailyStart ? "batch_report_type_daily" : "report"))}</button></div>
     ${dailyStartCompatEntry}
     <div class="batch-toolbar">
-      <div class="batch-switch" role="tablist" aria-label="切換報工組">
+      <div class="batch-switch" role="tablist" aria-label="${escapeHtml(machtileTranslate("batch_switch_group_aria"))}">
         ${Object.values(core.GROUPS).map((g) => `<button type="button" class="batch-switch-btn${g.key === group.key ? " is-active" : ""}" data-view="${g.view}">${escapeHtml(g.title)}</button>`).join("")}
       </div>
-      <label class="batch-apply-all"><span>報工人全部套用</span><select data-batch-operator-all${busy ? " disabled" : ""}>${userOptions("")}</select></label>
-      <button type="button" class="secondary-action batch-refresh" data-batch-refresh${machtileBatchState.loading || busy ? " disabled" : ""}>${machtileBatchState.loading ? "讀取中…" : "重新整理"}</button>
+      <label class="batch-apply-all"><span>${escapeHtml(machtileTranslate("batch_operator_apply_all"))}</span><select data-batch-operator-all${busy ? " disabled" : ""}>${userOptions("")}</select></label>
+      <button type="button" class="secondary-action batch-refresh" data-batch-refresh${machtileBatchState.loading || busy ? " disabled" : ""}>${escapeHtml(machtileTranslate(machtileBatchState.loading ? "loading" : "asm_refresh"))}</button>
     </div>
-    ${demo ? `<p class="batch-notice" role="note">示範模式：不會寫入任何資料。</p>` : ""}
+    ${demo ? `<p class="batch-notice" role="note">${escapeHtml(machtileTranslate("batch_demo_no_write"))}</p>` : ""}
     ${machtileBatchState.error ? `<p class="batch-notice is-error" role="alert">${escapeHtml(machtileBatchState.error)}</p>` : ""}
     ${machtileBatchState.progressError ? `<p class="batch-notice" role="note">${escapeHtml(machtileBatchState.progressError)}</p>` : ""}
-    ${machtileStationReportEnabled() && !demo && machtileBatchState.stationReportSettings.status !== "loaded" ? `<p class="batch-notice is-error" role="status">${escapeHtml(machtileBatchState.stationReportSettings.error || "智慧報工設定尚未同步；本功能目前關閉。")}</p>` : ""}
-    ${!demo && !machtileBatchState.loading && !machtileBatchState.users.length ? `<p class="batch-notice is-error" role="alert">還沒有任何人員對照到舊 MES 工號，請管理者先補上工號對照。</p>` : ""}
+    ${machtileStationReportEnabled() && !demo && machtileBatchState.stationReportSettings.status !== "loaded" ? `<p class="batch-notice is-error" role="status">${escapeHtml(machtileBatchState.stationReportSettings.error || machtileTranslate("batch_settings_unavailable"))}</p>` : ""}
+    ${!demo && !machtileBatchState.loading && !machtileBatchState.users.length ? `<p class="batch-notice is-error" role="alert">${escapeHtml(machtileTranslate("batch_no_legacy_operators"))}</p>` : ""}
     <p class="batch-hint">${modeHint}</p>
     ${machtileBatchState.formError ? `<p class="batch-notice is-error" role="alert">${escapeHtml(machtileBatchState.formError)}</p>` : ""}
     ${machtileBatchCommandPanel(group, busy)}
     <div class="batch-rows">${rowsHtml}</div>
     <div class="batch-submit-bar">
-      <button type="button" class="primary-action batch-submit" data-batch-submit${busy || !sendable ? " disabled" : ""}>${busy ? "送出中…" : escapeHtml(machtileBatchSubmitText(sendable))}</button>
+      <button type="button" class="primary-action batch-submit" data-batch-submit${busy || !sendable ? " disabled" : ""}>${busy ? escapeHtml(machtileTranslate("simple_report_sending_button")) : escapeHtml(machtileBatchSubmitText(sendable))}</button>
     </div>`;
 }
 
@@ -30356,7 +30356,7 @@ async function machtileBatchSendSmartReport(item) {
     await machtileStationReportSubmitFinal(code, { batch: true });
     const finalKind = machtileStationReportResultCard(flow.result)?.kind;
     if (!flow.error && ["applied", "applied-late"].includes(finalKind)) {
-      row.result = { status: "sent", message: "✓ 已送出" };
+      row.result = { status: "sent", message: machtileTranslate("batch_sent") };
       row.current = "";
       row.good = "";
       row.legacyGood = null;
@@ -30374,8 +30374,8 @@ async function machtileBatchSendSmartReport(item) {
   // 數量類硬擋：直接講這一格最多能填幾件（機台總數），讀不到數字就沿用原本訊息。
   const qtyLimit = machtileBatchQtyLimit(row, flow);
   row.error = flow.error || (qtyLimit?.max != null ? machtileTranslate("simple_block_qty_max", { n: qtyLimit.max, entered: qtyLimit.entered }) : card?.kind === "preview-soft"
-    ? `需要確認：${card.message || card.guardLabel || "預覽要求確認"}`
-    : card?.message || "智慧報工預覽失敗，請在下方確認。 ");
+    ? machtileTranslate("batch_confirmation_required", { message: card.message || card.guardLabel || machtileTranslate("batch_preview_requires_confirmation") })
+    : card?.message || machtileTranslate("batch_preview_failed"));
   machtileRenderBatchReport();
   document.querySelector(`[data-batch-row="${CSS.escape(code)}"] [data-station-report-panel]`)
     ?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -30389,9 +30389,9 @@ async function machtileSubmitBatchReport() {
   if (machtileBatchState.submitting) { machtileStationReportBusyFeedback(); return; }
   const mode = machtileBatchState.mode;
   if (machtileStationReportEnabled() && state.source === "supabase" && mode !== "dailyStart" && machtileBatchState.stationReportSettings.status !== "loaded") {
-    machtileBatchState.formError = "無法確認哪些機台已啟用智慧報工；本次未送出任何報工。請重新整理設定後再試。";
+    machtileBatchState.formError = machtileTranslate("batch_enabled_unknown");
     machtileRenderBatchReport();
-    showToast("報工設定尚未確認，本次沒有送出。");
+    showToast(machtileTranslate("batch_settings_unconfirmed"));
     return;
   }
   const meta = mode === "dailyStart" ? core.MODES.dailyStart : { label: "報工" };
@@ -30423,10 +30423,10 @@ async function machtileSubmitBatchReport() {
   machtileBatchState.formError = "";
   if (bad.length || machtileBatchState.formError) {
     machtileRenderBatchReport();
-    showToast(machtileBatchState.formError || `有 ${bad.length} 台要先修正（紅字），全部都還沒送出。`);
+    showToast(machtileBatchState.formError || machtileTranslate("batch_invalid_count", { count: bad.length }));
     return;
   }
-  if (!toSend.length) { showToast(mode === "dailyStart" ? "沒有勾選要開工的機台。" : "沒有要送的機台（累計數與不良皆空白）。"); return; }
+  if (!toSend.length) { showToast(machtileTranslate(mode === "dailyStart" ? "batch_no_start_selected" : "batch_no_report_rows")); return; }
   if (machtileReturnClaimBatchBlock(toSend.map(({ model }) => model.machineCode))) return;
   if (mode !== "dailyStart") {
     try {
