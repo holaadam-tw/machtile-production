@@ -3,6 +3,8 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const { pathToFileURL } = require("node:url");
 const core = require("./stationReportCore.js");
+const i18n = require("./i18n.js");
+i18n.setLanguage("zh-Hant");
 
 const source = fs.readFileSync("app.js", "utf8");
 const start = source.indexOf("function machtileRenderStationReportPanel(");
@@ -30,8 +32,7 @@ const context = {
   ] } },
   machtileBatchMachineLabel: () => "A04",
   escapeHtml: htmlEscape,
-  machtileTranslate: (key, params = {}) => (key === "report_first_step_overrun"
-    ? `這次比開單數量多 ${params.n} 件（開單 ${params.order} 件）。第一道不限數量，可以直接送出。` : key),
+  machtileTranslate: (key, params = {}) => i18n.t(key, params),
   workOrderDetailUrl: (id) => `/orders/${id}`,
   // 「上一道擋住」（旗標預設關＝回 ""；prevStepNotifyCore.test.js 測真的內容）
   machtilePrevStepBlockHtml: () => "",
@@ -86,8 +87,7 @@ assert.equal(html.replace(/<p class="report-limit-hint first-step-overrun-notice
 const qtyStart = source.indexOf("function machtileBatchQtyLimit(");
 const qtyEnd = source.indexOf("async function machtileBatchSendSmartReport(", qtyStart);
 assert(qtyStart >= 0 && qtyEnd > qtyStart, "batch qty limit helper exists");
-const batchContext = { ...context, machtileTranslate: (key, params = {}) => key === "report_limit_available_station"
-  ? `目前最多可報 ${params.available} 件（上一道 ${params.station} 已報 ${params.reported} 件）` : key };
+const batchContext = { ...context, machtileTranslate: (key, params = {}) => i18n.t(key, params) };
 const renderBatch = vm.runInNewContext(`${source.slice(qtyStart, qtyEnd)}
 ${panelSource}
  machtileRenderStationReportPanel`, batchContext);

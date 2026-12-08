@@ -9224,17 +9224,17 @@ function validateReportForm(type) {
   const completed = Number($("#completedQty")?.value || 0);
   const defects = Number($("#defectQty")?.value || 0);
   if (type === "workStart") {
-    if (!Number($("#workTotalQty")?.value || 0)) return "請填寫工件總數。";
-    if (!getReportCycleSeconds()) return "請填寫 cycle time。";
+    if (!Number($("#workTotalQty")?.value || 0)) return machtileTranslate("report_validation_total_required");
+    if (!getReportCycleSeconds()) return machtileTranslate("report_validation_cycle_required");
     const photoError = MachTileReportPhotoCore.validationError(type, hasFile("startPhoto"));
     if (photoError) return photoError;
-    if (!checkedAll(["firstArticleSize", "firstArticleSurface", "firstArticleTool"])) return "請完成首次開工首件檢查表。";
+    if (!checkedAll(["firstArticleSize", "firstArticleSurface", "firstArticleTool"])) return machtileTranslate("report_validation_first_article_required");
   }
   if (type === "dailyStart") {
-    if (($("#machineQty")?.value ?? "") === "") return "請填寫目前機台已加工數量。";
+    if (($("#machineQty")?.value ?? "") === "") return machtileTranslate("report_validation_machine_qty_required");
   }
   if (["dailyStart", "noon", "finish"].includes(type)) {
-    if (completed < 0 || defects < 0) return "良品與這次不良數不可小於 0。";
+    if (completed < 0 || defects < 0) return machtileTranslate("report_validation_qty_nonnegative");
   }
   if (defects > 0 && machtileGeneralFailReasonApplies()) {
     const reason = $("#reportFailReason")?.value || "";
@@ -9243,10 +9243,10 @@ function validateReportForm(type) {
   }
   if (reportCounterApplies(type)) {
     if (type === "finish" && (finishReportedState.status !== "ready" || finishReportedState.processId !== String(selectedOrder?.processId || ""))) {
-      return finishReportedState.status === "loading" ? "正在讀取已報數，請稍候。" : "讀不到已報數，請重新整理。";
+      return machtileTranslate(finishReportedState.status === "loading" ? "report_validation_reported_loading" : "report_validation_reported_unavailable");
     }
-    if (type !== "finish" && reportCounterBaselineState.status === "loading") return "正在讀取今天的機台計數基準，請稍候。";
-    if (type !== "finish" && reportCounterBaselineState.status === "error") return "讀不到今天的機台計數基準，請確認連線後重開報工。";
+    if (type !== "finish" && reportCounterBaselineState.status === "loading") return machtileTranslate("report_validation_baseline_loading");
+    if (type !== "finish" && reportCounterBaselineState.status === "error") return machtileTranslate("report_validation_baseline_unavailable");
     const result = reportCounterCalculation();
     if (!result.valid) return result.message;
     if (config.reportTotalSemanticsEnabled === true && type === "noon" && result.delta === 0 && !(Number(result.fail) > 0)) return machtileTranslate("counter_zero_report");
@@ -28478,7 +28478,7 @@ function machtileApplySimpleReportChrome() {
       .replace(marker1, `<b>${escapeHtml(good ?? "—")}</b>`).replace(marker2, `<b>${escapeHtml(bad ?? 0)}</b>`);
   }
   const recoveryAction = flow.phase === "recovery-ready"
-    ? `<div class="station-report-recovery" role="status"><span>${escapeHtml(machtileReportRecoveryMessage(flow))}</span><button type="button" class="primary-action station-report-action" data-station-report-recovery-resend="${escapeHtml(code)}">重送同一筆</button></div>` : "";
+    ? `<div class="station-report-recovery" role="status"><span>${escapeHtml(machtileReportRecoveryMessage(flow))}</span><button type="button" class="primary-action station-report-action" data-station-report-recovery-resend="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_resend_same"))}</button></div>` : "";
   const hintNode = machtileSimpleReportSetHtml("simpleReportHint", hintHtml + recoveryAction);
   hintNode?.classList.toggle("is-error", Boolean(counter && !counter.valid && String(rawTotal).trim() !== "" && counter.code !== "CURRENT_REQUIRED"));
   // 5. 報工人：開工的人（沒有→登入本人）＋小「換人」
@@ -28838,7 +28838,7 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
     : "";
   const missingContext = machtileStationReportMissingContext(order, code);
   const reasons = settings.failReasonCodesByMachine[code] || [];
-  const reasonOptions = ["<option value=\"\">選不良原因</option>", ...reasons.map((reason) =>
+  const reasonOptions = [`<option value="">${escapeHtml(machtileTranslate("station_report_select_defect_reason"))}</option>`, ...reasons.map((reason) =>
     `<option value="${escapeHtml(reason)}"${reason === row.failReasonCode ? " selected" : ""}>${escapeHtml(reason)}</option>`)].join("");
   const result = flow.result ? core.resultCard(flow.result, machtileStationReportOptions()) : null;
   // Same sheet/card already shows 「這一道最多只能報 N 件」 → drop the old per-report hint (one number only).
@@ -28858,47 +28858,46 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
         reportedQty: Number(row.good || 0) + Number(row.bad || 0),
       })
     : null;
-  const operatorName = machtileBatchState.users.find((user) => String(user.id) === String(row.operatorId))?.name || row.operatorId || "未選報工人";
-  const confirmCard = `<div class="station-report-confirm-card" role="group" aria-label="報工確認資訊">
+  const operatorName = machtileBatchState.users.find((user) => String(user.id) === String(row.operatorId))?.name || row.operatorId || machtileTranslate("station_report_operator_unselected");
+  const confirmCard = `<div class="station-report-confirm-card" role="group" aria-label="${escapeHtml(machtileTranslate("station_report_confirmation_info"))}">
     <strong>${escapeHtml(machtileBatchMachineLabel(code))}・${escapeHtml(operatorName)}</strong>
-    <div>工單尾碼 <b>${escapeHtml(String(order?.id || "").slice(-4))}</b>・${escapeHtml(order?.partNo || context?.expectedPartNo || "")}
+    <div>${escapeHtml(machtileTranslate("station_report_order_suffix"))} <b>${escapeHtml(String(order?.id || "").slice(-4))}</b>・${escapeHtml(order?.partNo || context?.expectedPartNo || "")}
       ${escapeHtml(order?.partName || "")}</div>
-    <div>第 ${escapeHtml(context?.expectedIndexSn || "?")} 道・${escapeHtml(order?.process || "")}</div>
-    <div>本次良 <b>${escapeHtml(row.good || 0)}</b>／不良 <b>${escapeHtml(row.bad || 0)}</b>；目前可報
-      <b>${escapeHtml(result?.values?.available ?? "—")}</b></div></div>`;
+    <div>${escapeHtml(machtileTranslate("station_report_step", { step: context?.expectedIndexSn || "?", process: order?.process || "" }))}</div>
+    <div>${machtileTranslate("station_report_confirmation_qty", { good: `<b>${escapeHtml(row.good || 0)}</b>`, bad: `<b>${escapeHtml(row.bad || 0)}</b>`, available: `<b>${escapeHtml(result?.values?.available ?? "—")}</b>` })}</div></div>`;
   let resultHtml = "";
   if (result) {
     const resultTone = result.kind === "applied" || result.kind === "previewed" ? "success"
       : result.kind === "pending" ? "pending" : result.kind === "soft" || result.kind === "preview-soft" ? "warning" : "error";
     const previewValues = result.values && Number.isInteger(result.values.available)
-      ? `<div class="station-report-preview-values"><span>目前可報 <strong>${result.values.available}</strong> 件</span>${Number.isInteger(result.values.predicted_ac03_qty) ? `<span>預估先領 <strong>${result.values.predicted_ac03_qty}</strong> 件</span>` : ""}${rateCheck ? `<span>工時上限約 <strong>${rateCheck.maxQty}</strong> 件（${escapeHtml(rateCheck.source)}${rateCheck.estimated ? "，估計" : ""}）</span>` : ""}</div>${rateCheck?.warn ? `<p class="station-report-rate-warning" role="note">${escapeHtml(rateCheck.message)}</p>` : ""}`
+      ? `<div class="station-report-preview-values"><span>${machtileTranslate("station_report_available_qty", { quantity: `<strong>${result.values.available}</strong>` })}</span>${Number.isInteger(result.values.predicted_ac03_qty) ? `<span>${machtileTranslate("station_report_predicted_issue_qty", { quantity: `<strong>${result.values.predicted_ac03_qty}</strong>` })}</span>` : ""}${rateCheck ? `<span>${machtileTranslate("station_report_time_limit_qty", { quantity: `<strong>${rateCheck.maxQty}</strong>`, source: escapeHtml(rateCheck.source), estimate: rateCheck.estimated ? machtileTranslate("station_report_estimated_suffix") : "" })}</span>` : ""}</div>${rateCheck?.warn ? `<p class="station-report-rate-warning" role="note">${escapeHtml(rateCheck.message)}</p>` : ""}`
       : "";
     const snapshotReady = ["previewed", "preview-soft"].includes(result.kind) && (() => { try { core.buildClientGuardSnapshot(flow.preview, machtileStationReportOptions()); return true; } catch { return false; } })();
     const prevIndex = Number(result.previousIndex);
     const previousStep = ["hard", "preview-blocked"].includes(result.kind) && (result.code || result.guardCode) === "QTY_EXCEEDS_AVAILABLE" && Number.isInteger(prevIndex) && prevIndex > 0
-      ? `<a class="station-report-previous-step" href="${escapeHtml(workOrderDetailUrl(order?.id))}">查看製程路線，先報第 ${prevIndex} 道</a>` : "";
+      ? `<a class="station-report-previous-step" href="${escapeHtml(workOrderDetailUrl(order?.id))}">${escapeHtml(machtileTranslate("station_report_previous_step", { step: prevIndex }))}</a>` : "";
     resultHtml = `${reportLimitHtml}<div class="station-report-result is-${resultTone}" role="${resultTone === "error" ? "alert" : "status"}"><strong>${escapeHtml(result.title)}</strong><p>${escapeHtml(result.message)}</p>${previewValues}${previousStep}</div>`;
     if (!simple) resultHtml += machtilePrevStepBlockHtml(code, flow.result, { workOrderNo: order?.id, processOrder: context?.expectedIndexSn });
     if (result.kind === "previewed") {
       resultHtml += snapshotReady
-        ? `${confirmCard}<div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-station-report-confirm="${escapeHtml(code)}"${busy ? " disabled" : ""}><span>長按 0.8 秒確認報工</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">修改數量並重新預覽</button></div>`
-        : `<p class="batch-notice is-error" role="alert">預覽回傳 guard 欄位不完整；已阻擋正式送出。</p>`;
+        ? `${confirmCard}<div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-station-report-confirm="${escapeHtml(code)}"${busy ? " disabled" : ""}><span>${escapeHtml(machtileTranslate("station_report_hold_confirm"))}</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_edit_repreview"))}</button></div>`
+        : `<p class="batch-notice is-error" role="alert">${escapeHtml(machtileTranslate("station_report_preview_guard_incomplete"))}</p>`;
     } else if (result.kind === "preview-soft") {
       const missingDoc4Step = result.missingDoc4Defer ? machtileMissingDoc4Step(result) : "";
       const missingDoc4Copy = result.missingDoc4Defer
         ? `<p class="batch-notice" data-missing-doc4-defer-message>${escapeHtml(machtileTranslate("missing_doc4_defer_message", { step: missingDoc4Step }))}</p>` : "";
       resultHtml += snapshotReady
-        ? `${missingDoc4Copy}${confirmCard}<div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-station-report-preview-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}><span>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : `長按 0.8 秒確認照送（${result.guardLabel}）`)}</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : "修改數量並重新預覽")}</button></div>`
-        : `<p class="batch-notice is-error" role="alert">軟性 guard 預覽資料不完整；已阻擋送出。</p>`;
+        ? `${missingDoc4Copy}${confirmCard}<div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-station-report-preview-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}><span>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : `長按 0.8 秒確認照送（${result.guardLabel}）`)}</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : machtileTranslate("station_report_edit_repreview"))}</button></div>`
+        : `<p class="batch-notice is-error" role="alert">${escapeHtml(machtileTranslate("station_report_soft_preview_incomplete"))}</p>`;
     } else if (result.kind === "preview-blocked" || result.kind === "preview-invalid") {
-      resultHtml += `<p class="batch-notice is-error" role="alert">${escapeHtml(result.guardCode ? `${result.guardLabel}：` : "")}${escapeHtml(result.kind === "preview-invalid" ? "預覽資料不完整；已阻擋正式送出。" : "已阻擋確認送出；可修改數量後重新預覽。")}</p><div class="station-report-actions"><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">修改數量並重新預覽</button></div>`;
+      resultHtml += `<p class="batch-notice is-error" role="alert">${escapeHtml(result.guardCode ? `${result.guardLabel}：` : "")}${escapeHtml(machtileTranslate(result.kind === "preview-invalid" ? "station_report_preview_invalid" : "station_report_confirmation_blocked"))}</p><div class="station-report-actions"><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_edit_repreview"))}</button></div>`;
     } else if (result.kind === "soft") {
       const missingDoc4Copy = result.missingDoc4Defer
         ? `<p class="batch-notice" data-missing-doc4-defer-message>${escapeHtml(machtileTranslate("missing_doc4_defer_message", { step: machtileMissingDoc4Step(result) }))}</p>` : "";
       resultHtml += `${missingDoc4Copy}<div class="station-report-actions"><button type="button" class="primary-action station-report-action" data-station-report-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : "照送（使用新識別碼）")}</button><button type="button" class="secondary-action station-report-action" data-station-report-cancel="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : "取消")}</button></div>`;
     }
     if (flow.phase === "blocked" && flow.args) resultHtml += `<button type="button" class="secondary-action station-report-action" data-station-report-reconcile="${escapeHtml(code)}">查詢原報工狀態</button>`;
-    if (result.kind === "applied" || result.kind === "applied-late") resultHtml += `<button type="button" class="secondary-action station-report-action" data-station-report-new="${escapeHtml(code)}">下一筆（清空數量）</button>`;
+    if (result.kind === "applied" || result.kind === "applied-late") resultHtml += `<button type="button" class="secondary-action station-report-action" data-station-report-new="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_next_clear"))}</button>`;
   }
   if (flow.close) {
     const closeTone = flow.close.phase === "applied" ? "success" : flow.close.phase === "pending" ? "pending" : "warning";
@@ -28928,26 +28927,26 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
   const oldOrderNoteAllowed = !busy && !phaseBusy && result?.kind === "preview-soft" && result.guardCode === "OLD_ORDER_NEWER_OPEN";
   if (noContext) console.info("station report context incomplete", { machineCode: code, orderId: order?.id || null, missingContext });
   const contextMessage = noContext
-    ? "這張單的舊 MES 資料不完整，暫時不能用智慧報工，請通知生管。"
-    : "送出前會先由套用端唯讀預覽；預覽完成以前不會建立正式報工。";
+    ? machtileTranslate("station_report_context_incomplete")
+    : machtileTranslate("station_report_preview_hint");
   const previewWaiting = ["submitting-preview", "waiting-preview"].includes(flow.phase);
   const previewWaitHtml = previewWaiting
-    ? `<p class="batch-notice station-report-preview-wait" role="status">工廠計算中… <strong>${machtileStationReportPreviewElapsed(flow)}</strong> 秒</p>`
+    ? `<p class="batch-notice station-report-preview-wait" role="status">${machtileTranslate("station_report_factory_calculating", { seconds: `<strong>${machtileStationReportPreviewElapsed(flow)}</strong>` })}</p>`
     : flow.phase === "preview-timeout"
-      ? `<p class="batch-notice is-error" role="alert">工廠沒有回應，可再按一次</p><button type="button" class="primary-action station-report-action" data-station-report-preview-retry="${escapeHtml(code)}">再按一次</button>`
+      ? `<p class="batch-notice is-error" role="alert">${escapeHtml(machtileTranslate("station_report_factory_no_response"))}</p><button type="button" class="primary-action station-report-action" data-station-report-preview-retry="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_retry"))}</button>`
       : "";
   const recoveryHtml = flow.phase === "recovery-ready"
-    ? `<div class="station-report-recovery" role="status"><p class="batch-notice is-error">${escapeHtml(machtileReportRecoveryMessage(flow))}</p><button type="button" class="primary-action station-report-action" data-station-report-recovery-resend="${escapeHtml(code)}">重送同一筆</button></div>` : "";
-  return `<section class="station-report-panel"${batch ? ` data-station-report-panel="${escapeHtml(code)}"${flow.expanded ? "" : " hidden"}` : ""} aria-label="${escapeHtml(code)} 智慧報工">
-    <div class="station-report-heading"><strong>智慧報工</strong><span>套用端預覽 → 確認</span></div>
+    ? `<div class="station-report-recovery" role="status"><p class="batch-notice is-error">${escapeHtml(machtileReportRecoveryMessage(flow))}</p><button type="button" class="primary-action station-report-action" data-station-report-recovery-resend="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_resend_same"))}</button></div>` : "";
+  return `<section class="station-report-panel"${batch ? ` data-station-report-panel="${escapeHtml(code)}"${flow.expanded ? "" : " hidden"}` : ""} aria-label="${escapeHtml(machtileTranslate("station_report_aria_label", { code }))}">
+    <div class="station-report-heading"><strong>${escapeHtml(machtileTranslate("station_report_title"))}</strong><span>${escapeHtml(machtileTranslate("station_report_preview_confirm"))}</span></div>
     <p class="station-report-hint">${escapeHtml(contextMessage)}</p>
     ${routeSummary}
     ${flow.error && !simple ? `<p class="batch-notice is-error" role="alert">${escapeHtml(flow.error)}</p>` : ""}
-    ${simple ? "" : `<label class="station-report-reason"${Number(row.bad || 0) > 0 ? "" : " hidden"}><span>不良原因（有不良時必選）</span><select data-station-report-reason="${escapeHtml(code)}"${!formAllowed ? " disabled" : ""}>${reasonOptions}</select></label>`}
-    ${includeNote ? `<label class="station-report-note"><span>備註（舊單確認時必填）</span><textarea rows="2" maxlength="500" data-station-report-note="${escapeHtml(code)}"${!formAllowed && !oldOrderNoteAllowed ? " disabled" : ""}>${escapeHtml(row.reportNote || "")}</textarea></label>` : ""}
+    ${simple ? "" : `<label class="station-report-reason"${Number(row.bad || 0) > 0 ? "" : " hidden"}><span>${escapeHtml(machtileTranslate("station_report_defect_reason_required"))}</span><select data-station-report-reason="${escapeHtml(code)}"${!formAllowed ? " disabled" : ""}>${reasonOptions}</select></label>`}
+    ${includeNote ? `<label class="station-report-note"><span>${escapeHtml(machtileTranslate("station_report_old_order_note"))}</span><textarea rows="2" maxlength="500" data-station-report-note="${escapeHtml(code)}"${!formAllowed && !oldOrderNoteAllowed ? " disabled" : ""}>${escapeHtml(row.reportNote || "")}</textarea></label>` : ""}
     ${simple ? "" : previewWaitHtml}
     ${recoveryHtml}
-    <button type="button" class="secondary-action station-report-action" data-station-report-preview="${escapeHtml(code)}"${!formAllowed || previewWaiting || flow.phase === "preview-timeout" ? " disabled" : ""}>先預覽，不寫入舊 MES</button>
+    <button type="button" class="secondary-action station-report-action" data-station-report-preview="${escapeHtml(code)}"${!formAllowed || previewWaiting || flow.phase === "preview-timeout" ? " disabled" : ""}>${escapeHtml(machtileTranslate("station_report_preview_button"))}</button>
     ${resultHtml}
   </section>`;
 }
