@@ -125,6 +125,8 @@ const todayRows = [
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const jwt = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: users[0].auth, email: "op@test.invalid", exp: Math.floor(now / 1000) + 3600, role: "authenticated", app_metadata: { tenant_id: T, role: "operator" } })}.sig`;
+// 加工費／每日產值只有管理員看得到（owner 2026-12-08）→ 另一顆 admin 身分的 token
+const adminJwt = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: users[0].auth, email: "op@test.invalid", exp: Math.floor(now / 1000) + 3600, role: "authenticated", app_metadata: { tenant_id: T, role: "admin" } })}.sig`;
 const testConfig = `window.MACHTILE_CONFIG = {
   authMode: "strict", supabaseUrl: "${FAKE}", supabaseAnonKey: "anon-test-key-for-e2e-only", tenantId: "${T}",
   useSupabase: true, useTenantHeaderAuth: true, enableOutboxSubmit: true, enableFileUpload: false,
@@ -195,13 +197,13 @@ function makeBackend(opts = {}) {
 }
 
 const blocked = [];
-async function newPage(browser, device, backend) {
+async function newPage(browser, device, backend, token = jwt) {
   const context = await browser.newContext({ ...device, serviceWorkers: "block" });
   await context.addInitScript(([token]) => {
     try {
       sessionStorage.setItem("machtileAuthSession", JSON.stringify({ version: 1, accessToken: token, refreshToken: "", email: "op@test.invalid", authMethod: "password", mode: "session", createdAt: Date.now(), rememberUntil: 0 }));
     } catch {}
-  }, [jwt]);
+  }, [token]);
   await context.route("**/*", async (route) => {
     const u = route.request().url();
     if (u.startsWith(FAKE)) return backend.handle(route);
@@ -261,6 +263,7 @@ console.log("== 手機（Pixel 7）==");
   ok((await grid("B01")).match(/每日估算\s*\n?\s*53 件/) && (await grid("B01")).includes("上下料 3分（預設）"), "B01 臥式：暫用銑床 180 秒（25800 ÷ 480 ＝ 53）", await grid("B01"));
   ok((await grid("A02")).includes("未填") && (await grid("A02")).match(/每日估算\s*\n?\s*-/), "A02 沒填機台加工時間 → 每日估算「-」", await grid("A02"));
   ok(be.reads.includes("work_orders") && be.reads.includes("calibration"), "有讀品號與報工樣本（只讀）");
+  ok(await page.locator("[data-machining-fee],[data-daily-value]").count() === 0, "作業員看不到加工費／每日產值（只給管理員）");
 
   console.log("-- 今日開工狀態 --");
   const foot = async (code) => cardOf(page, code).locator(".machine-tile-footer > span").first();
@@ -459,9 +462,28 @@ console.log("== 平板（iPad 810×1080）==");
   await context.close();
 }
 
+// ================= 管理員：加工費＋每日產值（owner 2026-12-08）=================
+console.log("== 管理員（Pixel 7）：加工費／每日產值 ==");
+{
+  const be = makeBackend();
+  const { context, page, errors } = await newPage(browser, devices["Pixel 7"], be, adminJwt);
+  await waitLoaded(page);
+  const fee = (code) => cardOf(page, code).locator("[data-machining-fee]");
+  const daily = (code) => cardOf(page, code).locator("[data-daily-value]");
+  // A01 95 秒 → 進位 2 分 × 6 ＝ 12 → 進位到 15 元（進位到 5 元）；每日估算 127 件 × 15 ＝ 1,905 元
+  ok(await fee("A01").count() === 1 && (await fee("A01").innerText()) === "加工費 15 元", "A01：1分35秒 → 2 分 × 6 ＝ 12 → 加工費 15 元", await fee("A01").count() ? await fee("A01").innerText() : "none");
+  ok(await daily("A01").count() === 1 && (await daily("A01").innerText()) === "每日產值約 1,905 元", "A01：127 件 × 15 ＝ 每日產值約 1,905 元", await daily("A01").count() ? await daily("A01").innerText() : "none");
+  ok((await fee("A01").getAttribute("title")) === "2 分 × 6 元 ＝ 12 元，進位到 15 元", "A01：滑過看算法", await fee("A01").getAttribute("title"));
+  ok(await fee("A04").count() === 1 && (await daily("A04").innerText()) === "每日產值約 2,415 元", "A04：100 秒 → 15 元 × 161 件 ＝ 2,415 元");
+  ok(await fee("B03").count() === 0 && await daily("B03").count() === 0, "B03 銑床還沒單價 → 不顯示");
+  ok(await fee("A02").count() === 0, "A02 沒填機台加工時間 → 不顯示加工費");
+  await cardOf(page, "A01").screenshot({ path: path.join(outDir, "11-admin-card-a01-fee.png") });
+  ok(realErrors(errors).length === 0, "管理員頁沒有 JS 錯誤", realErrors(errors).join(" | "));
+  await context.close();
+}
+
 await browser.close();
 server.close();
-
 const prodHits = blocked.filter((u) => u.includes("muditjubqflrqofbkmav") || u.includes("machtile.com") || (u.includes("supabase.co") && !u.startsWith(FAKE)));
 ok(prodHits.length === 0, "沒有任何請求打到正式後端／正式網域", prodHits.join(" "));
 console.log(`  (blocked external requests: ${blocked.length}${blocked.length ? " e.g. " + [...new Set(blocked.map((u) => new URL(u).host))].join(",") : ""})`);

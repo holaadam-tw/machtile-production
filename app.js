@@ -32330,10 +32330,12 @@ function machtileCardCycleGrid(machine, order, profile, delta, dailyQty) {
   const has = Number(profile?.pureCycleSec) > 0;
   const editable = machtileCardCanEditMachineTime(machine, order);
   const machineCode = String(machine?.code || machine?.name || "");
+  const value = machtileCardProductionValue(machine, profile, dailyQty);
   const timeInner = `
             <span>機台加工時間</span>
             <strong>${has ? `${escapeHtml(formatSeconds(profile.pureCycleSec))}<small> / 件</small>` : "未填"}</strong>
-            ${editable ? `<small class="cycle-edit-hint">${has ? "點這裡修改" : "點這裡填"}</small>` : ""}`;
+            ${editable ? `<small class="cycle-edit-hint">${has ? "點這裡修改" : "點這裡填"}</small>` : ""}
+            ${value ? `<small class="cycle-machining-fee" data-admin-only data-machining-fee="${value.fee}" title="${escapeHtml(machtileTranslate("card_machining_fee_formula", { minutes: value.minutes, rate: value.rate, raw: value.raw, fee: value.fee }))}">${escapeHtml(machtileTranslate("card_machining_fee", { fee: value.fee }))}</small>` : ""}`;
   const timeCell = editable
     ? `<div class="cycle-machine-time is-editable${has ? "" : " is-missing"}" role="button" tabindex="0" data-no-detail data-card-ct-edit="${escapeHtml(String(order.processId))}" data-card-ct-machine="${escapeHtml(machineCode)}" aria-label="${escapeHtml(machineCode)} 機台加工時間：${has ? escapeHtml(formatSeconds(profile.pureCycleSec)) : "未填"}，點一下填寫">${timeInner}
           </div>`
@@ -32354,8 +32356,20 @@ function machtileCardCycleGrid(machine, order, profile, delta, dailyQty) {
             <strong>${dailyQty ? `${dailyQty} 件` : "-"}</strong>
             ${luText ? `<small class="cycle-load-unload" data-lu-source="${escapeHtml(lu.source)}">${escapeHtml(luText)}</small>` : ""}
             ${actualDaily ? `<small class="cycle-actual-daily" data-actual-samples="${lu.actualSamples}">實際約 ${actualDaily} 個／天</small>` : ""}
+            ${value?.daily ? `<small class="cycle-daily-value" data-admin-only data-daily-value="${value.daily}">${escapeHtml(machtileTranslate("card_daily_value", { value: value.daily.toLocaleString("en-US") }))}</small>` : ""}
           </div>
         </div>`;
+}
+
+// 加工費／每日產值（owner 2026-12-08）：只有管理員（admin）看得到；目前只有車床有單價。
+// 加工費＝機台加工時間進位到整分 × 6 元，再進位到 10 元；每日產值＝每日估算 × 加工費（見 cardEstimateCore.machiningFee）。
+function machtileCardProductionValue(machine, profile, dailyQty) {
+  if (String(machtileAuthState.role || "").toLowerCase() !== "admin") return null;
+  const core = machtileCardEstimateCore();
+  if (!core?.machiningFee) return null;
+  const fee = core.machiningFee(profile?.pureCycleSec, core.machineKind(machine));
+  if (!fee) return null;
+  return { ...fee, daily: core.dailyProductionValue(dailyQty, fee.fee) };
 }
 
 // ---- 小框 ----

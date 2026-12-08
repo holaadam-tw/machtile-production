@@ -140,4 +140,32 @@ console.log("== 今日開工狀態 ==");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
+// ---- 加工費／每日產值（owner 2026-12-08）----
+{
+  const c = require("./cardEstimateCore.js");
+  const assert = require("node:assert/strict");
+  assert.deepEqual(c.machiningFee(160, "lathe"), { minutes: 3, rate: 6, raw: 18, fee: 20 }); // A01 2分40秒 → 20 元
+  assert.equal(c.machiningFee(435, "lathe").fee, 50); // 7分15秒 → 8 分 48 → 50
+  assert.equal(c.machiningFee(450, "lathe").fee, 50); // 7分30秒
+  assert.equal(c.machiningFee(120, "lathe").fee, 15); // 剛好 2 分 → 12 → 15（owner：12 最多進位到 15）
+  assert.equal(c.machiningFee(400, "lathe").fee, 45); // 6分40秒 → 7 分 → 42 → 45
+  assert.equal(c.machiningFee(600, "lathe").fee, 60); // 10 分 → 60（剛好整 5 不再進位）
+  assert.equal(c.machiningFee(160, "mill"), null);    // 銑床還沒單價
+  assert.equal(c.machiningFee(null, "lathe"), null);
+  assert.equal(c.machiningFee(0, "lathe"), null);
+  assert.equal(c.dailyProductionValue(59, 20), 1180);
+  assert.equal(c.dailyProductionValue(null, 20), null);
+  assert.equal(c.dailyProductionValue(59, null), null);
+  console.log("machiningFee / dailyProductionValue OK");
+  // 實績上下料偏長（正式 A01 12/08：機台 160 秒、實際每件 380／425／447／509 → 上下料中位數 276 秒 > 2×60）→ 用預設
+  const reps = [380, 425, 447, 509].map((per, i) => ({ process_id: "p", created_at: `2026-12-0${i + 2}T00:00:00Z`, cycle_time_seconds: i === 0 ? 160 : null, completed_qty: 10, defect_qty: 0, started_at: "2026-12-01T00:00:00Z", ended_at: new Date(Date.parse("2026-12-01T00:00:00Z") + per * 10000).toISOString() }));
+  const st = c.buildLoadUnloadStats(reps, () => "K");
+  const lu = c.resolveLoadUnload({ kind: "lathe", stats: st.get("K") });
+  assert.equal(lu.source, "outlier"); assert.equal(lu.seconds, 60); assert.equal(lu.actualSeconds, 276);
+  assert.equal(c.dailyEstimate(160, lu.seconds), 117);   // 25800 ÷ (160+60)
+  assert.equal(c.actualDailyEstimate(lu.actualPerPieceSec), 59); // 實際約 59 個／天 照舊顯示
+  assert.equal(c.loadUnloadLabel(lu), "上下料 1分（預設；實績 4分36秒 偏長未採用）");
+  console.log("outlier load/unload OK");
+}
+
 process.exit(fail ? 1 : 0);

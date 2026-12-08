@@ -30,6 +30,9 @@
   const MIN_SAMPLES = 3;
   // 實際每件時間超過這個值的報工不採用（跨夜、忘記報工）
   const MAX_PER_PIECE_SECONDS = 3600;
+  // 實績上下料（中位數）超過預設的幾倍就不採用（owner 2026-12-08：A01 2分40秒算出上下料 4分36秒、每日估算 59 件是錯的——
+  // 報工區間含午休、停機、換班，不是真的上下料）。超過 → 每日估算改用預設上下料，卡片註明實績偏長。
+  const MAX_LOAD_UNLOAD_FACTOR = 2;
   // 今日狀態看的報工類型
   const TODAY_TYPES = Object.freeze(["dailyStart", "finish"]);
 
@@ -153,7 +156,11 @@
       actualSamples: perSamples.length,
     };
     if (luSamples.length >= MIN_SAMPLES) {
-      return { ...base, seconds: Math.round(median(luSamples)), source: "actual", samples: luSamples.length };
+      const actual = Math.round(median(luSamples));
+      if (actual > def * MAX_LOAD_UNLOAD_FACTOR) {
+        return { ...base, seconds: def, source: "outlier", actualSeconds: actual, samples: luSamples.length };
+      }
+      return { ...base, seconds: actual, source: "actual", samples: luSamples.length };
     }
     return { ...base, seconds: def, source: "default", samples: luSamples.length };
   }
@@ -171,6 +178,30 @@
     return dailyEstimate(perPieceSec, 0, minutesPerDay);
   }
 
+  // ---- 加工費／每日產值（owner 2026-12-08，只給管理員看）----
+  // 加工費（元／件）＝ 機台加工時間無條件進位到整分 × 每分鐘單價，再無條件進位到 5 元（12→15、18→20）。
+  //   例 A01 2分40秒 → 3 分 × 6 元 ＝ 18 → 20 元；2 分 → 12 → 15 元；7分15秒 → 8 分 × 6 ＝ 48 → 50 元。
+  // 目前只有車床有單價（6 元／分）；其他機型回 null（卡片不顯示）。
+  const MACHINING_RATE_PER_MINUTE = Object.freeze({ lathe: 6 });
+  const MACHINING_FEE_ROUND_TO = 5; // owner 12/08：「12 最多進位到 15」→ 進位到 5 元
+
+  function machiningFee(machineSeconds, kind) {
+    const rate = MACHINING_RATE_PER_MINUTE[kind];
+    const sec = Number(machineSeconds);
+    if (!rate || !Number.isFinite(sec) || sec <= 0) return null;
+    const minutes = Math.ceil(sec / 60);
+    const fee = Math.ceil((minutes * rate) / MACHINING_FEE_ROUND_TO) * MACHINING_FEE_ROUND_TO;
+    return { minutes, rate, raw: minutes * rate, fee };
+  }
+
+  // 每日產值（元）＝ 每日估算件數 × 加工費；任一沒有 → null。
+  function dailyProductionValue(dailyQty, fee) {
+    const q = Number(dailyQty);
+    const f = Number(fee);
+    if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(f) || f <= 0) return null;
+    return Math.round(q * f);
+  }
+
   // 「1分20秒」「1分」「45秒」
   function formatDuration(seconds) {
     if (seconds === null || seconds === undefined || seconds === "") return "-";
@@ -184,6 +215,7 @@
 
   function loadUnloadLabel(info) {
     if (!info) return "";
+    if (info.source === "outlier") return `上下料 ${formatDuration(info.seconds)}（預設；實績 ${formatDuration(info.actualSeconds)} 偏長未採用）`;
     const tail = info.source === "actual" ? `實績 ${info.samples} 次` : "預設";
     return `上下料 ${formatDuration(info.seconds)}（${tail}）`;
   }
@@ -239,9 +271,10 @@
   }
 
   return {
-    WORK_MINUTES_PER_DAY, NOON_MINUTES, DEFAULT_LOAD_UNLOAD_SECONDS, KIND_LABEL, MIN_SAMPLES, MAX_PER_PIECE_SECONDS, TODAY_TYPES,
+    WORK_MINUTES_PER_DAY, NOON_MINUTES, DEFAULT_LOAD_UNLOAD_SECONDS, KIND_LABEL, MIN_SAMPLES, MAX_PER_PIECE_SECONDS, MAX_LOAD_UNLOAD_FACTOR, TODAY_TYPES,
     machineKind, defaultLoadUnloadSeconds, productKey, median, perPieceSeconds, buildLoadUnloadStats, resolveLoadUnload,
     dailyEstimate, actualDailyEstimate, formatDuration, loadUnloadLabel,
+    MACHINING_RATE_PER_MINUTE, machiningFee, dailyProductionValue,
     localParts, todayStartIso, todayStatusByProcess, todayStatusLabel,
   };
 });

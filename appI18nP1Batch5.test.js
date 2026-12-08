@@ -42,15 +42,15 @@ test("batch 5 form and preview/result UI use translation keys", () => {
   for (const key of keys.filter((key) => key.startsWith("report_form_"))) assert.match(index + app, new RegExp(`["']${key}["']`), `${key} not used`);
   for (const key of keys.filter((key) => key.startsWith("station_report_"))) assert.match(app, new RegExp(`["']${key}["']`), `${key} not used`);
   assert.match(app, /counter_rate_warning/);
-  assert.doesNotMatch(fs.readFileSync(path.join(root, "appUpdateCore.js"), "utf8"), /20261208-app-zh-p1-r10/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, "appUpdateCore.js"), "utf8"), /20261208-app-card-fee-r1/);
 });
 
 test("r6 version, deployment sequence, and index cache keys are synchronized", () => {
   const version = JSON.parse(fs.readFileSync(path.join(root, "version.json"), "utf8"));
   const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.deepEqual(version, { version: "20261208-app-zh-p1-r10", deploymentSequence: 20261208011 });
+  assert.deepEqual(version, { version: "20261208-app-card-fee-r1", deploymentSequence: 20261208012 });
   assert.doesNotMatch(index, /20261208-app-zh-p1-r4/);
-  assert.match(index, /<meta name="machtile-version" content="20261208-app-zh-p1-r10">/);
+  assert.match(index, /<meta name="machtile-version" content="20261208-app-card-fee-r1">/);
 });
 
 test("Traditional Chinese remains exact and preview interpolation is preserved", () => {
