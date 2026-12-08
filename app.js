@@ -29146,6 +29146,8 @@ async function machtileStationReportRetryPreview(code) {
   machtileRenderStationReportSurfaces();
 }
 
+const machtileStationReportPreviewEntering = new Set();
+
 async function machtileStationReportSubmitPreview(code, options = {}) {
   const core = machtileStationReportCore();
   const singleOrder = options.batch ? null : machtileSingleStationReportOrder(code);
@@ -29174,7 +29176,10 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
   if (!core) { block("智慧報工尚未載入，請重新整理後再試。"); return; }
   if (!context) { block("智慧報工缺少舊 MES 對照資料，本次未送出；請重新整理或通知主管。"); return; }
   if (machtileStationReportFlowBusy(flow)) { block(machtileTranslate("station_report_busy_feedback")); return; }
-  if (singleOrder) {
+  if (machtileStationReportPreviewEntering.has(code)) { block(machtileTranslate("station_report_busy_feedback")); return; }
+  machtileStationReportPreviewEntering.add(code);
+  try {
+    if (singleOrder) {
     const validationMessage = validateReportForm(activeReportType);
     const operatorMessage = machtileValidateOperatorSelection(code);
     if (validationMessage || operatorMessage) { block(validationMessage || operatorMessage); return; }
@@ -29307,7 +29312,10 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
       ? "智慧報工後端尚未同步；未建立正式報工。"
       : `${MACHTILE_STATION_REPORT_RESULT} ${error.message || ""}`;
   }
-  machtileRenderStationReportSurfaces();
+    machtileRenderStationReportSurfaces();
+  } finally {
+    machtileStationReportPreviewEntering.delete(code);
+  }
 }
 
 function machtileReportErrorMayBeUncertain(error) {
