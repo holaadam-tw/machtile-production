@@ -13045,7 +13045,7 @@ function machtileDispatchPoolRowMarkup(item, machine, { later = false } = {}) {
       <span>${escapeHtml(machtileTranslate("quantity_due_aps", { quantity: core.quantityText(item.quantity), due: core.dueText(item.due_date), start: core.plannedStartText(item.planned_start) }))}</span>
       <span class="pool-eligible">${escapeHtml(machtileTranslate("eligible_machines", { machines: eligible }))}${item.eligibleHere ? "" : escapeHtml(machtileTranslate("not_in_list", { machine: machine.name }))}</span></div></div>
       <button type="button" data-pool-claim="${escapeHtml(item.source_key)}" data-pool-machine="${escapeHtml(machineCode)}" ${disabled ? "disabled" : ""} aria-disabled="${disabled ? "true" : "false"}" title="${escapeHtml(reason)}">${busy && machtileDispatchPoolState.claimBusy === item.source_key ? machtileTranslate("claiming") : machtileTranslate("claim")}</button>
-      ${replace.visible ? `<button type="button" class="pool-replace-stopped-action" data-pool-replace-stopped="${escapeHtml(item.source_key)}" data-pool-machine="${escapeHtml(machineCode)}" ${!replace.enabled || busy ? "disabled" : ""} title="${escapeHtml(replace.reason)}">改掛此單（不關站）</button>` : ""}
+      ${replace.visible ? `<button type="button" class="pool-replace-stopped-action" data-pool-replace-stopped="${escapeHtml(item.source_key)}" data-pool-machine="${escapeHtml(machineCode)}" ${!replace.enabled || busy ? "disabled" : ""} title="${escapeHtml(replace.reason)}">${escapeHtml(machtileTranslate("pool_replace_stopped_button"))}</button>` : ""}
       ${canRelease ? `<button type="button" class="pool-release-action" data-pool-release="${escapeHtml(item.source_key)}" ${busy ? "disabled" : ""}>${busy && machtileDispatchPoolState.claimBusy === item.source_key ? machtileTranslate("release_claiming") : machtileTranslate("release_claim")}</button>` : ""}
       ${reason ? `<small class="pool-claim-reason">${escapeHtml(reason)}</small>` : ""}</li>`;
 }
@@ -13231,10 +13231,10 @@ async function machtileReplaceStoppedDispatchPool(sourceKey, machineCode) {
   if (!gate.enabled || !item || !current) return;
   const oldStep = Number(current.stationStep || current.processOrder || current.process_order || 0);
   const nextStep = Number(item.process_order || 0);
-  const warning = `目前掛：${current.id || "未提供"}${oldStep > 0 ? ` 第 ${oldStep} 道` : ""}\n將改掛：${item.work_order_no || "未提供"}${nextStep > 0 ? ` 第 ${nextStep} 道` : ""}\n\n原工單不會關站、不會入庫、數量不變。`;
+  const warning = `${machtileTranslate("pool_replace_current", { order: current.id || "未提供", step: oldStep > 0 ? ` 第 ${oldStep} 道` : "" })}\n${machtileTranslate("pool_replace_next", { order: item.work_order_no || "未提供", step: nextStep > 0 ? ` 第 ${nextStep} 道` : "" })}\n\n${machtileTranslate("pool_replace_unchanged")}`;
   if (!window.confirm(warning)) return;
   let uuid;
-  try { uuid = machtileStationCmdCore.newUuid(window.crypto); } catch { showToast("這台平板無法建立安全指令。", "error"); return; }
+  try { uuid = machtileStationCmdCore.newUuid(window.crypto); } catch { showToast(machtileTranslate("pool_secure_command_unavailable"), "error"); return; }
   machtileDispatchPoolState.claimBusy = sourceKey;
   try {
     await machtileStationCmdRunSubmission({ commandUuid: uuid, commandType: "claim_next", machineCode,
@@ -13242,7 +13242,7 @@ async function machtileReplaceStoppedDispatchPool(sourceKey, machineCode) {
       recordFields: { orderNo: item.work_order_no, step: nextStep, partNo: item.part_no || null, poolItemId: sourceKey, replaceStopped: true },
       startedAt: Date.now(), validateRow: row => machtileStationCmdRowIsThis(row, uuid),
       onError: ({ error }) => showToast(machtileDispatchPoolCore.claimErrorText(error), "error"),
-      onAccepted: () => { machtileCloseCardSelection(); showToast(machtilePickStartEnabled(machineCode) ? machtileTranslate("replace_stopped_sent_press_start") : "改掛指令已送出，工廠確認後會自動開工。", "success"); }
+      onAccepted: () => { machtileCloseCardSelection(); showToast(machtilePickStartEnabled(machineCode) ? machtileTranslate("replace_stopped_sent_press_start") : machtileTranslate("pool_replace_sent_auto_start"), "success"); }
     });
   } finally { machtileDispatchPoolState.claimBusy = ""; }
 }
@@ -16882,7 +16882,7 @@ async function machtileStationCmdOpen(type, code, returnFocus) {
   const pending = machtileStationCmd.pending[code];
   if (!gate.ok || (pending && !machtileStationCmdUnlocked(pending)) || machtileReturnClaimLocks(code) || (type === "start" && machtilePoolClaimContext(code, order).pending)) return;
   let uuid;
-  try { uuid = core.newUuid(window.crypto); } catch (error) { showToast("這台平板太舊，不能用 App 開工／停工，請改用電子紙"); return; }
+  try { uuid = core.newUuid(window.crypto); } catch (error) { showToast(machtileTranslate("station_cmd_old_tablet")); return; }
   const others = Number(machine?.cardOtherCount || 0);
   const isAdmin = core.isAdminActor(machtileActualRole(), machtileDepartmentAccess?.is_bridge === true);
   const actorRole = isAdmin ? "admin" : "operator";
@@ -17042,7 +17042,7 @@ function machtileStationCmdDailyStartHtml(sheet) {
     return `<section class="station-cmd-daily" data-station-cmd-daily>
         <label for="stationCmdDailyQty">${escapeHtml(core.DAILY_START_FIELD_LABEL)} <small>必填</small></label>
         <input id="stationCmdDailyQty" type="number" inputmode="numeric" min="0" step="1" required aria-required="true"${ds.error ? ' aria-invalid="true" aria-describedby="stationCmdDailyErr"' : ""} data-report-quantity data-station-cmd-daily-qty value="${escapeHtml(ds.value)}" autocomplete="off">
-        ${machtileStationCmdDailyStartReportHidden(sheet.code) ? "" : "<p>今天這台還沒記今日開工：照機台計數器填，按確認會一起記下來（只記錄，不改舊 MES）。</p>"}
+        ${machtileStationCmdDailyStartReportHidden(sheet.code) ? "" : `<p>${escapeHtml(machtileTranslate("station_cmd_daily_start_intro"))}</p>`}
         ${ds.gap ? `<div class="station-cmd-notice is-warn${config.startBackfillEnabled === true ? " station-cmd-start-backfill" : ""}" role="status" data-station-cmd-start-gap>${escapeHtml(machtileTranslate(config.startBackfillEnabled === true ? "start_backfill_confirm" : "start_qty_gap_warning", ds.gap))}</div>` : ""}
         ${config.startBackfillEnabled === true && ds.less ? `<p class="station-cmd-notice is-warn" role="status" data-station-cmd-start-less>${escapeHtml(machtileTranslate("start_qty_less_warning"))}</p>` : ""}
         ${config.startBackfillEnabled === true && ds.reportedVerified !== true ? `<p class="station-cmd-notice is-warn" role="status" data-station-cmd-start-unavailable>${escapeHtml(machtileTranslate("start_backfill_unavailable"))}</p>` : ""}
@@ -17057,12 +17057,12 @@ function machtileStationCmdDailyStartHtml(sheet) {
   if (ds.state === "absent") {
     return `<div class="station-cmd-notice is-warn" role="alert" data-station-cmd-daily-state="absent">
         <p style="margin:0">${escapeHtml(core.DAILY_START_ABSENT_TEXT)}</p>
-        <button type="button" class="station-cmd-secondary" style="margin-top:8px;min-height:48px;width:100%" data-station-cmd-daily-resend>重送今日開工（數量 ${escapeHtml(String(ds.qty))}）</button>
+        <button type="button" class="station-cmd-secondary" style="margin-top:8px;min-height:48px;width:100%" data-station-cmd-daily-resend>${escapeHtml(machtileTranslate("station_cmd_daily_resend", { quantity: ds.qty }))}</button>
       </div>`;
   }
-  const text = ds.state === "saving" || ds.state === "awaitAck" ? "儲存中…" : "已記錄";
+  const text = machtileTranslate(ds.state === "saving" || ds.state === "awaitAck" ? "station_cmd_saving" : "station_cmd_recorded");
   const tone = ds.state === "saved" ? "is-ok" : "is-wait";
-  return `<p class="station-cmd-daily-line ${tone}" role="status" data-station-cmd-daily-state="${escapeHtml(ds.state)}">今日開工數量 ${escapeHtml(String(ds.qty))}：${escapeHtml(text)}</p>`;
+  return `<p class="station-cmd-daily-line ${tone}" role="status" data-station-cmd-daily-state="${escapeHtml(ds.state)}">${escapeHtml(machtileTranslate("station_cmd_daily_qty_status", { quantity: ds.qty, status: text }))}</p>`;
 }
 
 // 要寫的今日開工（數量＋那道工序＋固定的 report_uuid）。report_uuid 由（租戶、機台、工序、台灣日期、開工指令 uuid）算出，
@@ -26615,7 +26615,7 @@ function openReport(orderId, options = {}) {
   if (!orderId && machineName) orderId = machtileCardOrderForMachine(machineName)?.id || "";
   activeReportReturnDetailOrderId = options.returnDetailOrderId || "";
   if (machineName && !isReportableMachineName(machineName)) {
-    showToast("未排機不產生報工入口，請先指派實際機台");
+    showToast(machtileTranslate("report_unassigned_entry"));
     return;
   }
   const orderById = machineName
@@ -26623,14 +26623,14 @@ function openReport(orderId, options = {}) {
       && (!options.processId || item.processId === options.processId))
     : state.workOrders.find((item) => item.id === orderId);
   if (options.processId && !orderById) {
-    showToast("這道工序已不在此機台，請重新整理後再報工");
+    showToast(machtileTranslate("report_process_moved"));
     return;
   }
   // Off-station orders (old MES moved them off this machine) are not picked for a machine QR/report.
   const orderByMachine = machineName ? machtileCardOrderForMachine(machineName) : null;
   const order = orderById || orderByMachine || (!machineName ? selectedOrder || state.workOrders[0] : null);
   if (order && !isOrderReportable(order)) {
-    showToast("這張工單尚未指派機台，不能開啟報工入口");
+    showToast(machtileTranslate("report_order_unassigned"));
     return;
   }
   const reportMachine = order?.machine || machineName;
@@ -26645,8 +26645,8 @@ function openReport(orderId, options = {}) {
   } else if (machineName) {
     selectedOrder = null;
     $("#reportMachine").textContent = machineName;
-    $("#reportPart").textContent = "尚未指派工單";
-    $("#reportWorkNo").textContent = "待指派";
+    $("#reportPart").textContent = machtileTranslate("report_part_unassigned");
+    $("#reportWorkNo").textContent = machtileTranslate("report_pending_assignment");
   }
   setReportType(availableType);
   if (config.reportTotalSemanticsEnabled === true && ["noon", "finish"].includes(availableType)) void machtileRefreshReportTotalState(order, { prefill: true });
@@ -30952,10 +30952,10 @@ async function submitPauseReport(reason) {
 
 async function handlePauseReport() {
   if (!selectedOrder) {
-    showToast("此機台尚未指派工單，無法暫停加工。");
+    showToast(machtileTranslate("pause_order_unassigned"));
     return;
   }
-  const reason = window.prompt("請輸入暫停原因，例如：換刀、待料、量測、機台異音");
+  const reason = window.prompt(machtileTranslate("pause_reason_prompt"));
   if (!reason?.trim()) return;
   try {
     const pauseResult = await submitPauseReport(reason.trim());
@@ -30965,12 +30965,12 @@ async function handlePauseReport() {
     closeReport();
     renderAll();
     showToast(
-      !pauseResult.wroteCloud ? "已標記暫停加工"
-        : pauseResult.queuedOffline ? "已排入待送：暫停加工，連線後自動送出"
-        : "已寫入 Supabase：暫停加工"
+      !pauseResult.wroteCloud ? machtileTranslate("pause_marked")
+        : pauseResult.queuedOffline ? machtileTranslate("pause_queued")
+        : machtileTranslate("pause_written")
     );
   } catch (error) {
-    showToast(`暫停失敗：${error.message}`);
+    showToast(machtileTranslate("pause_failed", { message: error.message }));
   }
 }
 
@@ -31622,12 +31622,12 @@ function bindEvents() {
   const machtileReportFormSubmit = async (event) => {
     machtileClearReportSubmitError();
     if (!selectedOrder) {
-      machtileShowReportSubmitError("此機台尚未指派工單，請先由主管排入工單。");
+      machtileShowReportSubmitError(machtileTranslate("report_submit_order_unassigned"));
       return;
     }
     if (machtileReturnClaimBlockMessage(selectedOrder.machine)) { machtileShowReportSubmitError(machtileReturnClaimBlockMessage(selectedOrder.machine)); return; }
     if (config.reportTotalSemanticsEnabled === true && activeReportType === "finish" && $("#completedQty")?.value.trim() === "") {
-      machtileShowReportSubmitError("請輸入機台顯示總數。");
+      machtileShowReportSubmitError(machtileTranslate("report_submit_total_required"));
       return;
     }
     if (config.reportTotalSemanticsEnabled === true && ["noon", "finish"].includes(activeReportType)) {
@@ -31652,7 +31652,7 @@ function bindEvents() {
       } else if (machtileSingleStationReportActive()) {
         await machtileStationReportSubmitPreview(String(selectedOrder.machine || "").trim().toUpperCase());
       } else {
-        machtileShowReportSubmitError("智慧報工 guard 尚未載入；本次未送出任何報工。");
+        machtileShowReportSubmitError(machtileTranslate("report_guard_not_loaded"));
       }
       return;
     }
@@ -31722,9 +31722,9 @@ function bindEvents() {
       const qtyText = meta.needsQty ? `：良品 ${completed} 件，不良 ${defects} 件` : "";
       const fileText = result.uploaded ? `，附件 ${result.uploaded} 個` : result.uploadFailed ? "，附件待補" : "";
       showToast(
-        !result.wroteCloud ? `已送出示範${meta.label}${qtyText}`
-          : result.queuedOffline ? `已排入待送${meta.label}${qtyText}，連線後自動送出`
-          : `已寫入 Supabase ${meta.label}${qtyText}${fileText}`
+        !result.wroteCloud ? machtileTranslate("report_demo_sent", { label: meta.label, quantity: qtyText })
+          : result.queuedOffline ? machtileTranslate("report_queued", { label: meta.label, quantity: qtyText })
+          : machtileTranslate("report_written", { label: meta.label, quantity: qtyText, file: fileText })
       );
       // Suggestion only (owner 2026-09-24): who should look at this, how urgent. Runs after
       // the report is safely written; a failure here changes nothing about the report.
@@ -31736,7 +31736,7 @@ function bindEvents() {
           .then((label) => { if (label) showToast(`AI 建議：${label}`); });
       }
     } catch (error) {
-      showToast(`回報失敗：${error.message}`);
+      showToast(machtileTranslate("report_failed", { message: error.message }));
     }
   };
 }
@@ -31949,7 +31949,7 @@ function applyInitialRoute() {
     const orderNo = params.get("wo") || "";
     switchView("dashboard");
     if (!isReportableMachineName(machineName)) {
-      showToast("未排機沒有報工 QR，請先在工單指派實際機台");
+      showToast(machtileTranslate("report_qr_unassigned"));
       return;
     }
     openReport(orderNo, { routeMode: true, machine: machineName, reportType: params.get("type") || "dailyStart" });
