@@ -5,7 +5,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const root = __dirname;
-const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+const app = fs.readFileSync(path.join(root, "app.js"), "utf8").replace(/\r\n/g, "\n");
 const i18nSource = fs.readFileSync(path.join(root, "i18n.js"), "utf8");
 const classificationKeys = [
   ["feedback_reported_quantity_changed", "simple_block_changed"],
