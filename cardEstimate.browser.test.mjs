@@ -261,7 +261,8 @@ console.log("== 手機（Pixel 7）==");
   const { context, page, errors } = await newPage(browser, devices["Pixel 7"], be);
   await waitLoaded(page);
   const a01 = cardOf(page, "A01");
-  const grid = async (code) => cardOf(page, code).locator(".cycle-mini-grid").innerText();
+  // owner 2026-12-09 21:5x：每日達成搬到上排（.machine-metrics），下排＝加工時間｜基準差異｜交期 → 兩排一起讀
+  const grid = async (code) => (await cardOf(page, code).locator(".machine-metrics").innerText()) + " | " + (await cardOf(page, code).locator(".cycle-mini-grid").innerText());
 
   console.log("-- 每日估算 --");
 // 車床卡片（owner 2026-12-08 晚）：每日那格只放一行「實際 N 件／理論 N 件，達成 N%」＋紅綠燈；
@@ -270,6 +271,19 @@ console.log("== 手機（Pixel 7）==");
 ok(/\d\d\/\d\d 實際 100 件／理論 255 件，達成 39%/.test(await grid("A01")) && !(await grid("A01")).includes("實際 90 件") && await cardOf(page, "A01").locator("[data-actual-compare=\"39\"].is-bad").count() === 1, "A01：最近整天 100／255 ＝ 39%（紅），不顯示平均 90", await grid("A01"));
 const a01Daily = await cardOf(page, "A01").locator(".cycle-daily-estimate").innerText();
 ok(!/8小時|11小時|上下料|實際約|產值|加工費/.test(await grid("A01")), "A01 卡片：8h／11h、上下料、實際約、加工費、產值都拿掉了", await grid("A01"));
+// owner 2026-12-09 21:5x 照建議：基準差異保留一格；慢 >8% 紅字⚠；算不出來寫「還沒有比較」不放「-」
+ok((await grid("A01")).includes("基準差異") && (await cardOf(page, "A01").locator(".cycle-mini-grid").innerText()).includes("交期") && (await cardOf(page, "A01").locator(".machine-metrics").innerText()).includes("每日達成"), "上排＝完成進度｜每日達成；下排有基準差異＋交期", await grid("A01"));
+const baselineCells = await page.evaluate(() => ({
+  slow: machtileCardBaselineCellHtml({ baselineCycleSec: 150 }, 12),
+  slower: machtileCardBaselineCellHtml({ baselineCycleSec: 150 }, 5),
+  faster: machtileCardBaselineCellHtml({ baselineCycleSec: 150 }, -10),
+  same: machtileCardBaselineCellHtml({ baselineCycleSec: 150 }, 0),
+  none: machtileCardBaselineCellHtml({}, null),
+}));
+ok(baselineCells.slow.includes("is-slow") && baselineCells.slow.includes("⚠ 慢 12%") && baselineCells.slow.includes("以前 2分30秒"), "慢 12% → 紅字⚠＋以前平均", baselineCells.slow);
+ok(baselineCells.slower.includes("is-slower") && baselineCells.slower.includes("慢 5%") && !baselineCells.slower.includes("⚠"), "慢 5% → 黃字、沒有⚠", baselineCells.slower);
+ok(baselineCells.faster.includes("快 10%") && baselineCells.same.includes("和以前一樣"), "快 10%／一樣", baselineCells.faster + baselineCells.same);
+ok(baselineCells.none.includes("還沒有比較") && !/<strong[^>]*>-<\/strong>/.test(baselineCells.none), "算不出來 → 還沒有比較，不放「-」", baselineCells.none);
 const a01TodayLines = (await cardOf(page, "A01").locator("[data-actual-today]").count()) ? 1 : 0;
 ok(a01Daily.trim().split(/\n+/).filter(Boolean).length === 2 + a01TodayLines, "A01 每日那格：標題＋一行（今天有報才多一行灰字）", a01Daily);
 ok(/\d\d\/\d\d 實際 196 件／理論 247 件，達成 79%/.test(await grid("A04")) && await cardOf(page, "A04").locator("[data-actual-compare=\"79\"].is-warn").count() === 1, "A04：只有 1 個整天 → 標 1 天並算 79%（黃）", await grid("A04"));
@@ -301,7 +315,7 @@ ok(!/8小時|11小時|上下料/.test(await grid("A04")), "A04 卡片：8h／11h
     machtileCardState.dailyActualByKey = new Map([[key, { average: 33, days: [{ date: "2026-12-07", qty: 30 }, { date: "2026-12-06", qty: 36 }] }]]);
     try {
       const machine = state.machines.find((m) => String(m.code || m.name).toUpperCase() === "B03");
-      return machtileCardCycleGrid(machine, order, getProgramProfile(order), null, 33);
+      return machtileCardDailyCell(machine, order, getProgramProfile(order), 33);
     } finally { machtileCardState.dailyActualByKey = saved; }
   });
   ok(millActual.includes("實際約 33 個／天（近 2 天平均）") && !millActual.includes("達成"), "B03 銑床有實績 → 照舊顯示實際約 33 個／天、沒有達成％", millActual);
@@ -473,7 +487,7 @@ console.log("== 讀取失敗 → 退回原本的顯示 ==");
   ok(/^(?:30|31) 分鐘前$/.test(footA01), "A01 底部退回原本的「最後回報」（容許跨分鐘邊界）", footA01);
   ok(footA02 === "尚未回報", "A02 底部退回原本的「尚未回報」", footA02);
   ok(await page.locator(".card-today-status").count() === 0, "沒有任何今日狀態標籤");
-  const g = await cardOf(page, "A01").locator(".cycle-mini-grid").innerText();
+  const g = await cardOf(page, "A01").locator(".machine-metrics").innerText();
 ok(g.includes("新工序，還沒有報工") && !g.includes("0%"), "樣本讀不到 → 車床卡片寫新工序還沒有報工、不顯示 0%", g);
   ok(realErrors(errors).length === 0, "頁面沒有壞（沒有 JS 錯誤）", realErrors(errors).join(" | "));
   await page.screenshot({ path: path.join(outDir, "07-phone-read-failed.png"), fullPage: true });
@@ -500,7 +514,7 @@ console.log("== 平板（iPad 810×1080）==");
   await page.waitForFunction(() => !document.getElementById("cardMachineTimeSheet")?.classList.contains("is-open"), null, { timeout: 15000 });
   const s = be.calls[0]?.p_payload;
   ok(s && s.cycle_time_seconds === 570 && s.completed_qty === 0 && s.started_at === progress[id(306)].last_report_at && s.ended_at === s.started_at, "B03：0／0、570 秒、起訖＝上一筆報工", JSON.stringify(s));
-  const g = await cardOf(page, "B03").locator(".cycle-mini-grid").innerText();
+  const g = (await cardOf(page, "B03").locator(".cycle-mini-grid").innerText()) + " | " + (await cardOf(page, "B03").locator(".machine-metrics").innerText());
   ok(g.includes("9分30秒") && g.match(/每日估算\s*\n?\s*34 件/), "B03 卡片更新：25800 ÷（570＋180）＝ 34", g);
   await cardOf(page, "B03").screenshot({ path: path.join(outDir, "10-tablet-card-b03-saved.png") });
   ok(realErrors(errors).length === 0, "平板沒有 JS 錯誤", realErrors(errors).join(" | "));
