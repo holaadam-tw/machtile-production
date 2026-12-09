@@ -203,7 +203,8 @@
   // 整天開工＝那天第一筆報工的開始時間在中午 12:00 前；今天還沒做完不算。至少 2 天才給數字。
   // 原本用「每筆報工起訖時間 ÷ 件數」換算，區間含午休／加班空檔，A01 只算出 59（實際 12/7 做 107 件）。
   const ACTUAL_DAILY_LOOKBACK_DAYS = 14;
-  const ACTUAL_DAILY_MIN_DAYS = 2;
+  const ACTUAL_DAILY_STABLE_MIN_DAYS = 2;
+  const ACTUAL_DAILY_DISPLAY_MIN_DAYS = 1;
   const FULL_DAY_FIRST_START_BEFORE = "12:00";
   const CYCLE_CHECK_SLOW_FACTOR = 1.5;
   function buildDailyActualStats(reports, keyOfProcess, nowMs = Date.now()) {
@@ -215,6 +216,7 @@
     const today = localParts(new Date(nowMs).toISOString())?.date;
     const since = nowMs - ACTUAL_DAILY_LOOKBACK_DAYS * 86400000;
     const byKeyDay = new Map();
+    const todayByKey = new Map();
     (Array.isArray(reports) ? reports : []).forEach((r) => {
       const qty = (Number(r?.completed_qty) || 0) + (Number(r?.defect_qty) || 0);
       if (!(qty > 0) || !r?.process_id) return;
@@ -223,7 +225,11 @@
       const endMs = Date.parse(endAt || "");
       if (!key || !Number.isFinite(endMs) || endMs < since) return;
       const end = localParts(endAt);
-      if (!end || end.date === today) return;
+      if (!end) return;
+      if (end.date === today) {
+        todayByKey.set(key, (todayByKey.get(key) || 0) + qty);
+        return;
+      }
       const start = r.started_at ? localParts(r.started_at) : null;
       const startTime = start && start.date === end.date ? start.time : "00:00";
       const k = `${key}\u0000${end.date}`;
@@ -235,14 +241,19 @@
     const stats = new Map();
     byKeyDay.forEach((d) => {
       if (!(d.firstStart < FULL_DAY_FIRST_START_BEFORE)) return;
-      const e = stats.get(d.key) || { days: [], total: 0 };
+      const e = stats.get(d.key) || { key: d.key, days: [], total: 0 };
       e.days.push({ date: d.date, qty: d.qty });
       e.total += d.qty;
       stats.set(d.key, e);
     });
     stats.forEach((e) => {
       e.days.sort((a, b) => (a.date < b.date ? -1 : 1));
-      e.average = e.days.length >= ACTUAL_DAILY_MIN_DAYS ? Math.round(e.total / e.days.length) : null;
+      e.average = e.days.length >= ACTUAL_DAILY_DISPLAY_MIN_DAYS ? Math.round(e.total / e.days.length) : null;
+      e.singleDay = e.days.length === ACTUAL_DAILY_DISPLAY_MIN_DAYS;
+      e.todayQty = todayByKey.get(e.key) || 0;
+    });
+    todayByKey.forEach((todayQty, key) => {
+      if (!stats.has(key)) stats.set(key, { key, days: [], total: 0, average: null, singleDay: false, todayQty });
     });
     return stats;
   }
@@ -451,7 +462,7 @@
   }
 
   return {
-    WORK_MINUTES_PER_DAY, WORK_MINUTES_BY_KIND, workMinutesFor, buildDailyActualStats, buildCycleTimeHistory, buildDailyCycleChecks, ACTUAL_DAILY_MIN_DAYS, CYCLE_CHECK_SLOW_FACTOR, NOON_MINUTES, DEFAULT_LOAD_UNLOAD_SECONDS, KIND_LABEL, MIN_SAMPLES, MAX_PER_PIECE_SECONDS, MAX_LOAD_UNLOAD_FACTOR, TODAY_TYPES,
+    WORK_MINUTES_PER_DAY, WORK_MINUTES_BY_KIND, workMinutesFor, buildDailyActualStats, buildCycleTimeHistory, buildDailyCycleChecks, ACTUAL_DAILY_STABLE_MIN_DAYS, ACTUAL_DAILY_DISPLAY_MIN_DAYS, CYCLE_CHECK_SLOW_FACTOR, NOON_MINUTES, DEFAULT_LOAD_UNLOAD_SECONDS, KIND_LABEL, MIN_SAMPLES, MAX_PER_PIECE_SECONDS, MAX_LOAD_UNLOAD_FACTOR, TODAY_TYPES,
     machineKind, defaultLoadUnloadSeconds, productKey, median, perPieceSeconds, buildLoadUnloadStats, resolveLoadUnload,
     dailyEstimate, actualDailyEstimate, formatDuration, loadUnloadLabel,
     MACHINING_RATE_PER_MINUTE, machiningFee, dailyProductionValue, LATHE_SHIFT_HOURS, FIXED_LOAD_UNLOAD_KINDS, shiftEstimates,

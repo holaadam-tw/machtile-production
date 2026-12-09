@@ -21544,6 +21544,15 @@ function machtileCapacityTableHtml(machines) {
     ? `<td class="is-missing"${attr}>—</td>`
     : `<td${attr}>${escapeHtml(num(v))}${unit}</td>`);
   const pctCell = (pct, tone) => `<td class="capacity-pct is-${tone}" data-capacity-pct="${pct === null ? "none" : pct}">${pct === null ? "—" : `${pct}%`}</td>`;
+  const actualCell = (u) => {
+    if (u.actual) {
+      const suffix = u.singleDay ? " 件（1 天）" : " 件";
+      const title = u.singleDay ? "只有 1 個整天" : `近 ${u.actualDays.length} 天平均`;
+      return `<td data-capacity-actual title="${escapeHtml(title)}">${escapeHtml(num(u.actual))}${suffix}</td>`;
+    }
+    const text = u.todayQty > 0 ? `今天已報 ${num(u.todayQty)} 件` : "新工序，還沒有報工";
+    return `<td class="is-missing" data-capacity-actual title="新工序，不計達成率">${escapeHtml(text)}</td>`;
+  };
   const body = rows.map((r) => {
     const u = r.util;
     const partNo = r.order?.partNo || r.order?.part || "";
@@ -21555,7 +21564,7 @@ function machtileCapacityTableHtml(machines) {
             ${u.cycleSec ? `<td>${escapeHtml(formatSeconds(u.cycleSec))}</td>` : `<td class="is-missing">${r.order ? "未填" : "—"}</td>`}
             ${td(u.shift8?.qty ?? null, " 件", " data-capacity-8h")}
             ${td(u.full?.qty ?? null, " 件", " data-capacity-11h")}
-            ${td(u.actual ?? null, " 件", ` data-capacity-actual${u.actualDays?.length ? ` title="近 ${u.actualDays.length} 天平均"` : ""}`)}
+            ${actualCell(u)}
             ${pctCell(u.pct ?? null, u.tone || "missing")}
             ${td(u.fee?.fee ?? null, " 元", u.fee ? ` data-capacity-fee title="${escapeHtml(machtileTranslate("card_machining_fee_formula", { minutes: u.fee.minutes, rate: u.fee.rate, raw: u.fee.raw, fee: u.fee.fee }))}"` : "")}
             ${td(u.value8 ?? null, " 元", " data-capacity-value8")}
@@ -21593,8 +21602,8 @@ function machtileCapacityTableHtml(machines) {
       <details class="analytics-formula">
         <summary>公式與口徑</summary>
         <p>8h／11h 件數 ＝ 8 小時／11 小時 ÷（機台加工時間＋上下料 1 分）。</p>
-        <p>實際／天 ＝ 同產品＋工序近 14 天「整天開工」日子（第一筆報工中午前開始）每天實報件數（良品＋不良）的平均，至少 2 天才給數字。</p>
-        <p>達成% ＝ 實際 ÷ 11h 件數；≥90% 綠、≥70% 黃、其他紅；沒有實際資料寫「—」，不算 0%。合計的達成% 只算有實際資料的機台。</p>
+        <p>實際／天 ＝ 同產品＋工序近 14 天「整天開工」日子（第一筆報工中午前開始）每天實報件數（良品＋不良）的平均；只有 1 天時會標明「1 天」。0 個整天時只顯示今天已報件數，不併入平均。</p>
+        <p>達成% ＝ 實際 ÷ 11h 件數；≥90% 綠、≥70% 黃、其他紅；0 個整天不算達成率，也不顯示 0%。合計的達成% 只算有整天實際資料的機台。</p>
         <p>加工費 ＝ 機台加工時間進位到整分 × 6 元，再進位到 5 元；產值 ＝ 件數 × 加工費。</p>
         <p>加工時間履歷 ＝ 同產品＋工序跨工單、跨機台歷次填寫值，依填寫時間排列；填寫人對不到時寫「沒記錄」。</p>
         <p>每天實際每件 ＝ 同一機台同一天第一筆開始到最後一筆結束，扣 12:00–13:00 午休，再除以良品＋不良；今天不算。比較時使用該日 23:59:59 前最後一次填寫的機台加工時間。中間停機／空檔也會算進去，所以黃燈可能是停機不是時間填錯。小於加工時間標紅，大於（加工時間＋60 秒）× 1.5 標黃，其餘標綠；起訖不全寫「無法判斷」。</p>
@@ -32494,13 +32503,13 @@ function machtileCardCycleGrid(machine, order, profile, delta, dailyQty) {
 function machtileCardActualDailyHtml(order) {
   const key = order ? machtileOrderProductKey(order) : null;
   const stats = key ? machtileCardState.dailyActualByKey.get(key) || null : null;
-  if (!stats?.average) return "";
+  if (!stats?.average || stats.days.length < 2) return "";
   return `<small class="cycle-actual-daily" data-actual-days="${stats.days.length}" title="${escapeHtml(stats.days.map((d) => `${d.date.slice(5)} ${d.qty} 件`).join("、"))}">實際約 ${stats.average} 個／天（近 ${stats.days.length} 天平均）</small>`;
 }
 
 // 車床的理論／實際（卡片和「產能利用率」表共用同一份算法，數字才會一致）；不是車床 → null。
 //   理論＝cardEstimateCore.shiftEstimates（8 小時／11 小時，上下料固定 1 分）；達成％對 11 小時。
-//   實際＝近 14 天整天開工日的每天實報件數平均（buildDailyActualStats）；沒有資料 → actual null，不當 0。
+//   實際＝近 14 天整天開工日的每天實報件數平均（buildDailyActualStats）；1 天可顯示但標明，0 天不算達成率。
 function machtileLatheUtilization(machine, order, profile) {
   const core = machtileCardEstimateCore();
   if (!core || core.machineKind(machine) !== "lathe") return null;
@@ -32511,13 +32520,14 @@ function machtileLatheUtilization(machine, order, profile) {
   const key = order ? machtileOrderProductKey(order) : null;
   const stats = key ? machtileCardState.dailyActualByKey.get(key) || null : null;
   const actual = stats?.average || null;
+  const todayQty = stats?.todayQty || 0;
   const full = shifts ? shifts[shifts.length - 1] : null;
   const pct = full && actual ? Math.round((actual / full.qty) * 100) : null;
   const tone = pct === null ? "missing" : pct >= 90 ? "good" : pct >= 70 ? "warn" : "bad";
   const fee = cycleSec && core.machiningFee ? core.machiningFee(cycleSec, "lathe") : null;
   const valueOf = (qty) => (fee && qty ? core.dailyProductionValue(qty, fee.fee) : null);
   return {
-    cycleSec, shifts, full, actual, actualDays: stats?.days || [], pct, tone, fee,
+    cycleSec, shifts, full, actual, actualDays: stats?.days || [], singleDay: stats?.singleDay === true, todayQty, pct, tone, fee,
     shift8: shifts ? shifts[0] : null,
     value8: shifts ? valueOf(shifts[0].qty) : null,
     value11: full ? valueOf(full.qty) : null,
@@ -32529,9 +32539,13 @@ function machtileLatheUtilization(machine, order, profile) {
 //   沒有實際資料 → is-missing 灰字寫明，不顯示 0%。
 function machtileCardActualCompareHtml(util) {
   if (!util?.full) return "";
-  if (!util.actual) return `<strong class="cycle-actual-compare is-missing" data-actual-compare="none">${escapeHtml(machtileTranslate("card_actual_compare_none"))}</strong>`;
-  const title = util.actualDays.map((d) => `${d.date.slice(5)} ${d.qty} 件`).join("、");
-  return `<strong class="cycle-actual-compare is-${util.tone}" data-actual-compare="${util.pct}" title="${escapeHtml(title)}">${escapeHtml(machtileTranslate("card_actual_compare", { actual: util.actual, hours: util.full.hours, theory: util.full.qty, pct: util.pct }))}</strong>`;
+  if (!util.actual) {
+    const key = util.todayQty > 0 ? "card_actual_today" : "card_actual_new_none";
+    return `<strong class="cycle-actual-compare is-missing" data-actual-compare="none">${escapeHtml(machtileTranslate(key, { actual: util.todayQty }))}</strong>`;
+  }
+  const title = `${util.singleDay ? "只有 1 個整天：" : ""}${util.actualDays.map((d) => `${d.date.slice(5)} ${d.qty} 件`).join("、")}`;
+  const key = util.singleDay ? "card_actual_compare_single" : "card_actual_compare";
+  return `<strong class="cycle-actual-compare is-${util.tone}" data-actual-compare="${util.pct}" title="${escapeHtml(title)}">${escapeHtml(machtileTranslate(key, { actual: util.actual, hours: util.full.hours, theory: util.full.qty, pct: util.pct }))}</strong>`;
 }
 
 // ---- 小框 ----
