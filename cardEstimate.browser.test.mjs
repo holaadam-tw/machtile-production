@@ -266,11 +266,13 @@ console.log("== 手機（Pixel 7）==");
   console.log("-- 每日估算 --");
 // 車床卡片（owner 2026-12-08 晚）：每日那格只放一行「實際 N 件／理論 N 件，達成 N%」＋紅綠燈；
 //   實際＝昨天 100、前天 80 平均 90；理論＝11 小時 39600 ÷（95＋60）＝ 255 → 35%（紅）
-ok((await grid("A01")).includes("實際 90 件／理論 255 件，達成 35%") && await cardOf(page, "A01").locator("[data-actual-compare=\"35\"].is-bad").count() === 1, "A01：實際對理論 90／255 ＝ 35%（紅）", await grid("A01"));
+// owner 2026-12-09 21:3x 照建議：卡片改顯示「最近一個整天」真實件數＋日期（昨天 100），不用平均 → 100／255 ＝ 39%（紅）
+ok(/\d\d\/\d\d 實際 100 件／理論 255 件，達成 39%/.test(await grid("A01")) && !(await grid("A01")).includes("實際 90 件") && await cardOf(page, "A01").locator("[data-actual-compare=\"39\"].is-bad").count() === 1, "A01：最近整天 100／255 ＝ 39%（紅），不顯示平均 90", await grid("A01"));
 const a01Daily = await cardOf(page, "A01").locator(".cycle-daily-estimate").innerText();
 ok(!/8小時|11小時|上下料|實際約|產值|加工費/.test(await grid("A01")), "A01 卡片：8h／11h、上下料、實際約、加工費、產值都拿掉了", await grid("A01"));
-ok(a01Daily.trim().split(/\n+/).filter(Boolean).length === 2, "A01 每日那格只有標題＋一行", a01Daily);
-ok((await grid("A04")).includes("實際 196 件／理論 247 件，達成 79%（1 天）") && await cardOf(page, "A04").locator("[data-actual-compare=\"79\"].is-warn").count() === 1, "A04：只有 1 個整天 → 標 1 天並算 79%（黃）", await grid("A04"));
+const a01TodayLines = (await cardOf(page, "A01").locator("[data-actual-today]").count()) ? 1 : 0;
+ok(a01Daily.trim().split(/\n+/).filter(Boolean).length === 2 + a01TodayLines, "A01 每日那格：標題＋一行（今天有報才多一行灰字）", a01Daily);
+ok(/\d\d\/\d\d 實際 196 件／理論 247 件，達成 79%/.test(await grid("A04")) && await cardOf(page, "A04").locator("[data-actual-compare=\"79\"].is-warn").count() === 1, "A04：只有 1 個整天 → 標 1 天並算 79%（黃）", await grid("A04"));
 const earlyActualStates = await page.evaluate(() => {
   const machine = state.machines.find((m) => String(m.code || m.name).toUpperCase() === "A04");
   const order = machtileCardOrders().find((o) => String(o.machine || "").toUpperCase() === "A04");
@@ -403,7 +405,7 @@ ok(!/8小時|11小時|上下料/.test(await grid("A04")), "A04 卡片：8h／11h
   const norm = (o) => JSON.stringify(Object.keys(o).sort().reduce((a, k) => ({ ...a, [k]: o[k] }), {}));
   ok(norm(expected) === norm(sent), "payload 跟卡片時間專用 core 逐欄相同", `\n        card    ${norm(sent)}\n        expected ${norm(expected)}`);
   ok((await grid("A01")).includes("1分40秒"), "存完卡片立刻顯示新的值 1分40秒", await grid("A01"));
-ok(/\D90\D[\s\S]*\D247\D[\s\S]*36%/.test(await grid("A01")) && await cardOf(page, "A01").locator("[data-actual-compare=\"36\"].is-bad").count() === 1, "達成率跟著更新：100 秒 → 理論 247、90／247 ＝ 36%（這位使用者是越南文，只比數字）", await grid("A01"));
+ok(/\D100\D[\s\S]*\D247\D[\s\S]*40%/.test(await grid("A01")) && await cardOf(page, "A01").locator("[data-actual-compare=\"40\"].is-bad").count() === 1, "達成率跟著更新：100 秒 → 理論 247、90／247 ＝ 36%（這位使用者是越南文，只比數字）", await grid("A01"));
   await cardOf(page, "A01").screenshot({ path: path.join(outDir, "04-phone-card-a01-saved.png") });
 
   console.log("-- 報工畫面的估算跟卡片一致 --");

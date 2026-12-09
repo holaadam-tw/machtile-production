@@ -12134,6 +12134,7 @@ body .machtile-session-badge .machtile-session-toggle {
 .cycle-actual-compare.is-warn { color: #a15c00; }
 .cycle-actual-compare.is-bad { color: #c62828; }
 .cycle-actual-compare.is-missing { color: #6b7280; font-size: 12px; font-weight: 600; }
+.cycle-daily-estimate .cycle-actual-today { display: block; color: #6b7280; font-size: 12px; font-weight: 600; }
 .card-today-status { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
 .card-today-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
 .card-today-status.is-started { color: var(--green-strong); }

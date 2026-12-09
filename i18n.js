@@ -310,7 +310,7 @@
       order_detail_time: "時間",
       order_detail_machine: "機台",
       order_detail_person: "人",
-      order_detail_quantity: "件數",
+      order_detail_quantity: "件數", order_detail_day_total: "當日累計",
       order_detail_source: "來源",
       order_detail_source_tablet: "平板",
       order_detail_qty_value: "良品 {{good}} · 不良 {{bad}}",
@@ -462,7 +462,7 @@
       finish_total_help: "填這一道從頭到尾的良品總數；系統只補報尚未回報的差額。",
       counter_qty_help: "報工請照機台計數器填累計數量",
       finish_work_hint: "開啟完工回報；目前不直接關閉舊 MES 工站",
-      card_machining_fee: "加工費 {{fee}} 元", card_machining_fee_formula: "{{minutes}} 分 × {{rate}} 元 ＝ {{raw}} 元，進位到 {{fee}} 元", card_daily_value: "每日產值約 {{value}} 元", card_shift_estimate: "{{hours}}小時 {{qty}} 件", card_shift_value: "{{hours}}小時產值約 {{value}} 元", card_actual_compare: "實際 {{actual}} 件／理論 {{theory}} 件，達成 {{pct}}%", card_actual_compare_single: "實際 {{actual}} 件／理論 {{theory}} 件，達成 {{pct}}%（1 天）", card_actual_today: "今天已報 {{actual}} 件（新工序）", card_actual_new_none: "新工序，還沒有報工", card_actual_compare_none: "實際：近 14 天還沒有整天報工", card_actual_value: "實際產值約 {{value}} 元",
+      card_machining_fee: "加工費 {{fee}} 元", card_machining_fee_formula: "{{minutes}} 分 × {{rate}} 元 ＝ {{raw}} 元，進位到 {{fee}} 元", card_daily_value: "每日產值約 {{value}} 元", card_shift_estimate: "{{hours}}小時 {{qty}} 件", card_shift_value: "{{hours}}小時產值約 {{value}} 元", card_actual_compare: "{{date}} 實際 {{actual}} 件／理論 {{theory}} 件，達成 {{pct}}%", card_actual_today_running: "今天已報 {{actual}} 件（還在做）", card_actual_today: "今天已報 {{actual}} 件（新工序）", card_actual_new_none: "新工序，還沒有報工", card_actual_value: "實際產值約 {{value}} 元",
       card_finish_recorded: "完工已記錄", card_finish_close_pending: "關站處理中…", card_finish_close_confirm: "完工已記錄，關站還沒完成：請再按『完工』，跳出確認後按『確認，仍要關站』", card_finish_close_rejected: "關站沒成功：{{reason}}，請再按完工",
       finish_work_close_hint: "完工報工成功後，會接著關閉舊 MES 工站並讓下一道進池", finish_close_applied: "已關站", finish_close_processing: "處理中",
       finish_close_overlay_wait: "關站中，請稍等（約 5 秒）",
@@ -1256,7 +1256,7 @@
       order_detail_time: "Thời gian",
       order_detail_machine: "Máy",
       order_detail_person: "Người",
-      order_detail_quantity: "Số lượng",
+      order_detail_quantity: "Số lượng", order_detail_day_total: "Lũy kế trong ngày",
       order_detail_source: "Nguồn",
       order_detail_source_tablet: "Máy tính bảng",
       order_detail_qty_value: "Tốt {{good}} · Lỗi {{bad}}",
@@ -1408,7 +1408,7 @@
       finish_total_help: "Nhập tổng số sản phẩm đạt của toàn bộ công đoạn; hệ thống chỉ báo bổ sung phần chênh lệch chưa báo.", // _draft
       counter_qty_help: "Khi báo cáo, hãy nhập số tích lũy trên bộ đếm máy", // _draft
       finish_work_hint: "Mở báo cáo hoàn tất; hiện chưa đóng công đoạn MES cũ trực tiếp", // _draft
-      card_machining_fee: "Phí gia công NT${{fee}}", card_machining_fee_formula: "{{minutes}} phút × NT${{rate}} = NT${{raw}}, làm tròn lên NT${{fee}}", card_daily_value: "Giá trị/ngày khoảng NT${{value}}", card_shift_estimate: "{{hours}} giờ: {{qty}} chiếc", card_shift_value: "Giá trị {{hours}} giờ khoảng NT${{value}}", card_actual_compare: "Thực tế {{actual}} / lý thuyết {{theory}} chiếc, đạt {{pct}}%", card_actual_compare_single: "Thực tế {{actual}} / lý thuyết {{theory}} chiếc, đạt {{pct}}% (1 ngày)", card_actual_today: "Hôm nay đã báo {{actual}} chiếc (công đoạn mới)", card_actual_new_none: "Công đoạn mới, chưa có báo công", card_actual_compare_none: "Thực tế: 14 ngày gần đây chưa có ngày báo cáo đủ", card_actual_value: "Giá trị thực tế khoảng NT${{value}}", // _draft
+      card_machining_fee: "Phí gia công NT${{fee}}", card_machining_fee_formula: "{{minutes}} phút × NT${{rate}} = NT${{raw}}, làm tròn lên NT${{fee}}", card_daily_value: "Giá trị/ngày khoảng NT${{value}}", card_shift_estimate: "{{hours}} giờ: {{qty}} chiếc", card_shift_value: "Giá trị {{hours}} giờ khoảng NT${{value}}", card_actual_compare: "{{date}} thực tế {{actual}} / lý thuyết {{theory}} chiếc, đạt {{pct}}%", card_actual_today_running: "Hôm nay đã báo {{actual}} chiếc (đang làm)", card_actual_today: "Hôm nay đã báo {{actual}} chiếc (công đoạn mới)", card_actual_new_none: "Công đoạn mới, chưa có báo công", card_actual_value: "Giá trị thực tế khoảng NT${{value}}", // _draft
       card_finish_recorded: "Đã ghi nhận hoàn tất", card_finish_close_pending: "Đang xử lý đóng công đoạn…", card_finish_close_confirm: "Đã ghi nhận hoàn tất nhưng chưa đóng xong công đoạn. Hãy bấm ‘Hoàn tất’ lần nữa, rồi khi hộp xác nhận hiện ra hãy chọn ‘Xác nhận, vẫn đóng công đoạn’.", card_finish_close_rejected: "Đóng công đoạn không thành công: {{reason}}. Hãy bấm Hoàn tất lần nữa.", // _draft
       finish_work_close_hint: "Sau khi báo hoàn tất thành công, hệ thống sẽ đóng công đoạn MES cũ và đưa công đoạn tiếp theo vào danh sách.", finish_close_applied: "Đã đóng công đoạn", finish_close_processing: "Đang xử lý", // _draft
       finish_close_overlay_wait: "Đang đóng công đoạn, vui lòng đợi (khoảng 5 giây)", // _draft
