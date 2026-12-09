@@ -546,16 +546,16 @@ console.log("== 管理員（Pixel 7）：產能利用率表 ==");
   const formulaText = ((await table.locator(".analytics-formula").textContent()) || "").replace(/\s+/g, " ");
   ok(formulaText.includes("中間停機／空檔也會算進去，所以黃燈可能是停機不是時間填錯") && formulaText.includes("只看最近 3000 筆報工"), "公式說明交代空檔與 3000 筆上限", formulaText);
   // A01 95 秒 → 8h 185、11h 255、實際 90、35%；加工費 2 分 × 6 ＝ 12 → 15；產值 2,775／3,825／1,350
-  ok(/1分35秒 185 件 255 件 90 件 35% 15 元 2,775 元 3,825 元 1,350 元/.test(await row("A01")), "A01 一列：1分35秒、185、255、90、35%、15 元、2,775／3,825／1,350", await row("A01"));
+  ok(/1分35秒 185 件 255 件 90 件 35% 15 元 2,775 元 3,825 元 1,500 元 (—|[\d,]+ 元)$/.test(await row("A01")), "A01 一列：1分35秒、185、255、90、35%、15 元、2,775／3,825；最近整天產值 100×15＝1,500（owner 12/09 改最近整天）＋今天產值欄", await row("A01"));
   ok(await table.locator('[data-capacity-machine="A01"] [data-capacity-pct="35"].is-bad').count() === 1, "A01 達成 35% 紅色");
   ok((await table.locator('[data-capacity-machine="A01"] [data-capacity-fee]').getAttribute("title")) === "2 分 × 6 元 ＝ 12 元，進位到 15 元", "A01 加工費滑過看算法");
   // A04 100 秒 → 8h 180、11h 247、單日實際 196（1 天）→ 79%；產值 2,700／3,705／2,940
-  ok(/1分40秒 180 件 247 件 196 件（1 天） 79% 15 元 2,700 元 3,705 元 2,940 元/.test(await row("A04")), "A04：表格與卡片共用單日實際 196、79%，並標 1 天", await row("A04"));
+  ok(/1分40秒 180 件 247 件 196 件（1 天） 79% 15 元 2,700 元 3,705 元 2,940 元 (—|[\d,]+ 元)$/.test(await row("A04")), "A04：表格與卡片共用單日實際 196、79%，並標 1 天", await row("A04"));
   ok(await table.locator('[data-capacity-machine="A04"] [data-capacity-pct="79"].is-warn').count() === 1, "A04 表格單日達成 79% 黃燈");
   ok((await row("A02")).includes("未填") && !(await row("A02")).includes("0%"), "A02 沒填機台加工時間 → 未填、其他 —", await row("A02"));
   const total = (await table.locator("[data-capacity-total]").innerText()).replace(/\s+/g, " ");
   // 合計：8h 365、11h 502、實際 90＋196＝286、達成＝286 ÷ 502＝57%、產值 5,475／7,530／4,290
-  ok(/全廠合計 365 件 502 件 286 件 57% 5,475 元 7,530 元 4,290 元/.test(total), "全廠合計：365／502／286／57%／5,475／7,530／4,290", total);
+  ok(/全廠合計 365 件 502 件 286 件 57% 5,475 元 7,530 元 4,440 元/.test(total), "全廠合計：365／502／286／57%／5,475／7,530／最近整天 1,500＋2,940＝4,440", total);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok(overflow <= 1, `手機：表格自己橫向捲，頁面不橫向捲動（${overflow}px）`);
   await table.screenshot({ path: path.join(outDir, "11-admin-capacity-table.png") });
