@@ -13740,3 +13740,14 @@ body.finish-sheet-mode #reportForm .submit-report::first-line { font-weight: 900
 .capacity-table .capacity-pct.is-warn { color: #a15c00; font-weight: 800; }
 .capacity-table .capacity-pct.is-bad { color: #c62828; font-weight: 800; }
 .capacity-table .capacity-pct.is-missing { color: #98a2b3; font-weight: 600; }
+.capacity-table .capacity-history-row > td { position: static; padding: 0 8px 8px; background: #fff; text-align: left; }
+.capacity-history { white-space: normal; color: #344054; }
+.capacity-history summary { cursor: pointer; color: #175cd3; font-weight: 700; }
+.capacity-history h4 { margin: 10px 0 4px; font-size: 13px; }
+.capacity-history-scroll { overflow-x: auto; }
+.capacity-history table { width: 100%; min-width: 650px; border-collapse: collapse; white-space: nowrap; }
+.capacity-history th, .capacity-history td { position: static !important; padding: 5px 7px !important; background: transparent !important; text-align: left !important; }
+.capacity-history tbody tr.is-bad strong { color: #c62828; }
+.capacity-history tbody tr.is-warn strong { color: #a15c00; }
+.capacity-history tbody tr.is-good strong { color: var(--green-strong); }
+.capacity-history tbody tr.is-unknown strong { color: #667085; }

@@ -201,4 +201,44 @@ console.log(`\n${pass} passed, ${fail} failed`);
   console.log("lathe 660 / daily actual OK");
 }
 
+{
+  const keys = new Map([["p1", "PART|車削"], ["p2", "PART|車削"]]);
+  const history = c.buildCycleTimeHistory([
+    { process_id: "p2", machine_id: "A03", user_id: "u2", cycle_time_seconds: 450, created_at: "2026-12-03T01:00:00Z" },
+    { process_id: "p1", machine_id: "A02", user_id: "u1", cycle_time_seconds: 435, created_at: "2026-12-01T01:00:00Z" },
+    { process_id: "p1", machine_id: "A04", cycle_time_seconds: 400, created_at: "2026-12-02T01:00:00Z" },
+  ], keys).get("PART|車削");
+  eq("跨機台同產品履歷依時間排序", history.map((x) => [x.machineId, x.seconds]), [["A02", 435], ["A04", 400], ["A03", 450]]);
+  eq("第一筆沒有差值", history[0].diffSeconds, null);
+  eq("第二筆秒數差值", history[1].diffSeconds, -35);
+  eq("第二筆百分比差值", Math.round(history[1].diffPercent * 100) / 100, -8.05);
+  eq("第三筆秒數差值", history[2].diffSeconds, 50);
+  eq("第三筆百分比差值", history[2].diffPercent, 12.5);
+  console.log("cycle history sorting / delta OK");
+}
+
+{
+  const tw = (s) => `${s}+08:00`;
+  const keys = new Map([["long", "LONG"], ["slow", "SLOW"], ["ok", "OK"], ["missing", "MISSING"]]);
+  const rows = [
+    { process_id: "long", completed_qty: 1, defect_qty: 0, started_at: tw("2026-12-01T08:00:00"), ended_at: tw("2026-12-01T09:00:00") },
+    { process_id: "slow", completed_qty: 10, defect_qty: 0, started_at: tw("2026-12-02T08:00:00"), ended_at: tw("2026-12-02T09:00:00") },
+    { process_id: "ok", completed_qty: 10, defect_qty: 0, started_at: tw("2026-12-03T08:00:00"), ended_at: tw("2026-12-03T09:00:00") },
+    { process_id: "missing", completed_qty: 5, defect_qty: 1, started_at: null, ended_at: tw("2026-12-04T09:00:00") },
+    // 橫跨午休共 5 小時，扣 1 小時後 ÷ 40 ＝ 360 秒。
+    { process_id: "ok", completed_qty: 40, defect_qty: 0, started_at: tw("2026-12-05T10:00:00"), ended_at: tw("2026-12-05T15:00:00") },
+    // 今天不算。
+    { process_id: "slow", completed_qty: 99, defect_qty: 0, started_at: tw("2026-12-09T08:00:00"), ended_at: tw("2026-12-09T09:00:00") },
+  ];
+  const checks = c.buildDailyCycleChecks(rows, keys, new Map([["LONG", 4000], ["SLOW", 100], ["OK", 300], ["MISSING", 200]]), Date.parse(tw("2026-12-09T16:00:00")));
+  eq("慢很多門檻常數", c.CYCLE_CHECK_SLOW_FACTOR, 1.5);
+  eq("實際小於填寫時間", [checks.get("LONG")[0].status, checks.get("LONG")[0].tone], ["填的時間可能太長", "bad"]);
+  eq("實際超過門檻", [checks.get("SLOW")[0].status, checks.get("SLOW")[0].tone], ["實際慢很多（停機／等料／時間填太短？）", "warn"]);
+  eq("今天不算", checks.get("SLOW").length, 1);
+  eq("合理區間", checks.get("OK")[0].status, "合理");
+  eq("跨午休扣一小時", checks.get("OK")[1].actualSeconds, 360);
+  eq("資料不全不當 0", [checks.get("MISSING")[0].actualSeconds, checks.get("MISSING")[0].status, checks.get("MISSING")[0].qty], [null, "無法判斷", 6]);
+  console.log("daily cycle checks thresholds / incomplete / lunch / today exclusion OK");
+}
+
 process.exit(fail ? 1 : 0);

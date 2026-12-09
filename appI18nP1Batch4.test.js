@@ -48,9 +48,9 @@ test("batch 4 visible UI uses the new translation keys without touching update p
 test("r4 version, deployment sequence, and every index cache key are synchronized", () => {
   const version = JSON.parse(fs.readFileSync(path.join(root, "version.json"), "utf8"));
   const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.deepEqual(version, { version: "20261208-app-card-fee-r4", deploymentSequence: 20261208015 });
+  assert.deepEqual(version, { version: "20261209-capacity-cycle-history-r1", deploymentSequence: 20261209001 });
   assert.doesNotMatch(index, /20261208-app-zh-p1-r3/);
-  assert.match(index, /<meta name="machtile-version" content="20261208-app-card-fee-r4">/);
+  assert.match(index, /<meta name="machtile-version" content="20261209-capacity-cycle-history-r1">/);
 });
 
 test("Traditional Chinese remains exact and interpolation is preserved", () => {

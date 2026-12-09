@@ -21495,6 +21495,34 @@ function machtileAnalyticsHtml() {
 // 產能利用率表（owner 2026-12-08 晚）：車床卡片只留一行達成％，細節搬來這裡；只有管理員（admin）看得到。
 //   每台車床一列：機台加工時間、8h／11h 件數、實際／天（近 14 天整天開工日平均）、達成％（對 11h）、加工費、8h／11h／實際產值；最下面全廠合計。
 //   數字跟卡片同一個函式（machtileLatheUtilization）。沒資料寫「—」，不當 0。
+function machtileCapacityHistoryHtml(order) {
+  const key = order ? machtileOrderProductKey(order) : null;
+  const history = key ? machtileCardState.cycleHistoryByKey.get(key) || [] : [];
+  const daily = key ? machtileCardState.dailyCycleChecksByKey.get(key) || [] : [];
+  const machineName = (id) => {
+    const machine = (state.machineMasters || []).find((m) => String(m.id || "") === String(id || ""));
+    return machine ? (machine.code || machine.name || "沒記錄") : "沒記錄";
+  };
+  const dateTime = (iso) => {
+    const p = machtileCardEstimateCore()?.localParts?.(iso);
+    return p ? `${p.date} ${p.time}` : "—";
+  };
+  const historyRows = history.length ? history.map((h) => {
+    const diff = h.diffSeconds === null ? "—" : `${h.diffSeconds > 0 ? "+" : h.diffSeconds < 0 ? "−" : ""}${escapeHtml(formatSeconds(Math.abs(h.diffSeconds)))} / ${h.diffPercent > 0 ? "+" : ""}${Math.round(h.diffPercent * 10) / 10}%`;
+    const user = h.userId ? machtileCardState.userNames.get(String(h.userId)) || "沒記錄" : "沒記錄";
+    return `<tr><td>${escapeHtml(dateTime(h.at))}</td><td>${escapeHtml(machineName(h.machineId))}</td><td>${escapeHtml(formatSeconds(h.seconds))}</td><td>${diff}</td><td>${escapeHtml(user)}</td></tr>`;
+  }).join("") : '<tr><td colspan="5" class="is-missing">—</td></tr>';
+  const dailyRows = daily.length ? daily.map((d) => `<tr class="is-${escapeHtml(d.tone)}"><td>${escapeHtml(d.date)}</td><td>${escapeHtml(String(d.qty))} 件</td><td>${d.actualSeconds === null ? "—" : escapeHtml(formatSeconds(d.actualSeconds))}</td><td>${d.cycleSeconds === null ? "—" : `${escapeHtml(formatSeconds(d.cycleSeconds))}＋1分`}</td><td><strong>${escapeHtml(d.status)}</strong></td></tr>`).join("")
+    : '<tr><td colspan="5" class="is-missing">—</td></tr>';
+  return `<details class="capacity-history" data-capacity-history>
+      <summary>加工時間履歷與近 14 天實際對照</summary>
+      <h4>填過的機台加工時間</h4>
+      <div class="capacity-history-scroll"><table><thead><tr><th>日期時間</th><th>機台</th><th>秒數</th><th>與上一次差異</th><th>填寫人</th></tr></thead><tbody>${historyRows}</tbody></table></div>
+      <h4>每天實際對照（今天不算）</h4>
+      <div class="capacity-history-scroll"><table><thead><tr><th>日期</th><th>實報件數</th><th>實際每件</th><th>加工時間＋上下料</th><th>狀態</th></tr></thead><tbody>${dailyRows}</tbody></table></div>
+    </details>`;
+}
+
 function machtileCapacityTableHtml(machines) {
   if (String(machtileAuthState.role || "").toLowerCase() !== "admin") return "";
   const card = machtileCardEstimateCore();
@@ -21513,9 +21541,12 @@ function machtileCapacityTableHtml(machines) {
   const pctCell = (pct, tone) => `<td class="capacity-pct is-${tone}" data-capacity-pct="${pct === null ? "none" : pct}">${pct === null ? "—" : `${pct}%`}</td>`;
   const body = rows.map((r) => {
     const u = r.util;
+    const partNo = r.order?.partNo || r.order?.part || "";
+    const partName = r.order?.part || "";
+    const partLabel = [partNo, partName && partName !== partNo ? partName : ""].filter(Boolean).join(" ");
     return `
           <tr data-capacity-machine="${escapeHtml(r.code)}">
-            <td><strong>${escapeHtml(r.label)}</strong>${r.order ? `<br><small>${escapeHtml(r.order.partNo || r.order.part || "")}</small>` : "<br><small>沒有目前工單</small>"}</td>
+            <td><strong>${escapeHtml(r.label)}</strong>${r.order ? `<br><small>${escapeHtml(partLabel)}</small><br><small>${escapeHtml(r.order.process || "—")}</small>` : "<br><small>沒有目前工單</small>"}</td>
             ${u.cycleSec ? `<td>${escapeHtml(formatSeconds(u.cycleSec))}</td>` : `<td class="is-missing">${r.order ? "未填" : "—"}</td>`}
             ${td(u.shift8?.qty ?? null, " 件", " data-capacity-8h")}
             ${td(u.full?.qty ?? null, " 件", " data-capacity-11h")}
@@ -21525,7 +21556,8 @@ function machtileCapacityTableHtml(machines) {
             ${td(u.value8 ?? null, " 元", " data-capacity-value8")}
             ${td(u.value11 ?? null, " 元", " data-capacity-value11")}
             ${td(u.valueActual ?? null, " 元", " data-capacity-value-actual")}
-          </tr>`;
+          </tr>
+          ${r.order ? `<tr class="capacity-history-row"><td colspan="10">${machtileCapacityHistoryHtml(r.order)}</td></tr>` : ""}`;
   }).join("");
   // 全廠合計：件數／產值直接加總（沒資料的機台不算）；達成％＝有實際資料的機台 Σ實際 ÷ Σ11h。
   const sum = (pick) => { const vals = rows.map((r) => pick(r.util)).filter((v) => Number.isFinite(v)); return vals.length ? vals.reduce((a, b) => a + b, 0) : null; };
@@ -21559,6 +21591,8 @@ function machtileCapacityTableHtml(machines) {
         <p>實際／天 ＝ 同產品＋工序近 14 天「整天開工」日子（第一筆報工中午前開始）每天實報件數（良品＋不良）的平均，至少 2 天才給數字。</p>
         <p>達成% ＝ 實際 ÷ 11h 件數；≥90% 綠、≥70% 黃、其他紅；沒有實際資料寫「—」，不算 0%。合計的達成% 只算有實際資料的機台。</p>
         <p>加工費 ＝ 機台加工時間進位到整分 × 6 元，再進位到 5 元；產值 ＝ 件數 × 加工費。</p>
+        <p>加工時間履歷 ＝ 同產品＋工序跨工單、跨機台歷次填寫值，依填寫時間排列；填寫人對不到時寫「沒記錄」。</p>
+        <p>每天實際每件 ＝ 當天第一筆開始到最後一筆結束，扣 12:00–13:00 午休，再除以良品＋不良；今天不算。小於加工時間標紅，大於（加工時間＋60 秒）× 1.5 標黃，其餘標綠；起訖不全寫「無法判斷」。</p>
       </details>
     </section>`;
 }
@@ -32161,6 +32195,8 @@ const MACHTILE_CARD_CLOSE_REFETCH_MS = 5 * 60 * 1000;
 const machtileCardState = {
   statsByKey: new Map(),   // 產品＋工序 → 上下料／實際每件時間樣本
   dailyActualByKey: new Map(), // 產品＋工序 → 近 14 天整天開工日的每天實報件數（實際約 N 個／天，owner 2026-12-08）
+  cycleHistoryByKey: new Map(), // 產品＋工序 → 跨工單／跨機台的歷次機台加工時間
+  dailyCycleChecksByKey: new Map(), // 產品＋工序 → 近 14 天逐日實際每件秒數與時間合理性
   statsStatus: "idle",     // idle | ok | error（error＝全部用預設值）
   today: new Map(),        // processId → 今天最新一筆 dailyStart／finish
   todayRows: [],           // 今天的 dailyStart／noon／finish 原始列（總覽「今日報工狀態」三格用，見 todayReportStatusCore.js）
@@ -32341,7 +32377,7 @@ async function machtileLoadCardLoadUnload(core, orders) {
       o.partNo = wo.part_no || "";
     });
     // 最近的報工（有數量、或有填機台加工時間），連同產品與工序名稱；跨工單累積同一個產品＋工序
-    const reports = await machtileCardFetch("production_reports?select=process_id,started_at,ended_at,completed_qty,defect_qty,cycle_time_seconds,created_at,work_order_processes(process_name),work_orders(drawing_no,part_no,part_name)&or=(completed_qty.gt.0,defect_qty.gt.0,cycle_time_seconds.not.is.null)&order=created_at.desc&limit=3000");
+    const reports = await machtileCardFetch("production_reports?select=process_id,machine_id,user_id,started_at,ended_at,completed_qty,defect_qty,cycle_time_seconds,created_at,work_order_processes(process_name),work_orders(drawing_no,part_no,part_name)&or=(completed_qty.gt.0,defect_qty.gt.0,cycle_time_seconds.not.is.null)&order=created_at.desc&limit=3000");
     const rows = Array.isArray(reports) ? reports : [];
     const keyByProcess = new Map();
     rows.forEach((r) => {
@@ -32353,11 +32389,19 @@ async function machtileLoadCardLoadUnload(core, orders) {
     });
     machtileCardState.statsByKey = core.buildLoadUnloadStats(rows, keyByProcess);
     machtileCardState.dailyActualByKey = core.buildDailyActualStats ? core.buildDailyActualStats(rows, keyByProcess) : new Map();
+    machtileCardState.cycleHistoryByKey = core.buildCycleTimeHistory ? core.buildCycleTimeHistory(rows, keyByProcess) : new Map();
+    const cycleByKey = new Map();
+    machtileCardState.cycleHistoryByKey.forEach((history, key) => {
+      if (history.length) cycleByKey.set(key, history[history.length - 1].seconds);
+    });
+    machtileCardState.dailyCycleChecksByKey = core.buildDailyCycleChecks ? core.buildDailyCycleChecks(rows, keyByProcess, cycleByKey) : new Map();
     machtileCardState.statsStatus = "ok";
   } catch (error) {
     console.warn("load/unload calibration unavailable; using defaults", error);
     machtileCardState.statsByKey = new Map();
     machtileCardState.dailyActualByKey = new Map();
+    machtileCardState.cycleHistoryByKey = new Map();
+    machtileCardState.dailyCycleChecksByKey = new Map();
     machtileCardState.statsStatus = "error";
   }
 }

@@ -102,10 +102,10 @@ const machineTimeRows = [
 //   每日估算（owner 12/08）：車床上下料固定 1 分鐘 → 8 小時 28800 /（95＋60）＝ 185 件、11 小時 39600 / 155 ＝ 255 件
 // A04：同產品只有 2 筆 → 用車床預設 60 秒；每日估算 39600/(100+60) = 247；近 14 天沒有報工 → 不顯示實際約
 const calibrationRows = [
-  { process_id: id(301), cycle_time_seconds: 95, created_at: "2026-09-20T00:00:00Z", completed_qty: 0, defect_qty: 0, started_at: t0, ended_at: t0, work_order_processes: wop("車削"), work_orders: prodA01 },
+  { process_id: id(301), machine_id: id(200), user_id: users[0].id, cycle_time_seconds: 95, created_at: "2026-09-20T00:00:00Z", completed_qty: 0, defect_qty: 0, started_at: t0, ended_at: t0, work_order_processes: wop("車削"), work_orders: prodA01 },
   { process_id: id(301), created_at: "2026-09-20T01:00:00Z", completed_qty: 10, defect_qty: 0, started_at: t0, ended_at: after(1600), work_order_processes: wop("車削"), work_orders: prodA01 },
   { process_id: id(301), created_at: "2026-09-20T02:00:00Z", completed_qty: 9, defect_qty: 1, started_at: t0, ended_at: after(2000), work_order_processes: wop("車削"), work_orders: prodA01 },
-  { process_id: id(399), cycle_time_seconds: 150, created_at: "2026-09-10T00:00:00Z", completed_qty: 5, defect_qty: 0, started_at: t0, ended_at: after(1300), work_order_processes: wop("車削"), work_orders: prodA01 },
+  { process_id: id(399), machine_id: id(202), user_id: null, cycle_time_seconds: 150, created_at: "2026-09-10T00:00:00Z", completed_qty: 5, defect_qty: 0, started_at: t0, ended_at: after(1300), work_order_processes: wop("車削"), work_orders: prodA01 },
   { process_id: id(399), created_at: "2026-09-10T01:00:00Z", completed_qty: 2, defect_qty: 0, started_at: t0, ended_at: after(6000), work_order_processes: wop("車削"), work_orders: prodA01 },
   // 每件 > 1 小時（跨夜）→ 排除
   { process_id: id(399), created_at: "2026-09-10T02:00:00Z", completed_qty: 1, defect_qty: 0, started_at: t0, ended_at: after(5000), work_order_processes: wop("車削"), work_orders: prodA01 },
@@ -496,6 +496,13 @@ console.log("== 管理員（Pixel 7）：產能利用率表 ==");
   const row = async (code) => (await table.locator(`[data-capacity-machine="${code}"]`).innerText()).replace(/\s+/g, " ");
   const codes = await table.locator("[data-capacity-machine]").evaluateAll((els) => els.map((e) => e.dataset.capacityMachine));
   ok(JSON.stringify(codes) === JSON.stringify(["A01", "A02", "A03", "A04", "A05"]), "只列車床 A01–A05", JSON.stringify(codes));
+  const a01Machine = (await table.locator('[data-capacity-machine="A01"] td').first().innerText()).replace(/\s+/g, " ");
+  ok(a01Machine.includes("MPW-01-03 零件1") && a01Machine.includes("車削"), "A01 機台欄顯示品號＋品名＋工序", a01Machine);
+  const a01History = table.locator('[data-capacity-machine="A01"] + .capacity-history-row [data-capacity-history]');
+  ok(!(await a01History.evaluate((el) => el.open)), "加工時間履歷預設收合");
+  const historyText = ((await a01History.textContent()) || "").replace(/\s+/g, " ");
+  ok(historyText.includes("A03") && historyText.includes("2分30秒") && historyText.includes("沒記錄") && historyText.includes("A01") && historyText.includes("1分35秒") && historyText.includes("王小明"), "同產品＋工序跨機台履歷顯示機台、秒數與可查到的填寫人", historyText);
+  ok(historyText.includes("每天實際對照（今天不算）") && historyText.includes("無法判斷"), "展開區含近 14 天逐日對照；缺起訖不當 0", historyText);
   // A01 95 秒 → 8h 185、11h 255、實際 90、35%；加工費 2 分 × 6 ＝ 12 → 15；產值 2,775／3,825／1,350
   ok(/1分35秒 185 件 255 件 90 件 35% 15 元 2,775 元 3,825 元 1,350 元/.test(await row("A01")), "A01 一列：1分35秒、185、255、90、35%、15 元、2,775／3,825／1,350", await row("A01"));
   ok(await table.locator('[data-capacity-machine="A01"] [data-capacity-pct="35"].is-bad').count() === 1, "A01 達成 35% 紅色");
@@ -519,7 +526,7 @@ console.log("== 管理員（Pixel 7）：產能利用率表 ==");
   await waitLoaded(page);
   await page.evaluate(() => switchView("reports"));
   await page.waitForTimeout(500);
-  ok(await page.locator('[data-analytics-section="capacity"]').count() === 0, "非管理員沒有產能利用率表");
+  ok(await page.locator('[data-analytics-section="capacity"]').count() === 0 && await page.locator('[data-capacity-history]').count() === 0, "非管理員沒有產能利用率表或履歷 DOM");
   await context.close();
 }
 
