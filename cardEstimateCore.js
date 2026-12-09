@@ -205,6 +205,7 @@
   const ACTUAL_DAILY_LOOKBACK_DAYS = 14;
   const ACTUAL_DAILY_MIN_DAYS = 2;
   const FULL_DAY_FIRST_START_BEFORE = "12:00";
+  const CYCLE_CHECK_SLOW_FACTOR = 1.5;
   function buildDailyActualStats(reports, keyOfProcess, nowMs = Date.now()) {
     const keyFn = typeof keyOfProcess === "function"
       ? keyOfProcess
@@ -244,6 +245,117 @@
       e.average = e.days.length >= ACTUAL_DAILY_MIN_DAYS ? Math.round(e.total / e.days.length) : null;
     });
     return stats;
+  }
+
+  // 同產品＋工序的歷次機台加工時間；跨工單／跨機台，依填寫時間由舊到新排列。
+  function buildCycleTimeHistory(reports, keyOfProcess) {
+    const keyFn = typeof keyOfProcess === "function"
+      ? keyOfProcess
+      : keyOfProcess instanceof Map
+        ? (pid) => keyOfProcess.get(String(pid)) || null
+        : (pid) => (keyOfProcess && keyOfProcess[String(pid)]) || null;
+    const grouped = new Map();
+    (Array.isArray(reports) ? reports : []).forEach((r) => {
+      const seconds = Number(r?.cycle_time_seconds);
+      const at = r?.created_at || r?.ended_at;
+      const atMs = Date.parse(at || "");
+      const key = r?.process_id ? keyFn(String(r.process_id)) : null;
+      if (!key || !Number.isFinite(seconds) || seconds <= 0 || !Number.isFinite(atMs)) return;
+      const list = grouped.get(key) || [];
+      list.push({ at, atMs, machineId: r.machine_id || null, userId: r.user_id || null, seconds });
+      grouped.set(key, list);
+    });
+    grouped.forEach((list) => {
+      list.sort((a, b) => a.atMs - b.atMs);
+      list.forEach((entry, index) => {
+        const previous = index ? list[index - 1].seconds : null;
+        entry.diffSeconds = previous === null ? null : entry.seconds - previous;
+        entry.diffPercent = previous > 0 ? ((entry.seconds - previous) / previous) * 100 : null;
+      });
+    });
+    return grouped;
+  }
+
+  // 近 14 天（不含今天）逐日：第一筆開始到最後一筆結束，扣台灣午休 12:00–13:00，再除以良＋不良。
+  // 任一有數量的報工缺開始／結束，該日保留件數但標為資料不全，絕不把缺值當 0。
+  function buildDailyCycleChecks(reports, keyOfProcess, cycleHistoryByKey, nowMs = Date.now()) {
+    const keyFn = typeof keyOfProcess === "function"
+      ? keyOfProcess
+      : keyOfProcess instanceof Map
+        ? (pid) => keyOfProcess.get(String(pid)) || null
+        : (pid) => (keyOfProcess && keyOfProcess[String(pid)]) || null;
+    const cycleHistoryFn = cycleHistoryByKey instanceof Map
+      ? (key) => cycleHistoryByKey.get(key)
+      : (key) => (cycleHistoryByKey && cycleHistoryByKey[key]);
+    const today = localParts(new Date(nowMs).toISOString())?.date;
+    const since = nowMs - ACTUAL_DAILY_LOOKBACK_DAYS * 86400000;
+    const days = new Map();
+    (Array.isArray(reports) ? reports : []).forEach((r) => {
+      const qty = (Number(r?.completed_qty) || 0) + (Number(r?.defect_qty) || 0);
+      if (!(qty > 0) || !r?.process_id) return;
+      const key = keyFn(String(r.process_id));
+      const endAt = r.ended_at || r.created_at;
+      const endMsForRange = Date.parse(endAt || "");
+      const part = localParts(endAt);
+      if (!key || !part || part.date === today || !Number.isFinite(endMsForRange) || endMsForRange < since) return;
+      const machineId = r.machine_id || null;
+      const mapKey = `${key}\u0000${part.date}\u0000${machineId || ""}`;
+      const current = days.get(mapKey) || { key, date: part.date, machineId, qty: 0, firstMs: Infinity, lastMs: -Infinity, complete: true };
+      current.qty += qty;
+      const startMs = Date.parse(r.started_at || "");
+      const endMs = Date.parse(r.ended_at || "");
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs
+        || localParts(r.started_at)?.date !== part.date || localParts(r.ended_at)?.date !== part.date) {
+        current.complete = false;
+      } else {
+        current.firstMs = Math.min(current.firstMs, startMs);
+        current.lastMs = Math.max(current.lastMs, endMs);
+      }
+      days.set(mapKey, current);
+    });
+    const result = new Map();
+    days.forEach((day) => {
+      const history = cycleHistoryFn(day.key);
+      const dayEndMs = Date.parse(`${day.date}T23:59:59.999+08:00`);
+      let effective = null;
+      if (Array.isArray(history)) {
+        history.forEach((entry) => {
+          const atMs = Number.isFinite(entry?.atMs) ? entry.atMs : Date.parse(entry?.at || "");
+          if (Number.isFinite(atMs) && atMs <= dayEndMs && (!effective || atMs >= effective.atMs)) {
+            effective = { seconds: Number(entry.seconds), atMs };
+          }
+        });
+      } else {
+        // Backward-compatible scalar input for callers outside this history view.
+        const seconds = Number(history);
+        if (Number.isFinite(seconds) && seconds > 0) effective = { seconds, atMs: -Infinity };
+      }
+      const cycleSeconds = Number(effective?.seconds);
+      let actualSeconds = null;
+      if (day.complete && Number.isFinite(day.firstMs) && Number.isFinite(day.lastMs) && day.lastMs > day.firstMs) {
+        const lunchStart = Date.parse(`${day.date}T12:00:00+08:00`);
+        const lunchEnd = Date.parse(`${day.date}T13:00:00+08:00`);
+        const lunchOverlap = Math.max(0, Math.min(day.lastMs, lunchEnd) - Math.max(day.firstMs, lunchStart));
+        const workedSeconds = (day.lastMs - day.firstMs - lunchOverlap) / 1000;
+        if (workedSeconds > 0) actualSeconds = workedSeconds / day.qty;
+      }
+      let tone = "unknown";
+      let status = effective ? "無法判斷" : "無法判斷（當時未填）";
+      if (actualSeconds !== null && Number.isFinite(cycleSeconds) && cycleSeconds > 0) {
+        if (actualSeconds < cycleSeconds) {
+          tone = "bad"; status = "填的時間可能太長";
+        } else if (actualSeconds > (cycleSeconds + DEFAULT_LOAD_UNLOAD_SECONDS.lathe) * CYCLE_CHECK_SLOW_FACTOR) {
+          tone = "warn"; status = "實際慢很多（停機／等料／時間填太短？）";
+        } else {
+          tone = "good"; status = "合理";
+        }
+      }
+      const list = result.get(day.key) || [];
+      list.push({ date: day.date, machineId: day.machineId, qty: day.qty, actualSeconds, cycleSeconds: Number.isFinite(cycleSeconds) && cycleSeconds > 0 ? cycleSeconds : null, tone, status });
+      result.set(day.key, list);
+    });
+    result.forEach((list) => list.sort((a, b) => a.date.localeCompare(b.date) || String(a.machineId || "").localeCompare(String(b.machineId || ""))));
+    return result;
   }
   // ---- 加工費／每日產值（owner 2026-12-08，只給管理員看）----
   // 加工費（元／件）＝ 機台加工時間無條件進位到整分 × 每分鐘單價，再無條件進位到 5 元（12→15、18→20）。
@@ -339,7 +451,7 @@
   }
 
   return {
-    WORK_MINUTES_PER_DAY, WORK_MINUTES_BY_KIND, workMinutesFor, buildDailyActualStats, ACTUAL_DAILY_MIN_DAYS, NOON_MINUTES, DEFAULT_LOAD_UNLOAD_SECONDS, KIND_LABEL, MIN_SAMPLES, MAX_PER_PIECE_SECONDS, MAX_LOAD_UNLOAD_FACTOR, TODAY_TYPES,
+    WORK_MINUTES_PER_DAY, WORK_MINUTES_BY_KIND, workMinutesFor, buildDailyActualStats, buildCycleTimeHistory, buildDailyCycleChecks, ACTUAL_DAILY_MIN_DAYS, CYCLE_CHECK_SLOW_FACTOR, NOON_MINUTES, DEFAULT_LOAD_UNLOAD_SECONDS, KIND_LABEL, MIN_SAMPLES, MAX_PER_PIECE_SECONDS, MAX_LOAD_UNLOAD_FACTOR, TODAY_TYPES,
     machineKind, defaultLoadUnloadSeconds, productKey, median, perPieceSeconds, buildLoadUnloadStats, resolveLoadUnload,
     dailyEstimate, actualDailyEstimate, formatDuration, loadUnloadLabel,
     MACHINING_RATE_PER_MINUTE, machiningFee, dailyProductionValue, LATHE_SHIFT_HOURS, FIXED_LOAD_UNLOAD_KINDS, shiftEstimates,
