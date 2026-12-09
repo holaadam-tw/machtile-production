@@ -278,15 +278,15 @@
 
   // 近 14 天（不含今天）逐日：第一筆開始到最後一筆結束，扣台灣午休 12:00–13:00，再除以良＋不良。
   // 任一有數量的報工缺開始／結束，該日保留件數但標為資料不全，絕不把缺值當 0。
-  function buildDailyCycleChecks(reports, keyOfProcess, cycleSecondsByKey, nowMs = Date.now()) {
+  function buildDailyCycleChecks(reports, keyOfProcess, cycleHistoryByKey, nowMs = Date.now()) {
     const keyFn = typeof keyOfProcess === "function"
       ? keyOfProcess
       : keyOfProcess instanceof Map
         ? (pid) => keyOfProcess.get(String(pid)) || null
         : (pid) => (keyOfProcess && keyOfProcess[String(pid)]) || null;
-    const cycleFn = cycleSecondsByKey instanceof Map
-      ? (key) => cycleSecondsByKey.get(key)
-      : (key) => (cycleSecondsByKey && cycleSecondsByKey[key]);
+    const cycleHistoryFn = cycleHistoryByKey instanceof Map
+      ? (key) => cycleHistoryByKey.get(key)
+      : (key) => (cycleHistoryByKey && cycleHistoryByKey[key]);
     const today = localParts(new Date(nowMs).toISOString())?.date;
     const since = nowMs - ACTUAL_DAILY_LOOKBACK_DAYS * 86400000;
     const days = new Map();
@@ -298,8 +298,9 @@
       const endMsForRange = Date.parse(endAt || "");
       const part = localParts(endAt);
       if (!key || !part || part.date === today || !Number.isFinite(endMsForRange) || endMsForRange < since) return;
-      const mapKey = `${key}\u0000${part.date}`;
-      const current = days.get(mapKey) || { key, date: part.date, qty: 0, firstMs: Infinity, lastMs: -Infinity, complete: true };
+      const machineId = r.machine_id || null;
+      const mapKey = `${key}\u0000${part.date}\u0000${machineId || ""}`;
+      const current = days.get(mapKey) || { key, date: part.date, machineId, qty: 0, firstMs: Infinity, lastMs: -Infinity, complete: true };
       current.qty += qty;
       const startMs = Date.parse(r.started_at || "");
       const endMs = Date.parse(r.ended_at || "");
@@ -314,7 +315,22 @@
     });
     const result = new Map();
     days.forEach((day) => {
-      const cycleSeconds = Number(cycleFn(day.key));
+      const history = cycleHistoryFn(day.key);
+      const dayEndMs = Date.parse(`${day.date}T23:59:59.999+08:00`);
+      let effective = null;
+      if (Array.isArray(history)) {
+        history.forEach((entry) => {
+          const atMs = Number.isFinite(entry?.atMs) ? entry.atMs : Date.parse(entry?.at || "");
+          if (Number.isFinite(atMs) && atMs <= dayEndMs && (!effective || atMs >= effective.atMs)) {
+            effective = { seconds: Number(entry.seconds), atMs };
+          }
+        });
+      } else {
+        // Backward-compatible scalar input for callers outside this history view.
+        const seconds = Number(history);
+        if (Number.isFinite(seconds) && seconds > 0) effective = { seconds, atMs: -Infinity };
+      }
+      const cycleSeconds = Number(effective?.seconds);
       let actualSeconds = null;
       if (day.complete && Number.isFinite(day.firstMs) && Number.isFinite(day.lastMs) && day.lastMs > day.firstMs) {
         const lunchStart = Date.parse(`${day.date}T12:00:00+08:00`);
@@ -324,7 +340,7 @@
         if (workedSeconds > 0) actualSeconds = workedSeconds / day.qty;
       }
       let tone = "unknown";
-      let status = "無法判斷";
+      let status = effective ? "無法判斷" : "無法判斷（當時未填）";
       if (actualSeconds !== null && Number.isFinite(cycleSeconds) && cycleSeconds > 0) {
         if (actualSeconds < cycleSeconds) {
           tone = "bad"; status = "填的時間可能太長";
@@ -335,10 +351,10 @@
         }
       }
       const list = result.get(day.key) || [];
-      list.push({ date: day.date, qty: day.qty, actualSeconds, cycleSeconds: Number.isFinite(cycleSeconds) && cycleSeconds > 0 ? cycleSeconds : null, tone, status });
+      list.push({ date: day.date, machineId: day.machineId, qty: day.qty, actualSeconds, cycleSeconds: Number.isFinite(cycleSeconds) && cycleSeconds > 0 ? cycleSeconds : null, tone, status });
       result.set(day.key, list);
     });
-    result.forEach((list) => list.sort((a, b) => (a.date < b.date ? -1 : 1)));
+    result.forEach((list) => list.sort((a, b) => a.date.localeCompare(b.date) || String(a.machineId || "").localeCompare(String(b.machineId || ""))));
     return result;
   }
   // ---- 加工費／每日產值（owner 2026-12-08，只給管理員看）----

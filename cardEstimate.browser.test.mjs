@@ -115,6 +115,8 @@ const calibrationRows = [
   { process_id: id(304), created_at: "2026-09-20T01:00:00Z", completed_qty: 4, defect_qty: 0, started_at: t0, ended_at: after(720), work_order_processes: wop("車削"), work_orders: { part_no: "CPDG-03-01", part_name: "零件4" } },
   { process_id: id(304), created_at: "2026-09-20T02:00:00Z", completed_qty: 5, defect_qty: 0, started_at: t0, ended_at: after(1000), work_order_processes: wop("車削"), work_orders: { part_no: "CPDG-03-01", part_name: "零件4" } },
 ];
+// 同產品＋工序最新一次填 90 秒（A03），刻意與 A01 上方目前值 95 秒不同。
+calibrationRows.push({ process_id: id(399), machine_id: id(202), user_id: null, cycle_time_seconds: 90, created_at: new Date(Date.parse(yesterdayAt("07:00")) - 2 * 86400000).toISOString(), completed_qty: 0, defect_qty: 0, started_at: t0, ended_at: t0, work_order_processes: wop("車削"), work_orders: prodA01 });
 // 近兩天 A01 每天實報件數（只有 ended_at，不影響上下料樣本）→ 實際約 90 個／天
 calibrationRows.push(
   { process_id: id(301), created_at: yesterdayAt("20:20"), ended_at: yesterdayAt("20:20"), completed_qty: 100, defect_qty: 0, work_order_processes: wop("車削"), work_orders: prodA01 },
@@ -503,6 +505,10 @@ console.log("== 管理員（Pixel 7）：產能利用率表 ==");
   const historyText = ((await a01History.textContent()) || "").replace(/\s+/g, " ");
   ok(historyText.includes("A03") && historyText.includes("2分30秒") && historyText.includes("沒記錄") && historyText.includes("A01") && historyText.includes("1分35秒") && historyText.includes("王小明"), "同產品＋工序跨機台履歷顯示機台、秒數與可查到的填寫人", historyText);
   ok(historyText.includes("每天實際對照（今天不算）") && historyText.includes("無法判斷"), "展開區含近 14 天逐日對照；缺起訖不當 0", historyText);
+  ok(historyText.includes("最新一次填的是 1分30秒（A03 機台），跟上面不同"), "最新填值與上方機台時間不同時顯示白話提示", historyText);
+  ok(["日期", "機台", "實報件數", "實際每件", "當時填的時間", "加工時間＋上下料", "狀態"].every((label) => historyText.includes(label)), "逐日表有機台與當時填的時間欄", historyText);
+  const formulaText = ((await table.locator(".analytics-formula").textContent()) || "").replace(/\s+/g, " ");
+  ok(formulaText.includes("中間停機／空檔也會算進去，所以黃燈可能是停機不是時間填錯") && formulaText.includes("只看最近 3000 筆報工"), "公式說明交代空檔與 3000 筆上限", formulaText);
   // A01 95 秒 → 8h 185、11h 255、實際 90、35%；加工費 2 分 × 6 ＝ 12 → 15；產值 2,775／3,825／1,350
   ok(/1分35秒 185 件 255 件 90 件 35% 15 元 2,775 元 3,825 元 1,350 元/.test(await row("A01")), "A01 一列：1分35秒、185、255、90、35%、15 元、2,775／3,825／1,350", await row("A01"));
   ok(await table.locator('[data-capacity-machine="A01"] [data-capacity-pct="35"].is-bad').count() === 1, "A01 達成 35% 紅色");

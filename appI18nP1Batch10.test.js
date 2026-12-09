@@ -101,8 +101,8 @@ test("batch 10 fragment keys stay synchronized, exact in zh-Hant, and draft with
 test("r10 version, sequence, cache keys, and protected updater are synchronized", () => {
   const version = JSON.parse(fs.readFileSync(path.join(root, "version.json"), "utf8"));
   const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.deepEqual(version, { version: "20261209-capacity-cycle-history-r1", deploymentSequence: 20261209001 });
-  assert.equal(index.match(/20261209-capacity-cycle-history-r1/g)?.length, 62);
+  assert.deepEqual(version, { version: "20261209-capacity-cycle-history-r2", deploymentSequence: 20261209002 });
+  assert.equal(index.match(/20261209-capacity-cycle-history-r2/g)?.length, 62);
   assert.doesNotMatch(index, /20261208-app-zh-p1-r9/);
-  assert.doesNotMatch(fs.readFileSync(path.join(root, "appUpdateCore.js"), "utf8"), /20261209-capacity-cycle-history-r1/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, "appUpdateCore.js"), "utf8"), /20261209-capacity-cycle-history-r2/);
 });

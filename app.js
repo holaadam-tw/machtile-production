@@ -21499,6 +21499,7 @@ function machtileCapacityHistoryHtml(order) {
   const key = order ? machtileOrderProductKey(order) : null;
   const history = key ? machtileCardState.cycleHistoryByKey.get(key) || [] : [];
   const daily = key ? machtileCardState.dailyCycleChecksByKey.get(key) || [] : [];
+  const profile = getProgramProfile(order);
   const machineName = (id) => {
     const machine = (state.machineMasters || []).find((m) => String(m.id || "") === String(id || ""));
     return machine ? (machine.code || machine.name || "沒記錄") : "沒記錄";
@@ -21512,14 +21513,18 @@ function machtileCapacityHistoryHtml(order) {
     const user = h.userId ? machtileCardState.userNames.get(String(h.userId)) || "沒記錄" : "沒記錄";
     return `<tr><td>${escapeHtml(dateTime(h.at))}</td><td>${escapeHtml(machineName(h.machineId))}</td><td>${escapeHtml(formatSeconds(h.seconds))}</td><td>${diff}</td><td>${escapeHtml(user)}</td></tr>`;
   }).join("") : '<tr><td colspan="5" class="is-missing">—</td></tr>';
-  const dailyRows = daily.length ? daily.map((d) => `<tr class="is-${escapeHtml(d.tone)}"><td>${escapeHtml(d.date)}</td><td>${escapeHtml(String(d.qty))} 件</td><td>${d.actualSeconds === null ? "—" : escapeHtml(formatSeconds(d.actualSeconds))}</td><td>${d.cycleSeconds === null ? "—" : `${escapeHtml(formatSeconds(d.cycleSeconds))}＋1分`}</td><td><strong>${escapeHtml(d.status)}</strong></td></tr>`).join("")
-    : '<tr><td colspan="5" class="is-missing">—</td></tr>';
+  const dailyRows = daily.length ? daily.map((d) => `<tr class="is-${escapeHtml(d.tone)}"><td>${escapeHtml(d.date)}</td><td>${escapeHtml(machineName(d.machineId))}</td><td>${escapeHtml(String(d.qty))} 件</td><td>${d.actualSeconds === null ? "—" : escapeHtml(formatSeconds(d.actualSeconds))}</td><td>${d.cycleSeconds === null ? "—" : escapeHtml(formatSeconds(d.cycleSeconds))}</td><td>${d.cycleSeconds === null ? "—" : `${escapeHtml(formatSeconds(d.cycleSeconds))}＋1分`}</td><td><strong>${escapeHtml(d.status)}</strong></td></tr>`).join("")
+    : '<tr><td colspan="7" class="is-missing">—</td></tr>';
+  const latest = history[history.length - 1];
+  const latestDiffers = latest && Number(profile?.pureCycleSec) > 0 && Number(latest.seconds) !== Number(profile.pureCycleSec);
+  const latestNote = latestDiffers ? `<p class="admin-module-note">最新一次填的是 ${escapeHtml(formatSeconds(latest.seconds))}（${escapeHtml(machineName(latest.machineId))} 機台），跟上面不同</p>` : "";
   return `<details class="capacity-history" data-capacity-history>
       <summary>加工時間履歷與近 14 天實際對照</summary>
+      ${latestNote}
       <h4>填過的機台加工時間</h4>
       <div class="capacity-history-scroll"><table><thead><tr><th>日期時間</th><th>機台</th><th>秒數</th><th>與上一次差異</th><th>填寫人</th></tr></thead><tbody>${historyRows}</tbody></table></div>
       <h4>每天實際對照（今天不算）</h4>
-      <div class="capacity-history-scroll"><table><thead><tr><th>日期</th><th>實報件數</th><th>實際每件</th><th>加工時間＋上下料</th><th>狀態</th></tr></thead><tbody>${dailyRows}</tbody></table></div>
+      <div class="capacity-history-scroll"><table><thead><tr><th>日期</th><th>機台</th><th>實報件數</th><th>實際每件</th><th>當時填的時間</th><th>加工時間＋上下料</th><th>狀態</th></tr></thead><tbody>${dailyRows}</tbody></table></div>
     </details>`;
 }
 
@@ -21592,7 +21597,8 @@ function machtileCapacityTableHtml(machines) {
         <p>達成% ＝ 實際 ÷ 11h 件數；≥90% 綠、≥70% 黃、其他紅；沒有實際資料寫「—」，不算 0%。合計的達成% 只算有實際資料的機台。</p>
         <p>加工費 ＝ 機台加工時間進位到整分 × 6 元，再進位到 5 元；產值 ＝ 件數 × 加工費。</p>
         <p>加工時間履歷 ＝ 同產品＋工序跨工單、跨機台歷次填寫值，依填寫時間排列；填寫人對不到時寫「沒記錄」。</p>
-        <p>每天實際每件 ＝ 當天第一筆開始到最後一筆結束，扣 12:00–13:00 午休，再除以良品＋不良；今天不算。小於加工時間標紅，大於（加工時間＋60 秒）× 1.5 標黃，其餘標綠；起訖不全寫「無法判斷」。</p>
+        <p>每天實際每件 ＝ 同一機台同一天第一筆開始到最後一筆結束，扣 12:00–13:00 午休，再除以良品＋不良；今天不算。比較時使用該日 23:59:59 前最後一次填寫的機台加工時間。中間停機／空檔也會算進去，所以黃燈可能是停機不是時間填錯。小於加工時間標紅，大於（加工時間＋60 秒）× 1.5 標黃，其餘標綠；起訖不全寫「無法判斷」。</p>
+        <p>只看最近 3000 筆報工。</p>
       </details>
     </section>`;
 }
@@ -32390,11 +32396,7 @@ async function machtileLoadCardLoadUnload(core, orders) {
     machtileCardState.statsByKey = core.buildLoadUnloadStats(rows, keyByProcess);
     machtileCardState.dailyActualByKey = core.buildDailyActualStats ? core.buildDailyActualStats(rows, keyByProcess) : new Map();
     machtileCardState.cycleHistoryByKey = core.buildCycleTimeHistory ? core.buildCycleTimeHistory(rows, keyByProcess) : new Map();
-    const cycleByKey = new Map();
-    machtileCardState.cycleHistoryByKey.forEach((history, key) => {
-      if (history.length) cycleByKey.set(key, history[history.length - 1].seconds);
-    });
-    machtileCardState.dailyCycleChecksByKey = core.buildDailyCycleChecks ? core.buildDailyCycleChecks(rows, keyByProcess, cycleByKey) : new Map();
+    machtileCardState.dailyCycleChecksByKey = core.buildDailyCycleChecks ? core.buildDailyCycleChecks(rows, keyByProcess, machtileCardState.cycleHistoryByKey) : new Map();
     machtileCardState.statsStatus = "ok";
   } catch (error) {
     console.warn("load/unload calibration unavailable; using defaults", error);

@@ -219,26 +219,40 @@ console.log(`\n${pass} passed, ${fail} failed`);
 
 {
   const tw = (s) => `${s}+08:00`;
-  const keys = new Map([["long", "LONG"], ["slow", "SLOW"], ["ok", "OK"], ["missing", "MISSING"]]);
+  const keys = new Map([["equal", "EQUAL"], ["upper", "UPPER"], ["period", "PERIOD"], ["invalid", "INVALID"], ["parallel", "PARALLEL"], ["history", "HISTORY"]]);
   const rows = [
-    { process_id: "long", completed_qty: 1, defect_qty: 0, started_at: tw("2026-12-01T08:00:00"), ended_at: tw("2026-12-01T09:00:00") },
-    { process_id: "slow", completed_qty: 10, defect_qty: 0, started_at: tw("2026-12-02T08:00:00"), ended_at: tw("2026-12-02T09:00:00") },
-    { process_id: "ok", completed_qty: 10, defect_qty: 0, started_at: tw("2026-12-03T08:00:00"), ended_at: tw("2026-12-03T09:00:00") },
-    { process_id: "missing", completed_qty: 5, defect_qty: 1, started_at: null, ended_at: tw("2026-12-04T09:00:00") },
-    // 橫跨午休共 5 小時，扣 1 小時後 ÷ 40 ＝ 360 秒。
-    { process_id: "ok", completed_qty: 40, defect_qty: 0, started_at: tw("2026-12-05T10:00:00"), ended_at: tw("2026-12-05T15:00:00") },
-    // 今天不算。
-    { process_id: "slow", completed_qty: 99, defect_qty: 0, started_at: tw("2026-12-09T08:00:00"), ended_at: tw("2026-12-09T09:00:00") },
+    // 3600 / 12 = 300，恰好等於機台時間。
+    { process_id: "equal", machine_id: "A01", completed_qty: 12, defect_qty: 0, started_at: tw("2026-12-01T08:00:00"), ended_at: tw("2026-12-01T09:00:00") },
+    // 3600 / 15 = 240，恰好等於 (100 + 60) × 1.5。
+    { process_id: "upper", machine_id: "A01", completed_qty: 15, defect_qty: 0, started_at: tw("2026-12-02T08:00:00"), ended_at: tw("2026-12-02T09:00:00") },
+    { process_id: "period", machine_id: "A01", completed_qty: 10, defect_qty: 0, started_at: tw("2026-12-03T09:00:00"), ended_at: tw("2026-12-03T10:00:00") },
+    { process_id: "period", machine_id: "A01", completed_qty: 12, defect_qty: 0, started_at: tw("2026-12-04T13:00:00"), ended_at: tw("2026-12-04T14:00:00") },
+    { process_id: "invalid", machine_id: "A01", completed_qty: 2, defect_qty: 0, started_at: tw("2026-12-05T23:30:00"), ended_at: tw("2026-12-06T00:30:00") },
+    { process_id: "invalid", machine_id: "A01", completed_qty: 2, defect_qty: 0, started_at: tw("2026-12-07T10:00:00"), ended_at: tw("2026-12-07T09:00:00") },
+    { process_id: "parallel", machine_id: "A01", completed_qty: 10, defect_qty: 0, started_at: tw("2026-12-06T08:00:00"), ended_at: tw("2026-12-06T09:00:00") },
+    { process_id: "parallel", machine_id: "A02", completed_qty: 20, defect_qty: 0, started_at: tw("2026-12-06T08:00:00"), ended_at: tw("2026-12-06T10:00:00") },
+    { process_id: "history", machine_id: "A01", completed_qty: 10, defect_qty: 0, started_at: tw("2026-12-01T08:00:00"), ended_at: tw("2026-12-01T09:00:00") },
+    { process_id: "history", machine_id: "A01", completed_qty: 24, defect_qty: 0, started_at: tw("2026-12-03T08:00:00"), ended_at: tw("2026-12-03T09:00:00") },
   ];
-  const checks = c.buildDailyCycleChecks(rows, keys, new Map([["LONG", 4000], ["SLOW", 100], ["OK", 300], ["MISSING", 200]]), Date.parse(tw("2026-12-09T16:00:00")));
+  const h = (seconds, at) => ({ seconds, at, atMs: Date.parse(at) });
+  const histories = new Map([
+    ["EQUAL", [h(300, tw("2026-11-30T12:00:00"))]],
+    ["UPPER", [h(100, tw("2026-11-30T12:00:00"))]],
+    ["PERIOD", [h(200, tw("2026-11-30T12:00:00"))]],
+    ["INVALID", [h(200, tw("2026-11-30T12:00:00"))]],
+    ["PARALLEL", [h(200, tw("2026-11-30T12:00:00"))]],
+    ["HISTORY", [h(100, tw("2026-12-02T12:00:00")), h(200, tw("2026-12-04T12:00:00"))]],
+  ]);
+  const checks = c.buildDailyCycleChecks(rows, keys, histories, Date.parse(tw("2026-12-09T16:00:00")));
   eq("慢很多門檻常數", c.CYCLE_CHECK_SLOW_FACTOR, 1.5);
-  eq("實際小於填寫時間", [checks.get("LONG")[0].status, checks.get("LONG")[0].tone], ["填的時間可能太長", "bad"]);
-  eq("實際超過門檻", [checks.get("SLOW")[0].status, checks.get("SLOW")[0].tone], ["實際慢很多（停機／等料／時間填太短？）", "warn"]);
-  eq("今天不算", checks.get("SLOW").length, 1);
-  eq("合理區間", checks.get("OK")[0].status, "合理");
-  eq("跨午休扣一小時", checks.get("OK")[1].actualSeconds, 360);
-  eq("資料不全不當 0", [checks.get("MISSING")[0].actualSeconds, checks.get("MISSING")[0].status, checks.get("MISSING")[0].qty], [null, "無法判斷", 6]);
-  console.log("daily cycle checks thresholds / incomplete / lunch / today exclusion OK");
+  eq("等於機台時間仍合理", [checks.get("EQUAL")[0].actualSeconds, checks.get("EQUAL")[0].status], [300, "合理"]);
+  eq("等於黃燈上限仍合理", [checks.get("UPPER")[0].actualSeconds, checks.get("UPPER")[0].status], [240, "合理"]);
+  eq("只上午／只下午不扣午休", checks.get("PERIOD").map((x) => x.actualSeconds), [360, 300]);
+  eq("跨日與 ended<started 都不當 0", checks.get("INVALID").map((x) => [x.actualSeconds, x.status]), [[null, "無法判斷"], [null, "無法判斷"]]);
+  eq("同日兩台機分開", checks.get("PARALLEL").map((x) => [x.machineId, x.qty, x.actualSeconds]), [["A01", 10, 360], ["A02", 20, 360]]);
+  eq("當時未填為灰", [checks.get("HISTORY")[0].cycleSeconds, checks.get("HISTORY")[0].tone, checks.get("HISTORY")[0].status], [null, "unknown", "無法判斷（當時未填）"]);
+  eq("當天前改過值使用舊值", [checks.get("HISTORY")[1].cycleSeconds, checks.get("HISTORY")[1].actualSeconds], [100, 150]);
+  console.log("daily cycle checks boundaries / invalid ranges / machines / historical values OK");
 }
 
 process.exit(fail ? 1 : 0);
