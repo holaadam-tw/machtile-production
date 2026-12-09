@@ -194,8 +194,30 @@ console.log(`\n${pass} passed, ${fail} failed`);
   const da = c.buildDailyActualStats(a01, () => "CRG|N2", now).get("CRG|N2");
   assert.deepEqual(da.days, [{ date: "2026-12-04", qty: 77 }, { date: "2026-12-07", qty: 107 }]);
   assert.equal(da.average, 92);
-  // 只有 1 天 → 不給數字
-  assert.equal(c.buildDailyActualStats(a01.slice(3, 5), () => "K", now).get("K").average, null);
+  assert.equal(da.singleDay, false);
+  assert.equal(da.todayQty, 30); // 今天不併入平均
+  // 只有 1 個整天：可顯示平均，但明確標記為單日
+  const oneDay = c.buildDailyActualStats(a01.slice(3, 5), () => "K", now).get("K");
+  assert.equal(oneDay.average, 107);
+  assert.equal(oneDay.singleDay, true);
+  assert.equal(oneDay.todayQty, 0);
+  // 0 個整天、今天有量：只有 todayQty，不產生平均或達成率
+  const todayOnly = c.buildDailyActualStats(a01.slice(6), () => "K", now).get("K");
+  assert.deepEqual(todayOnly.days, []);
+  assert.equal(todayOnly.average, null);
+  assert.equal(todayOnly.singleDay, false);
+  assert.equal(todayOnly.todayQty, 30);
+  // 0 個整天且今天 0：沒有虛構的 0 平均
+  assert.equal(c.buildDailyActualStats([], () => "K", now).get("K"), undefined);
+  // 台灣午夜邊界：23:59:59 是歷史日，00:00:00 起只算 todayQty
+  const midnight = c.buildDailyActualStats([
+    { process_id: "p1", started_at: tw("2026-12-07T08:00:00"), ended_at: tw("2026-12-07T23:59:59"), completed_qty: 11, defect_qty: 1 },
+    { process_id: "p1", started_at: tw("2026-12-08T00:00:00"), ended_at: tw("2026-12-08T00:00:00"), completed_qty: 7, defect_qty: 1 },
+  ], () => "MIDNIGHT", Date.parse(tw("2026-12-08T00:00:01"))).get("MIDNIGHT");
+  assert.deepEqual(midnight.days, [{ date: "2026-12-07", qty: 12 }]);
+  assert.equal(midnight.average, 12);
+  assert.equal(midnight.singleDay, true);
+  assert.equal(midnight.todayQty, 8);
   // 超過 14 天的不算
   assert.equal(c.buildDailyActualStats(a01, () => "K", Date.parse(tw("2026-12-30T16:00:00"))).get("K"), undefined);
   console.log("lathe 660 / daily actual OK");

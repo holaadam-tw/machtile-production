@@ -100,7 +100,7 @@ const machineTimeRows = [
 //   上下料樣本：65、105（A01）、110、2850（舊單，後者跨午休）→ 中位數 107.5 → 108 秒（1分48秒），實績 4 次
 //   實際約 N 個／天（owner 12/08）：近 14 天整天開工日的每天實報件數平均——昨天 100＋前天 80 → 90（下面 recentDailyRows）
 //   每日估算（owner 12/08）：車床上下料固定 1 分鐘 → 8 小時 28800 /（95＋60）＝ 185 件、11 小時 39600 / 155 ＝ 255 件
-// A04：同產品只有 2 筆 → 用車床預設 60 秒；每日估算 39600/(100+60) = 247；近 14 天沒有報工 → 不顯示實際約
+// A04：同產品只有 2 筆 → 用車床預設 60 秒；每日估算 39600/(100+60) = 247；昨天 1 個整天 196 件，今天 233 件不併入平均
 const calibrationRows = [
   { process_id: id(301), machine_id: id(200), user_id: users[0].id, cycle_time_seconds: 95, created_at: "2026-09-20T00:00:00Z", completed_qty: 0, defect_qty: 0, started_at: t0, ended_at: t0, work_order_processes: wop("車削"), work_orders: prodA01 },
   { process_id: id(301), created_at: "2026-09-20T01:00:00Z", completed_qty: 10, defect_qty: 0, started_at: t0, ended_at: after(1600), work_order_processes: wop("車削"), work_orders: prodA01 },
@@ -121,6 +121,10 @@ calibrationRows.push({ process_id: id(399), machine_id: id(202), user_id: null, 
 calibrationRows.push(
   { process_id: id(301), created_at: yesterdayAt("20:20"), ended_at: yesterdayAt("20:20"), completed_qty: 100, defect_qty: 0, work_order_processes: wop("車削"), work_orders: prodA01 },
   { process_id: id(301), created_at: new Date(Date.parse(yesterdayAt("20:20")) - 86400000).toISOString(), ended_at: new Date(Date.parse(yesterdayAt("20:20")) - 86400000).toISOString(), completed_qty: 80, defect_qty: 0, work_order_processes: wop("車削"), work_orders: prodA01 },
+);
+calibrationRows.push(
+  { process_id: id(304), created_at: yesterdayAt("20:20"), started_at: yesterdayAt("08:44"), ended_at: yesterdayAt("20:20"), completed_qty: 196, defect_qty: 0, work_order_processes: wop("車削"), work_orders: { part_no: "CPDG-03-01", part_name: "零件4" } },
+  { process_id: id(304), created_at: todayAt("16:00"), started_at: todayAt("08:03"), ended_at: todayAt("16:00"), completed_qty: 230, defect_qty: 3, work_order_processes: wop("車削"), work_orders: { part_no: "CPDG-03-01", part_name: "零件4" } },
 );
 // 今日開工狀態：A01 今天 08:05 王小明開工（operator_ids）；A04 今天 08:00 開工、17:00 收工；A02 昨天開工（不算）；B03 沒有
 const todayRows = [
@@ -262,11 +266,29 @@ console.log("== 手機（Pixel 7）==");
   console.log("-- 每日估算 --");
 // 車床卡片（owner 2026-12-08 晚）：每日那格只放一行「實際 N 件／理論 N 件，達成 N%」＋紅綠燈；
 //   實際＝昨天 100、前天 80 平均 90；理論＝11 小時 39600 ÷（95＋60）＝ 255 → 35%（紅）
-ok((await grid("A01")).includes("實際 90 件／理論 255 件，達成 35%") && await cardOf(page, "A01").locator("[data-actual-compare=\"35\"].is-bad").count() === 1, "A01：實際對理論 90／255 ＝ 35%（紅）", await grid("A01"));
+// owner 2026-12-09 21:3x 照建議：卡片改顯示「最近一個整天」真實件數＋日期（昨天 100），不用平均 → 100／255 ＝ 39%（紅）
+ok(/\d\d\/\d\d 實際 100 件／理論 255 件，達成 39%/.test(await grid("A01")) && !(await grid("A01")).includes("實際 90 件") && await cardOf(page, "A01").locator("[data-actual-compare=\"39\"].is-bad").count() === 1, "A01：最近整天 100／255 ＝ 39%（紅），不顯示平均 90", await grid("A01"));
 const a01Daily = await cardOf(page, "A01").locator(".cycle-daily-estimate").innerText();
 ok(!/8小時|11小時|上下料|實際約|產值|加工費/.test(await grid("A01")), "A01 卡片：8h／11h、上下料、實際約、加工費、產值都拿掉了", await grid("A01"));
-ok(a01Daily.trim().split(/\n+/).filter(Boolean).length === 2, "A01 每日那格只有標題＋一行", a01Daily);
-ok((await grid("A04")).includes("實際：近 14 天還沒有整天報工") && await cardOf(page, "A04").locator("[data-actual-compare=\"none\"].is-missing").count() === 1 && !(await grid("A04")).includes("0%"), "A04：沒有實際資料 → 灰字寫明，不顯示 0%", await grid("A04"));
+const a01TodayLines = (await cardOf(page, "A01").locator("[data-actual-today]").count()) ? 1 : 0;
+ok(a01Daily.trim().split(/\n+/).filter(Boolean).length === 2 + a01TodayLines, "A01 每日那格：標題＋一行（今天有報才多一行灰字）", a01Daily);
+ok(/\d\d\/\d\d 實際 196 件／理論 247 件，達成 79%/.test(await grid("A04")) && await cardOf(page, "A04").locator("[data-actual-compare=\"79\"].is-warn").count() === 1, "A04：只有 1 個整天 → 標 1 天並算 79%（黃）", await grid("A04"));
+const earlyActualStates = await page.evaluate(() => {
+  const machine = state.machines.find((m) => String(m.code || m.name).toUpperCase() === "A04");
+  const order = machtileCardOrders().find((o) => String(o.machine || "").toUpperCase() === "A04");
+  const profile = getProgramProfile(order);
+  const key = machtileOrderProductKey(order);
+  const saved = machtileCardState.dailyActualByKey;
+  try {
+    machtileCardState.dailyActualByKey = new Map([[key, { days: [], average: null, singleDay: false, todayQty: 41 }]]);
+    const today = machtileCardActualCompareHtml(machtileLatheUtilization(machine, order, profile));
+    machtileCardState.dailyActualByKey = new Map();
+    const none = machtileCardActualCompareHtml(machtileLatheUtilization(machine, order, profile));
+    return { today, none };
+  } finally { machtileCardState.dailyActualByKey = saved; }
+});
+ok(earlyActualStates.today.includes("今天已報 41 件（新工序）") && !earlyActualStates.today.includes("%") && !earlyActualStates.today.includes("is-good") && !earlyActualStates.today.includes("is-warn") && !earlyActualStates.today.includes("is-bad"), "0 個整天、今天有量 → 灰字件數，不算達成率", earlyActualStates.today);
+ok(earlyActualStates.none.includes("新工序，還沒有報工") && !earlyActualStates.none.includes("0%"), "0 個整天、今天也 0 → 灰字沒有報工，不顯示 0%", earlyActualStates.none);
 ok(!(await grid("B03")).includes("達成"), "B03 銑床：不顯示實際對理論（目前只做車床）", await grid("B03"));
 ok(!/8小時|11小時|上下料/.test(await grid("A04")), "A04 卡片：8h／11h、上下料都拿掉了", await grid("A04"));
   ok((await grid("B03")).match(/每日估算\s*\n?\s*33 件/) && (await grid("B03")).includes("上下料 3分（預設）"), "B03 銑床：25800 ÷（600＋180）＝ 33 件", await grid("B03"));
@@ -383,7 +405,7 @@ ok(!/8小時|11小時|上下料/.test(await grid("A04")), "A04 卡片：8h／11h
   const norm = (o) => JSON.stringify(Object.keys(o).sort().reduce((a, k) => ({ ...a, [k]: o[k] }), {}));
   ok(norm(expected) === norm(sent), "payload 跟卡片時間專用 core 逐欄相同", `\n        card    ${norm(sent)}\n        expected ${norm(expected)}`);
   ok((await grid("A01")).includes("1分40秒"), "存完卡片立刻顯示新的值 1分40秒", await grid("A01"));
-ok(/\D90\D[\s\S]*\D247\D[\s\S]*36%/.test(await grid("A01")) && await cardOf(page, "A01").locator("[data-actual-compare=\"36\"].is-bad").count() === 1, "達成率跟著更新：100 秒 → 理論 247、90／247 ＝ 36%（這位使用者是越南文，只比數字）", await grid("A01"));
+ok(/\D100\D[\s\S]*\D247\D[\s\S]*40%/.test(await grid("A01")) && await cardOf(page, "A01").locator("[data-actual-compare=\"40\"].is-bad").count() === 1, "達成率跟著更新：100 秒 → 理論 247、90／247 ＝ 36%（這位使用者是越南文，只比數字）", await grid("A01"));
   await cardOf(page, "A01").screenshot({ path: path.join(outDir, "04-phone-card-a01-saved.png") });
 
   console.log("-- 報工畫面的估算跟卡片一致 --");
@@ -452,7 +474,7 @@ console.log("== 讀取失敗 → 退回原本的顯示 ==");
   ok(footA02 === "尚未回報", "A02 底部退回原本的「尚未回報」", footA02);
   ok(await page.locator(".card-today-status").count() === 0, "沒有任何今日狀態標籤");
   const g = await cardOf(page, "A01").locator(".cycle-mini-grid").innerText();
-ok(g.includes("實際：近 14 天還沒有整天報工") && !g.includes("0%"), "樣本讀不到 → 車床卡片寫沒有實際資料、不顯示 0%", g);
+ok(g.includes("新工序，還沒有報工") && !g.includes("0%"), "樣本讀不到 → 車床卡片寫新工序還沒有報工、不顯示 0%", g);
   ok(realErrors(errors).length === 0, "頁面沒有壞（沒有 JS 錯誤）", realErrors(errors).join(" | "));
   await page.screenshot({ path: path.join(outDir, "07-phone-read-failed.png"), fullPage: true });
   await context.close();
@@ -513,12 +535,13 @@ console.log("== 管理員（Pixel 7）：產能利用率表 ==");
   ok(/1分35秒 185 件 255 件 90 件 35% 15 元 2,775 元 3,825 元 1,350 元/.test(await row("A01")), "A01 一列：1分35秒、185、255、90、35%、15 元、2,775／3,825／1,350", await row("A01"));
   ok(await table.locator('[data-capacity-machine="A01"] [data-capacity-pct="35"].is-bad').count() === 1, "A01 達成 35% 紅色");
   ok((await table.locator('[data-capacity-machine="A01"] [data-capacity-fee]').getAttribute("title")) === "2 分 × 6 元 ＝ 12 元，進位到 15 元", "A01 加工費滑過看算法");
-  // A04 100 秒 → 8h 180、11h 247、沒有實際 → —；產值 2,700／3,705
-  ok(/1分40秒 180 件 247 件 — — 15 元 2,700 元 3,705 元 —/.test(await row("A04")), "A04：沒有實際 → 實際、達成%、實際產值都寫 —，不當 0", await row("A04"));
+  // A04 100 秒 → 8h 180、11h 247、單日實際 196（1 天）→ 79%；產值 2,700／3,705／2,940
+  ok(/1分40秒 180 件 247 件 196 件（1 天） 79% 15 元 2,700 元 3,705 元 2,940 元/.test(await row("A04")), "A04：表格與卡片共用單日實際 196、79%，並標 1 天", await row("A04"));
+  ok(await table.locator('[data-capacity-machine="A04"] [data-capacity-pct="79"].is-warn').count() === 1, "A04 表格單日達成 79% 黃燈");
   ok((await row("A02")).includes("未填") && !(await row("A02")).includes("0%"), "A02 沒填機台加工時間 → 未填、其他 —", await row("A02"));
   const total = (await table.locator("[data-capacity-total]").innerText()).replace(/\s+/g, " ");
-  // 合計：8h 185＋180＝365、11h 255＋247＝502、實際 90、達成＝90 ÷ 255（只算有實際的）＝35%、產值 5,475／7,530／1,350
-  ok(/全廠合計 365 件 502 件 90 件 35% 5,475 元 7,530 元 1,350 元/.test(total), "全廠合計：365／502／90／35%／5,475／7,530／1,350", total);
+  // 合計：8h 365、11h 502、實際 90＋196＝286、達成＝286 ÷ 502＝57%、產值 5,475／7,530／4,290
+  ok(/全廠合計 365 件 502 件 286 件 57% 5,475 元 7,530 元 4,290 元/.test(total), "全廠合計：365／502／286／57%／5,475／7,530／4,290", total);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok(overflow <= 1, `手機：表格自己橫向捲，頁面不橫向捲動（${overflow}px）`);
   await table.screenshot({ path: path.join(outDir, "11-admin-capacity-table.png") });

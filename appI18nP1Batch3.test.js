@@ -45,9 +45,9 @@ test("batch 3 keys are used by the UI and protected update parsing is untouched"
 test("r3 version, deployment sequence, and every index cache key are synchronized", () => {
   const version = JSON.parse(fs.readFileSync(path.join(root, "version.json"), "utf8"));
   const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.deepEqual(version, { version: "20261209-capacity-cycle-history-r2", deploymentSequence: 20261209002 });
+  assert.deepEqual(version, { version: "20261210-card-actual-early-days-r1", deploymentSequence: 20261210001 });
   assert.doesNotMatch(index, /20261208-app-zh-p1-r2/);
-  assert.match(index, /<meta name="machtile-version" content="20261209-capacity-cycle-history-r2">/);
+  assert.match(index, /<meta name="machtile-version" content="20261210-card-actual-early-days-r1">/);
 });
 
 test("Traditional Chinese fixed text and server detail interpolation stay unchanged", () => {

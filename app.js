@@ -21544,6 +21544,15 @@ function machtileCapacityTableHtml(machines) {
     ? `<td class="is-missing"${attr}>—</td>`
     : `<td${attr}>${escapeHtml(num(v))}${unit}</td>`);
   const pctCell = (pct, tone) => `<td class="capacity-pct is-${tone}" data-capacity-pct="${pct === null ? "none" : pct}">${pct === null ? "—" : `${pct}%`}</td>`;
+  const actualCell = (u) => {
+    if (u.actual) {
+      const suffix = u.singleDay ? " 件（1 天）" : " 件";
+      const title = u.singleDay ? "只有 1 個整天" : `近 ${u.actualDays.length} 天平均`;
+      return `<td data-capacity-actual title="${escapeHtml(title)}">${escapeHtml(num(u.actual))}${suffix}</td>`;
+    }
+    const text = u.todayQty > 0 ? `今天已報 ${num(u.todayQty)} 件` : "新工序，還沒有報工";
+    return `<td class="is-missing" data-capacity-actual title="新工序，不計達成率">${escapeHtml(text)}</td>`;
+  };
   const body = rows.map((r) => {
     const u = r.util;
     const partNo = r.order?.partNo || r.order?.part || "";
@@ -21555,7 +21564,7 @@ function machtileCapacityTableHtml(machines) {
             ${u.cycleSec ? `<td>${escapeHtml(formatSeconds(u.cycleSec))}</td>` : `<td class="is-missing">${r.order ? "未填" : "—"}</td>`}
             ${td(u.shift8?.qty ?? null, " 件", " data-capacity-8h")}
             ${td(u.full?.qty ?? null, " 件", " data-capacity-11h")}
-            ${td(u.actual ?? null, " 件", ` data-capacity-actual${u.actualDays?.length ? ` title="近 ${u.actualDays.length} 天平均"` : ""}`)}
+            ${actualCell(u)}
             ${pctCell(u.pct ?? null, u.tone || "missing")}
             ${td(u.fee?.fee ?? null, " 元", u.fee ? ` data-capacity-fee title="${escapeHtml(machtileTranslate("card_machining_fee_formula", { minutes: u.fee.minutes, rate: u.fee.rate, raw: u.fee.raw, fee: u.fee.fee }))}"` : "")}
             ${td(u.value8 ?? null, " 元", " data-capacity-value8")}
@@ -21593,8 +21602,8 @@ function machtileCapacityTableHtml(machines) {
       <details class="analytics-formula">
         <summary>公式與口徑</summary>
         <p>8h／11h 件數 ＝ 8 小時／11 小時 ÷（機台加工時間＋上下料 1 分）。</p>
-        <p>實際／天 ＝ 同產品＋工序近 14 天「整天開工」日子（第一筆報工中午前開始）每天實報件數（良品＋不良）的平均，至少 2 天才給數字。</p>
-        <p>達成% ＝ 實際 ÷ 11h 件數；≥90% 綠、≥70% 黃、其他紅；沒有實際資料寫「—」，不算 0%。合計的達成% 只算有實際資料的機台。</p>
+        <p>實際／天 ＝ 同產品＋工序近 14 天「整天開工」日子（第一筆報工中午前開始）每天實報件數（良品＋不良）的平均；只有 1 天時會標明「1 天」。0 個整天時只顯示今天已報件數，不併入平均。</p>
+        <p>達成% ＝ 實際 ÷ 11h 件數；≥90% 綠、≥70% 黃、其他紅；0 個整天不算達成率，也不顯示 0%。合計的達成% 只算有整天實際資料的機台。</p>
         <p>加工費 ＝ 機台加工時間進位到整分 × 6 元，再進位到 5 元；產值 ＝ 件數 × 加工費。</p>
         <p>加工時間履歷 ＝ 同產品＋工序跨工單、跨機台歷次填寫值，依填寫時間排列；填寫人對不到時寫「沒記錄」。</p>
         <p>每天實際每件 ＝ 同一機台同一天第一筆開始到最後一筆結束，扣 12:00–13:00 午休，再除以良品＋不良；今天不算。比較時使用該日 23:59:59 前最後一次填寫的機台加工時間。中間停機／空檔也會算進去，所以黃燈可能是停機不是時間填錯。小於加工時間標紅，大於（加工時間＋60 秒）× 1.5 標黃，其餘標綠；起訖不全寫「無法判斷」。</p>
@@ -27151,6 +27160,27 @@ function machtileOrderDetailProgramHasData(profile) {
   );
 }
 
+function machtileOrderDetailDayTotals(reports) {
+  const dayOf = new Intl.DateTimeFormat("en-CA", { timeZone: MACHTILE_FACTORY_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
+  const rows = (reports || []).map((report) => ({ report, ms: Date.parse(report?.ended_at || report?.created_at || "") }))
+    .filter((row) => Number.isFinite(row.ms) && Number(row.report?.completed_qty) > 0)
+    .sort((a, b) => a.ms - b.ms);
+  // 明細只讀最近 20 筆：讀滿 20 筆時，最早那一天可能沒讀完整，不顯示累計（不寫不完整的數字）。
+  // 讀取是依 created_at 取最新 20 筆，所以切點用最早的 created_at（補報的 ended_at 較早也一併擋掉）。
+  const times = (reports || []).map((report) => Date.parse(report?.created_at || report?.ended_at || "")).filter(Number.isFinite);
+  const partialDay = (reports || []).length >= 20 && times.length ? dayOf.format(new Date(Math.min(...times))) : null;
+  const running = new Map();
+  const totals = new Map();
+  rows.forEach(({ report, ms }) => {
+    if (partialDay && dayOf.format(new Date(ms)) <= partialDay) return;
+    const key = `${report.process_id || ""}|${dayOf.format(new Date(ms))}`;
+    const sum = (running.get(key) || 0) + Number(report.completed_qty);
+    running.set(key, sum);
+    totals.set(report, sum);
+  });
+  return totals;
+}
+
 function machtileOrderDetailReportRows(reports, route, currentProcessId) {
   const noData = machtileTranslate("order_detail_no_data");
   const machineNames = new Map((state.machineMasters || []).flatMap((machine) => [
@@ -27168,13 +27198,16 @@ function machtileOrderDetailReportRows(reports, route, currentProcessId) {
   const currentKey = String(currentProcessId || "");
   const initialKey = reportProcessKeys.includes(currentKey) ? currentKey : "all";
   const typeLabels = { dailyStart: "開工", start: "開工", stop: "停工", stop_report: "停工", noon: "報工", report: "報工", finish: "完工" };
+  // 當日累計（owner 2026-12-09）：同工序、同一天（台灣時間）良品由早到晚累加；只標有良品的列，開工列留空。
+  const dayTotals = machtileOrderDetailDayTotals(reports);
   const chips = reportProcessKeys.length > 1 ? `<div class="order-detail-report-filters filter-chips" data-order-detail-report-filters>
     <button type="button" class="chip ${initialKey === "all" ? "active" : ""}" data-order-detail-report-filter="all">全部</button>
     ${reportProcessKeys.map((key) => `<button type="button" class="chip ${key === initialKey ? "active" : ""}" data-order-detail-report-filter="${escapeHtml(key)}">${escapeHtml(`N${processById.get(key)?.process_order ?? "?"}`)}</button>`).join("")}
   </div>` : "";
   return `${chips}<div class="order-detail-report-table-wrap"><table class="order-detail-report-table">
-    <thead><tr><th>${escapeHtml(machtileTranslate("order_detail_time"))}</th><th>製程</th><th>${escapeHtml(machtileTranslate("order_detail_machine"))}</th><th>${escapeHtml(machtileTranslate("order_detail_person"))}</th><th>${escapeHtml(machtileTranslate("order_detail_quantity"))}</th><th>${escapeHtml(machtileTranslate("order_detail_source"))}</th></tr></thead>
+    <thead><tr><th>${escapeHtml(machtileTranslate("order_detail_time"))}</th><th>製程</th><th>${escapeHtml(machtileTranslate("order_detail_machine"))}</th><th>${escapeHtml(machtileTranslate("order_detail_person"))}</th><th>${escapeHtml(machtileTranslate("order_detail_quantity"))}</th><th>${escapeHtml(machtileTranslate("order_detail_day_total"))}</th><th>${escapeHtml(machtileTranslate("order_detail_source"))}</th></tr></thead>
     <tbody>${reports.slice(0, 20).map((report) => {
+      const dayTotal = dayTotals.get(report);
       const processKey = String(report.process_id || "");
       const process = processById.get(processKey);
       const machine = machineNames.get(String(report.machine_id || "")) || noData;
@@ -27184,7 +27217,7 @@ function machtileOrderDetailReportRows(reports, route, currentProcessId) {
       const typeLabel = typeLabels[report.report_type] || "報工";
       const quantity = good === 0 && bad === 0 ? typeLabel : (good === null && bad === null ? typeLabel : machtileTranslate("order_detail_qty_value", { good: good ?? noData, bad: bad ?? noData }));
       const hidden = initialKey !== "all" && processKey !== initialKey;
-      return `<tr data-order-detail-report data-order-detail-report-process="${escapeHtml(processKey)}" ${hidden ? "hidden" : ""}><td>${escapeHtml(formatDateTime(report.ended_at || report.created_at) || noData)}</td><td>${escapeHtml(processLabel(process))}</td><td>${escapeHtml(machine)}</td><td>${escapeHtml(people)}</td><td>${escapeHtml(quantity)}</td><td>${escapeHtml(machtileTranslate("order_detail_source_tablet"))}</td></tr>`;
+      return `<tr data-order-detail-report data-order-detail-report-process="${escapeHtml(processKey)}" ${hidden ? "hidden" : ""}><td>${escapeHtml(formatDateTime(report.ended_at || report.created_at) || noData)}</td><td>${escapeHtml(processLabel(process))}</td><td>${escapeHtml(machine)}</td><td>${escapeHtml(people)}</td><td>${escapeHtml(quantity)}</td><td data-order-detail-day-total>${dayTotal === undefined ? "" : escapeHtml(machtileTranslate("order_detail_pieces", { count: dayTotal }))}</td><td>${escapeHtml(machtileTranslate("order_detail_source_tablet"))}</td></tr>`;
     }).join("")}</tbody>
   </table></div>`;
 }
@@ -32494,13 +32527,13 @@ function machtileCardCycleGrid(machine, order, profile, delta, dailyQty) {
 function machtileCardActualDailyHtml(order) {
   const key = order ? machtileOrderProductKey(order) : null;
   const stats = key ? machtileCardState.dailyActualByKey.get(key) || null : null;
-  if (!stats?.average) return "";
+  if (!stats?.average || stats.days.length < 2) return "";
   return `<small class="cycle-actual-daily" data-actual-days="${stats.days.length}" title="${escapeHtml(stats.days.map((d) => `${d.date.slice(5)} ${d.qty} 件`).join("、"))}">實際約 ${stats.average} 個／天（近 ${stats.days.length} 天平均）</small>`;
 }
 
 // 車床的理論／實際（卡片和「產能利用率」表共用同一份算法，數字才會一致）；不是車床 → null。
 //   理論＝cardEstimateCore.shiftEstimates（8 小時／11 小時，上下料固定 1 分）；達成％對 11 小時。
-//   實際＝近 14 天整天開工日的每天實報件數平均（buildDailyActualStats）；沒有資料 → actual null，不當 0。
+//   實際＝近 14 天整天開工日的每天實報件數平均（buildDailyActualStats）；1 天可顯示但標明，0 天不算達成率。
 function machtileLatheUtilization(machine, order, profile) {
   const core = machtileCardEstimateCore();
   if (!core || core.machineKind(machine) !== "lathe") return null;
@@ -32511,13 +32544,19 @@ function machtileLatheUtilization(machine, order, profile) {
   const key = order ? machtileOrderProductKey(order) : null;
   const stats = key ? machtileCardState.dailyActualByKey.get(key) || null : null;
   const actual = stats?.average || null;
+  const todayQty = stats?.todayQty || 0;
   const full = shifts ? shifts[shifts.length - 1] : null;
   const pct = full && actual ? Math.round((actual / full.qty) * 100) : null;
   const tone = pct === null ? "missing" : pct >= 90 ? "good" : pct >= 70 ? "warn" : "bad";
+  // 卡片（owner 2026-12-09 21:3x 照建議）：顯示「最近一個整天」的真實件數＋日期，不用平均；平均留在 admin 產能利用率表。
+  const days = stats?.days || [];
+  const lastDay = days.length ? days[days.length - 1] : null;
+  const lastPct = full && lastDay?.qty ? Math.round((lastDay.qty / full.qty) * 100) : null;
+  const lastTone = lastPct === null ? "missing" : lastPct >= 90 ? "good" : lastPct >= 70 ? "warn" : "bad";
   const fee = cycleSec && core.machiningFee ? core.machiningFee(cycleSec, "lathe") : null;
   const valueOf = (qty) => (fee && qty ? core.dailyProductionValue(qty, fee.fee) : null);
   return {
-    cycleSec, shifts, full, actual, actualDays: stats?.days || [], pct, tone, fee,
+    cycleSec, shifts, full, actual, lastDay, lastPct, lastTone, actualDays: stats?.days || [], singleDay: stats?.singleDay === true, todayQty, pct, tone, fee,
     shift8: shifts ? shifts[0] : null,
     value8: shifts ? valueOf(shifts[0].qty) : null,
     value11: full ? valueOf(full.qty) : null,
@@ -32529,9 +32568,14 @@ function machtileLatheUtilization(machine, order, profile) {
 //   沒有實際資料 → is-missing 灰字寫明，不顯示 0%。
 function machtileCardActualCompareHtml(util) {
   if (!util?.full) return "";
-  if (!util.actual) return `<strong class="cycle-actual-compare is-missing" data-actual-compare="none">${escapeHtml(machtileTranslate("card_actual_compare_none"))}</strong>`;
-  const title = util.actualDays.map((d) => `${d.date.slice(5)} ${d.qty} 件`).join("、");
-  return `<strong class="cycle-actual-compare is-${util.tone}" data-actual-compare="${util.pct}" title="${escapeHtml(title)}">${escapeHtml(machtileTranslate("card_actual_compare", { actual: util.actual, hours: util.full.hours, theory: util.full.qty, pct: util.pct }))}</strong>`;
+  if (!util.lastDay) {
+    const key = util.todayQty > 0 ? "card_actual_today" : "card_actual_new_none";
+    return `<strong class="cycle-actual-compare is-missing" data-actual-compare="none">${escapeHtml(machtileTranslate(key, { actual: util.todayQty }))}</strong>`;
+  }
+  const title = `近 14 天整天：${util.actualDays.map((d) => `${d.date.slice(5)} ${d.qty} 件`).join("、")}`;
+  const date = String(util.lastDay.date || "").slice(5).replace("-", "/");
+  const today = util.todayQty > 0 ? `<small class="cycle-actual-today" data-actual-today="${util.todayQty}">${escapeHtml(machtileTranslate("card_actual_today_running", { actual: util.todayQty }))}</small>` : "";
+  return `<strong class="cycle-actual-compare is-${util.lastTone}" data-actual-compare="${util.lastPct}" data-actual-date="${escapeHtml(util.lastDay.date || "")}" title="${escapeHtml(title)}">${escapeHtml(machtileTranslate("card_actual_compare", { date, actual: util.lastDay.qty, hours: util.full.hours, theory: util.full.qty, pct: util.lastPct }))}</strong>${today}`;
 }
 
 // ---- 小框 ----
