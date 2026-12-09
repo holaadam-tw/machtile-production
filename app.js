@@ -29148,6 +29148,10 @@ async function machtileStationReportRetryPreview(code) {
 
 const machtileStationReportPreviewEntering = new Set();
 
+function machtileStationReportPreviewLockKey(code) {
+  return String(code ?? "").trim().toUpperCase();
+}
+
 async function machtileStationReportSubmitPreview(code, options = {}) {
   const core = machtileStationReportCore();
   const singleOrder = options.batch ? null : machtileSingleStationReportOrder(code);
@@ -29176,145 +29180,146 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
   if (!core) { block("智慧報工尚未載入，請重新整理後再試。"); return; }
   if (!context) { block("智慧報工缺少舊 MES 對照資料，本次未送出；請重新整理或通知主管。"); return; }
   if (machtileStationReportFlowBusy(flow)) { block(machtileTranslate("station_report_busy_feedback")); return; }
-  if (machtileStationReportPreviewEntering.has(code)) { block(machtileTranslate("station_report_busy_feedback")); return; }
-  machtileStationReportPreviewEntering.add(code);
+  const previewLockKey = machtileStationReportPreviewLockKey(code);
+  if (machtileStationReportPreviewEntering.has(previewLockKey)) return;
+  machtileStationReportPreviewEntering.add(previewLockKey);
   try {
     if (singleOrder) {
-    const validationMessage = validateReportForm(activeReportType);
-    const operatorMessage = machtileValidateOperatorSelection(code);
-    if (validationMessage || operatorMessage) { block(validationMessage || operatorMessage); return; }
-  }
-  try {
-    if (await machtileHasPendingReport(code, order)) { block(machtileTranslate("station_report_pending_submit")); return; }
-    if (!backgroundStillOwns()) return;
-    if (config.reportTotalSemanticsEnabled === true) {
-      const totals = await machtileFreshReportedTotals(order);
+      const validationMessage = validateReportForm(activeReportType);
+      const operatorMessage = machtileValidateOperatorSelection(code);
+      if (validationMessage || operatorMessage) { block(validationMessage || operatorMessage); return; }
+    }
+    try {
+      if (await machtileHasPendingReport(code, order)) { block(machtileTranslate("station_report_pending_submit")); return; }
       if (!backgroundStillOwns()) return;
-      const reported = Number(totals.goodDone);
-      const failReported = machtileReportedFailOrNull(totals);
-      machtileBatchState.freshReportedByProcess.set(String(order.processId), reported);
-      machtileBatchState.freshFailReportedByProcess.set(String(order.processId), failReported);
-      if (singleOrder) {
-        reportTotalState = { ...reportTotalState, status: "ready", reported, failReported, processId: String(order.processId) };
-      } else {
-        // 只有批次列需要重算 row.good；單站表單的良品來自 #completedQty，重算會把它清成空值
-        machtileBatchRowModel(code, new Date().toISOString());
+      if (config.reportTotalSemanticsEnabled === true) {
+        const totals = await machtileFreshReportedTotals(order);
+        if (!backgroundStillOwns()) return;
+        const reported = Number(totals.goodDone);
+        const failReported = machtileReportedFailOrNull(totals);
+        machtileBatchState.freshReportedByProcess.set(String(order.processId), reported);
+        machtileBatchState.freshFailReportedByProcess.set(String(order.processId), failReported);
+        if (singleOrder) {
+          reportTotalState = { ...reportTotalState, status: "ready", reported, failReported, processId: String(order.processId) };
+        } else {
+          // 只有批次列需要重算 row.good；單站表單的良品來自 #completedQty，重算會把它清成空值
+          machtileBatchRowModel(code, new Date().toISOString());
+        }
+      }
+    } catch (error) { block(machtileTranslate("report_total_unavailable")); return; }
+    if (singleOrder) {
+      if (!backgroundStillOwns()) return;
+      // 完工防呆：背景預覽不問（不寫入）；作業員自己按預覽／送出才問（旗標關＝直接通過）
+      if (!options.background && activeReportType === "finish" && (await machtileCloseShortGuardCheck(code, order)) !== "proceed") return;
+      const reportType = activeReportType === "finish" ? "finish" : "noon";
+      let shortCompletion = null;
+      try { if (reportType === "finish") shortCompletion = machtileShortCompletionValue(order); }
+      catch (error) { block(error.message); return; }
+      const counterResult = config.reportTotalSemanticsEnabled === true ? reportCounterCalculation() : null;
+      if (counterResult) {
+        // 剛重讀的已報良品／不良可能跟上次畫面不同：照最新值重算一次，送出的良品必須就是這次算出的 delta
+        if (!counterResult.valid) { block(counterResult.message); return; }
+        const freshValidation = validateReportForm(activeReportType);
+        if (freshValidation) { block(freshValidation); return; }
+        machtileSyncSingleStationReportRow();
+        if (Number(row.good) !== Number(counterResult.delta) || Number(row.bad) !== Number(counterResult.fail)) {
+          block(machtileTranslate("feedback_reported_quantity_changed")); return;
+        }
+      }
+      flow.singleReport = {
+        reportType,
+        reportPayload: {
+          ...buildReportPayload(reportType),
+          ...(config.reportTotalSemanticsEnabled === true
+            ? window.MachTileReportCounterCore.efficiencyPayload(counterResult)
+            : {}),
+        },
+        operators: machtileSelectedOperators(machtileBatchState.actorId),
+        shortCompletion,
+        previewReported: counterResult?.reported ?? null,
+        previewFailReported: counterResult ? (counterResult.failReported ?? null) : undefined,
+        previewGood: counterResult ? counterResult.delta : undefined,
+        reportCounterMeta: window.MachTileReportCounterCore.efficiencyPayload(counterResult),
+        overlayTotal: counterResult?.total ?? null,
+      };
+      flow.singleReport.reportNote = window.MachTileReportCounterCore.backfillRemark(counterResult, row.reportNote || "");
+      // 已報已等於總完成數：不捏造 1 件給智慧報工（其合約要求合計至少 1）。
+      // 仍建立 completed_qty=0 的正式 finish 紀錄，再沿用既有 close command 收尾。
+      if (reportType === "finish" && Number(row.good) === 0 && Number(row.bad) === 0) {
+        if (!backgroundStillOwns()) return;
+        const zeroCommandUuid = crypto.randomUUID();
+        flow.phase = "submitting-report";
+        flow.error = "";
+        machtileRenderStationReportSurfaces();
+        try {
+          const fresh = await machtileRefreshReportTotalState(order);
+          if (!fresh || Number(fresh.reported) !== Number(flow.singleReport.previewReported)) throw new Error(machtileTranslate("feedback_reported_quantity_changed"));
+          const saved = await submitReport(0, 0, buildReportRemark("finish", row.reportNote || ""), "finish", {
+            order, reportUuid: zeroCommandUuid, reportPayload: flow.singleReport.reportPayload,
+            operators: flow.singleReport.operators, requireStructured: true,
+          });
+          if (!saved.wroteCloud || !saved.reportId) throw new Error("完工紀錄未確認寫入");
+          flow.result = { command_uuid: zeroCommandUuid, command_type: "report", status: "applied", good_qty: 0, fail_qty: 0 };
+          flow.report = flow.result;
+          flow.phase = "finished";
+          const closeArgs = {
+            p_command_uuid: zeroCommandUuid,
+            p_expected_order_no: context.expectedOrderNo,
+            p_expected_index_sn: context.expectedIndexSn,
+            p_expected_part_no: context.expectedPartNo,
+            p_manufacture_ii_id: context.manufactureIiId,
+            p_expected_simulation_id: context.expectedSimulationId,
+          };
+          await machtileFinishCloseAfterAppliedReport(code, closeArgs, zeroCommandUuid);
+        } catch (error) {
+          flow.phase = "blocked";
+          flow.error = `單純收尾未完成：${error.message || error}`;
+        }
+        machtileRenderStationReportSurfaces();
+        return;
       }
     }
-  } catch (error) { block(machtileTranslate("report_total_unavailable")); return; }
-  if (singleOrder) {
-    if (!backgroundStillOwns()) return;
-    // 完工防呆：背景預覽不問（不寫入）；作業員自己按預覽／送出才問（旗標關＝直接通過）
-    if (!options.background && activeReportType === "finish" && (await machtileCloseShortGuardCheck(code, order)) !== "proceed") return;
-    const reportType = activeReportType === "finish" ? "finish" : "noon";
-    let shortCompletion = null;
-    try { if (reportType === "finish") shortCompletion = machtileShortCompletionValue(order); }
-    catch (error) { block(error.message); return; }
-    const counterResult = config.reportTotalSemanticsEnabled === true ? reportCounterCalculation() : null;
-    if (counterResult) {
-      // 剛重讀的已報良品／不良可能跟上次畫面不同：照最新值重算一次，送出的良品必須就是這次算出的 delta
-      if (!counterResult.valid) { block(counterResult.message); return; }
-      const freshValidation = validateReportForm(activeReportType);
-      if (freshValidation) { block(freshValidation); return; }
-      machtileSyncSingleStationReportRow();
-      if (Number(row.good) !== Number(counterResult.delta) || Number(row.bad) !== Number(counterResult.fail)) {
-        block(machtileTranslate("feedback_reported_quantity_changed")); return;
-      }
-    }
-    flow.singleReport = {
-      reportType,
-      reportPayload: {
-        ...buildReportPayload(reportType),
-        ...(config.reportTotalSemanticsEnabled === true
-          ? window.MachTileReportCounterCore.efficiencyPayload(counterResult)
-          : {}),
-      },
-      operators: machtileSelectedOperators(machtileBatchState.actorId),
-      shortCompletion,
-      previewReported: counterResult?.reported ?? null,
-      previewFailReported: counterResult ? (counterResult.failReported ?? null) : undefined,
-      previewGood: counterResult ? counterResult.delta : undefined,
-      reportCounterMeta: window.MachTileReportCounterCore.efficiencyPayload(counterResult),
-      overlayTotal: counterResult?.total ?? null,
-    };
-    flow.singleReport.reportNote = window.MachTileReportCounterCore.backfillRemark(counterResult, row.reportNote || "");
-    // 已報已等於總完成數：不捏造 1 件給智慧報工（其合約要求合計至少 1）。
-    // 仍建立 completed_qty=0 的正式 finish 紀錄，再沿用既有 close command 收尾。
-    if (reportType === "finish" && Number(row.good) === 0 && Number(row.bad) === 0) {
-      if (!backgroundStillOwns()) return;
-      const zeroCommandUuid = crypto.randomUUID();
-      flow.phase = "submitting-report";
-      flow.error = "";
-      machtileRenderStationReportSurfaces();
-      try {
-        const fresh = await machtileRefreshReportTotalState(order);
-        if (!fresh || Number(fresh.reported) !== Number(flow.singleReport.previewReported)) throw new Error(machtileTranslate("feedback_reported_quantity_changed"));
-        const saved = await submitReport(0, 0, buildReportRemark("finish", row.reportNote || ""), "finish", {
-          order, reportUuid: zeroCommandUuid, reportPayload: flow.singleReport.reportPayload,
-          operators: flow.singleReport.operators, requireStructured: true,
-        });
-        if (!saved.wroteCloud || !saved.reportId) throw new Error("完工紀錄未確認寫入");
-        flow.result = { command_uuid: zeroCommandUuid, command_type: "report", status: "applied", good_qty: 0, fail_qty: 0 };
-        flow.report = flow.result;
-        flow.phase = "finished";
-        const closeArgs = {
-          p_command_uuid: zeroCommandUuid,
-          p_expected_order_no: context.expectedOrderNo,
-          p_expected_index_sn: context.expectedIndexSn,
-          p_expected_part_no: context.expectedPartNo,
-          p_manufacture_ii_id: context.manufactureIiId,
-          p_expected_simulation_id: context.expectedSimulationId,
-        };
-        await machtileFinishCloseAfterAppliedReport(code, closeArgs, zeroCommandUuid);
-      } catch (error) {
-        flow.phase = "blocked";
-        flow.error = `單純收尾未完成：${error.message || error}`;
-      }
-      machtileRenderStationReportSurfaces();
+    const form = { ...context, goodQty: row.good, failQty: row.bad, failReasonCode: row.failReasonCode || null,
+      reportNote: flow.singleReport?.reportNote ?? row.reportNote ?? null, acks: [], clientGuardSnapshot: null,
+      outsourceReceiptDialogEnabled: machtileOutsourceReceiptDialogEnabled(),
+      reportCounterMetaRpcEnabled: config.reportCounterMetaRpcEnabled === true,
+      reportCounterMeta: flow.singleReport?.reportCounterMeta ?? null };
+    let args;
+    try {
+      args = core.buildSubmitArgs(form, crypto.randomUUID(), true, machtileBatchState.stationReportSettings.failReasonCodesByMachine[code] || []);
+    } catch (error) {
+      block(error.message || machtileTranslate("station_report_data_incomplete"));
       return;
     }
-  }
-  const form = { ...context, goodQty: row.good, failQty: row.bad, failReasonCode: row.failReasonCode || null,
-    reportNote: flow.singleReport?.reportNote ?? row.reportNote ?? null, acks: [], clientGuardSnapshot: null,
-    outsourceReceiptDialogEnabled: machtileOutsourceReceiptDialogEnabled(),
-    reportCounterMetaRpcEnabled: config.reportCounterMetaRpcEnabled === true,
-    reportCounterMeta: flow.singleReport?.reportCounterMeta ?? null };
-  let args;
-  try {
-    args = core.buildSubmitArgs(form, crypto.randomUUID(), true, machtileBatchState.stationReportSettings.failReasonCodesByMachine[code] || []);
-  } catch (error) {
-    block(error.message || machtileTranslate("station_report_data_incomplete"));
-    return;
-  }
-  flow.args = args;
-  flow.phase = "submitting-preview";
-  flow.previewStartedAt = Date.now();
-  flow.error = "";
-  flow.receiptCancelled = false;
-  machtileClearReportSubmitError();
-  machtileStartStationReportPreviewTicker(code);
-  machtileRenderStationReportSurfaces();
-  try {
-    const client = machtileStationReportCreateClient();
-    const submitted = await machtileStationReportSubmitCommand(args);
-    const item = Array.isArray(submitted) ? submitted[0] : submitted;
-    flow.preview = item?.command_uuid === args.p_command_uuid ? item : null;
-    flow.phase = "waiting-preview";
-    if (item && core.isTerminal(item)) {
-      flow.result = item;
-      flow.phase = item.command_type === "report_preview" && item.status === "previewed" ? "previewed" : "finished";
-      await machtileHandleOutsourceReceiptResult(code, item, "preview");
+    flow.args = args;
+    flow.phase = "submitting-preview";
+    flow.previewStartedAt = Date.now();
+    flow.error = "";
+    flow.receiptCancelled = false;
+    machtileClearReportSubmitError();
+    machtileStartStationReportPreviewTicker(code);
+    machtileRenderStationReportSurfaces();
+    try {
+      const client = machtileStationReportCreateClient();
+      const submitted = await machtileStationReportSubmitCommand(args);
+      const item = Array.isArray(submitted) ? submitted[0] : submitted;
+      flow.preview = item?.command_uuid === args.p_command_uuid ? item : null;
+      flow.phase = "waiting-preview";
+      if (item && core.isTerminal(item)) {
+        flow.result = item;
+        flow.phase = item.command_type === "report_preview" && item.status === "previewed" ? "previewed" : "finished";
+        await machtileHandleOutsourceReceiptResult(code, item, "preview");
+      }
+      else await machtileStationReportWait(code, args.p_command_uuid, "preview");
+    } catch (error) {
+      flow.phase = "blocked";
+      flow.error = error.code === "STATION_REPORT_BACKEND_UNAVAILABLE"
+        ? "智慧報工後端尚未同步；未建立正式報工。"
+        : `${MACHTILE_STATION_REPORT_RESULT} ${error.message || ""}`;
     }
-    else await machtileStationReportWait(code, args.p_command_uuid, "preview");
-  } catch (error) {
-    flow.phase = "blocked";
-    flow.error = error.code === "STATION_REPORT_BACKEND_UNAVAILABLE"
-      ? "智慧報工後端尚未同步；未建立正式報工。"
-      : `${MACHTILE_STATION_REPORT_RESULT} ${error.message || ""}`;
-  }
     machtileRenderStationReportSurfaces();
   } finally {
-    machtileStationReportPreviewEntering.delete(code);
+    machtileStationReportPreviewEntering.delete(previewLockKey);
   }
 }
 

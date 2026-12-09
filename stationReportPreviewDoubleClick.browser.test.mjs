@@ -31,6 +31,7 @@ try {
     for (let iteration = 1; iteration <= iterations; iteration += 1) {
       let previewRequests = 0;
       let pendingOnce = role === "admin" && iteration === 1;
+      let pendingOutcome = "success";
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
       await context.route("**/*", async route => {
         const req = route.request();
@@ -54,6 +55,7 @@ try {
         if (p.endsWith("/station_commands") && req.method() === "GET") {
           if ((url.searchParams.get("status") || "").includes("pending")) {
             if (pendingOnce) { pendingOnce = false; return json([{ command_uuid: id(777), status: "pending" }]); }
+            if (pendingOutcome === "exception") { pendingOutcome = "success"; return route.abort("connectionreset"); }
             return json([]);
           }
           return json([{ machine_code: "A04", command_type: "start", status: "applied", requested_at: "2026-12-08T00:00:00Z", applied_at: "2026-12-08T00:00:00Z" }]);
@@ -70,6 +72,13 @@ try {
       const page = await context.newPage();
       await page.goto(base, { waitUntil: "domcontentloaded" });
       await page.waitForFunction(() => document.getElementById("dataSourceLabel")?.textContent.includes("Supabase"));
+      if (role === "admin" && iteration === 1) {
+        assert.deepEqual(
+          await page.evaluate(() => [machtileStationReportPreviewLockKey("a04"), machtileStationReportPreviewLockKey("A04 ")]),
+          ["A04", "A04"],
+          "trimmed case variants must share one preview-entry lock key",
+        );
+      }
       await page.evaluate(r => { machtileAuthState.role = r; }, role);
       await page.locator("[data-open-report]:visible").first().click();
       await page.locator('#reportForm [data-report-type="noon"]').click();
@@ -88,11 +97,46 @@ try {
         await button.click();
         await page.waitForFunction(() => Boolean(machtileStationReportState(machtileBatchRow("A04")).error));
         assert.equal(previewRequests, 0, "pending-report validation must return before the preview RPC");
+        assert.equal(await button.isEnabled(), true, "the lock must release after a blocked validation result");
       }
       const clicks = [button.click({ timeout: 2000 }), button.click({ timeout: 2000 })];
       const clickResults = await Promise.allSettled(clicks);
       await page.waitForTimeout(900);
       results.push({ role, iteration, previewRequests, clickResults: clickResults.map(x => x.status), phase: await page.evaluate(() => machtileStationReportState(machtileBatchRow("A04")).phase) });
+      if (role === "admin" && iteration === 1) {
+        const flowState = () => page.evaluate(() => {
+          const flow = machtileStationReportState(machtileBatchRow("A04"));
+          const retryButton = document.querySelector('#singleStationReportPanel [data-station-report-preview="A04"]');
+          return { phase: flow.phase, error: flow.error, disabled: retryButton?.disabled };
+        });
+        assert.deepEqual(await flowState(), { phase: "previewed", error: "", disabled: true }, "a blocked second click must not leave a residual flow error");
+
+        const resetPreview = () => page.evaluate(() => {
+          const flow = machtileStationReportState(machtileBatchRow("A04"));
+          flow.phase = "idle";
+          flow.preview = null;
+          flow.result = null;
+          machtileRenderStationReportSurfaces();
+        });
+        await resetPreview();
+        assert.equal((await flowState()).disabled, false, "the preview button must become available again after leaving the completed preview state");
+
+        await button.click();
+        await page.waitForFunction(() => machtileStationReportState(machtileBatchRow("A04")).phase === "submitting-preview");
+        await page.waitForFunction(() => machtileStationReportState(machtileBatchRow("A04")).phase === "previewed");
+        assert.equal(previewRequests, 2, "the lock must release after success so preview can be clicked again");
+
+        await resetPreview();
+        pendingOutcome = "exception";
+        await button.click();
+        await page.waitForFunction(() => Boolean(machtileStationReportState(machtileBatchRow("A04")).error));
+        assert.equal(previewRequests, 2, "a pending-check exception must return before the preview RPC");
+        assert.equal((await flowState()).disabled, false, "the button must recover after an exception before submission");
+        await button.click();
+        await page.waitForFunction(() => machtileStationReportState(machtileBatchRow("A04")).phase === "submitting-preview");
+        await page.waitForFunction(() => machtileStationReportState(machtileBatchRow("A04")).phase === "previewed");
+        assert.equal(previewRequests, 3, "the finally path must release the lock after an exception");
+      }
       await context.close();
     }
   }
@@ -100,12 +144,7 @@ try {
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));
-  const distribution = Object.fromEntries(["admin", "manager"].map(role => {
-    const counts = {};
-    for (const row of results.filter(x => x.role === role)) counts[row.previewRequests] = (counts[row.previewRequests] || 0) + 1;
-    return [role, counts];
-  }));
-  assert.equal(results.length, 20, "admin and manager each ran 10 iterations");
-  assert.ok(results.every(row => row.previewRequests === 1), "every rapid double click must create exactly one preview RPC");
 }
+assert.equal(results.length, 20, "admin and manager each ran 10 iterations");
+assert.ok(results.every(row => row.previewRequests === 1), "every rapid double click must create exactly one preview RPC");
 console.log(JSON.stringify({ distribution: Object.fromEntries(["admin", "manager"].map(role => [role, results.filter(x => x.role === role).reduce((m, x) => ({ ...m, [x.previewRequests]: (m[x.previewRequests] || 0) + 1 }), {})])), blockedExternal }));
