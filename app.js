@@ -21565,9 +21565,10 @@ function machtileCapacityTableHtml(machines) {
             ${td(u.fee?.fee ?? null, " 元", u.fee ? ` data-capacity-fee title="${escapeHtml(machtileTranslate("card_machining_fee_formula", { minutes: u.fee.minutes, rate: u.fee.rate, raw: u.fee.raw, fee: u.fee.fee }))}"` : "")}
             ${td(u.value8 ?? null, " 元", " data-capacity-value8")}
             ${td(u.value11 ?? null, " 元", " data-capacity-value11")}
-            ${td(u.valueActual ?? null, " 元", " data-capacity-value-actual")}
+            ${td(u.valueLastDay ?? null, " 元", ` data-capacity-value-lastday${u.lastDay ? ` title="${escapeHtml(`${u.lastDay.date} ${u.lastDay.qty} 件 × 加工費 ${u.fee?.fee ?? "—"} 元`)}"` : ""}`)}
+            ${td(u.valueToday ?? null, " 元", ` data-capacity-value-today${u.todayQty ? ` title="${escapeHtml(`今天已報 ${u.todayQty} 件 × 加工費 ${u.fee?.fee ?? "—"} 元`)}"` : ""}`)}
           </tr>
-          ${r.order ? `<tr class="capacity-history-row"><td colspan="10">${machtileCapacityHistoryHtml(r.order)}</td></tr>` : ""}`;
+          ${r.order ? `<tr class="capacity-history-row"><td colspan="11">${machtileCapacityHistoryHtml(r.order)}</td></tr>` : ""}`;
   }).join("");
   // 全廠合計：件數／產值直接加總（沒資料的機台不算）；達成％＝有實際資料的機台 Σ實際 ÷ Σ11h。
   const sum = (pick) => { const vals = rows.map((r) => pick(r.util)).filter((v) => Number.isFinite(v)); return vals.length ? vals.reduce((a, b) => a + b, 0) : null; };
@@ -21579,7 +21580,7 @@ function machtileCapacityTableHtml(machines) {
       <div class="panel-title"><h2>產能利用率（車床）</h2><span>只有管理員看得到</span></div>
       <div class="capacity-table-wrap">
         <table class="capacity-table">
-          <thead><tr><th>機台</th><th>機台加工時間</th><th>8h 件數</th><th>11h 件數</th><th>實際／天</th><th>達成%（對 11h）</th><th>加工費</th><th>8h 產值</th><th>11h 產值</th><th>實際產值</th></tr></thead>
+          <thead><tr><th>機台</th><th>機台加工時間</th><th>8h 件數</th><th>11h 件數</th><th>實際／天</th><th>達成%（對 11h）</th><th>加工費</th><th>8h 產值</th><th>11h 產值</th><th>最近整天產值</th><th>今天產值（到目前）</th></tr></thead>
           <tbody>${body}
           </tbody>
           <tfoot><tr data-capacity-total>
@@ -21591,7 +21592,8 @@ function machtileCapacityTableHtml(machines) {
             <td></td>
             ${td(sum((u) => u.value8), " 元")}
             ${td(sum((u) => u.value11), " 元")}
-            ${td(sum((u) => u.valueActual), " 元")}
+            ${td(sum((u) => u.valueLastDay), " 元")}
+            ${td(sum((u) => u.valueToday), " 元")}
           </tr></tfoot>
         </table>
       </div>
@@ -21601,6 +21603,7 @@ function machtileCapacityTableHtml(machines) {
         <p>實際／天 ＝ 同產品＋工序近 14 天「整天開工」日子（第一筆報工中午前開始）每天實報件數（良品＋不良）的平均；只有 1 天時會標明「1 天」。0 個整天時只顯示今天已報件數，不併入平均。</p>
         <p>達成% ＝ 實際 ÷ 11h 件數；≥90% 綠、≥70% 黃、其他紅；0 個整天不算達成率，也不顯示 0%。合計的達成% 只算有整天實際資料的機台。</p>
         <p>加工費 ＝ 機台加工時間進位到整分 × 6 元，再進位到 5 元；產值 ＝ 件數 × 加工費。</p>
+        <p>最近整天產值 ＝ 最近一個整天實報件數 × 加工費（跟卡片「每日達成」同一天）；今天產值 ＝ 今天到目前已報件數 × 加工費（收工前會一直增加）。</p>
         <p>加工時間履歷 ＝ 同產品＋工序跨工單、跨機台歷次填寫值，依填寫時間排列；填寫人對不到時寫「沒記錄」。</p>
         <p>每天實際每件 ＝ 同一機台同一天第一筆開始到最後一筆結束，扣 12:00–13:00 午休，再除以良品＋不良；今天不算。比較時使用該日 23:59:59 前最後一次填寫的機台加工時間。中間停機／空檔也會算進去，所以黃燈可能是停機不是時間填錯。小於加工時間標紅，大於（加工時間＋60 秒）× 1.5 標黃，其餘標綠；起訖不全寫「無法判斷」。</p>
         <p>只看最近 3000 筆報工。</p>
@@ -32580,6 +32583,9 @@ function machtileLatheUtilization(machine, order, profile) {
     value8: shifts ? valueOf(shifts[0].qty) : null,
     value11: full ? valueOf(full.qty) : null,
     valueActual: valueOf(actual),
+    // owner 2026-12-09 22:3x 照建議：產值每天都要有數字 → 最近一個整天的產值＋今天到目前的產值
+    valueLastDay: valueOf(lastDay?.qty || null),
+    valueToday: valueOf(todayQty || null),
   };
 }
 
