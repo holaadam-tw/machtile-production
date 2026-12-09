@@ -27166,7 +27166,8 @@ function machtileOrderDetailDayTotals(reports) {
     .filter((row) => Number.isFinite(row.ms) && Number(row.report?.completed_qty) > 0)
     .sort((a, b) => a.ms - b.ms);
   // 明細只讀最近 20 筆：讀滿 20 筆時，最早那一天可能沒讀完整，不顯示累計（不寫不完整的數字）。
-  const times = (reports || []).map((report) => Date.parse(report?.ended_at || report?.created_at || "")).filter(Number.isFinite);
+  // 讀取是依 created_at 取最新 20 筆，所以切點用最早的 created_at（補報的 ended_at 較早也一併擋掉）。
+  const times = (reports || []).map((report) => Date.parse(report?.created_at || report?.ended_at || "")).filter(Number.isFinite);
   const partialDay = (reports || []).length >= 20 && times.length ? dayOf.format(new Date(Math.min(...times))) : null;
   const running = new Map();
   const totals = new Map();
