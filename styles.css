@@ -13752,3 +13752,9 @@ body.finish-sheet-mode #reportForm .submit-report::first-line { font-weight: 900
 .capacity-history tbody tr.is-warn strong { color: #a15c00; }
 .capacity-history tbody tr.is-good strong { color: var(--green-strong); }
 .capacity-history tbody tr.is-unknown strong { color: #667085; }
+
+/* 基準差異（owner 2026-12-09）：慢超過 8% 紅字⚠ */
+.cycle-baseline-alert.is-slow { color: #c62828; }
+.cycle-baseline-alert.is-slower { color: #a15c00; }
+.cycle-baseline-alert.is-faster { color: #475467; }
+.cycle-baseline-alert.is-none, .cycle-baseline-alert.is-same { color: #6b7280; font-size: 13px; }

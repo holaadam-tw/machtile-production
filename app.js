@@ -20424,14 +20424,10 @@ function renderMachineCard(machine) {
           ` : `<small>${escapeHtml(machtileTranslate("unassigned"))}</small>`}
           ${order ? machtileCardProgressNote(order) : ""}
         </div>
-        <div>
-          <span>${escapeHtml(machtileTranslate("due_date"))}</span>
-          <strong>${escapeHtml(due.label)}</strong>
-          <small>${escapeHtml(due.date)}</small>
-        </div>
+        ${order ? machtileCardDailyCell(machine, order, profile, dailyQty) : machtileCardDueCell(due)}
       </div>
 
-      ${order ? machtileCardCycleGrid(machine, order, profile, delta, dailyQty) : ""}
+      ${order ? machtileCardCycleGrid(machine, order, profile, delta, machtileCardDueCell(due)) : ""}
 
       <details class="machine-card-more" data-no-detail>
         <summary>${escapeHtml(machtileTranslate(canReport ? "report_entry_advice" : "assignment_help"))}</summary>
@@ -32481,8 +32477,28 @@ function machtileCardCanEditMachineTime(machine, order) {
   return true;
 }
 
-function machtileCardCycleGrid(machine, order, profile, delta, dailyQty) {
-  const core = machtileCardEstimateCore();
+// 基準差異（owner 2026-12-09 照建議）：這次填的機台加工時間 vs 這道工序以前填過的平均（以前至少 2 次）。
+//   慢超過 8% → 紅字⚠提醒；慢一點 → 黃字；快 → 灰字；一樣 → 和以前一樣；算不出來 → 灰字「還沒有比較」（不放看不懂的「-」）。
+function machtileCardBaselineCellHtml(profile, delta) {
+  const d = delta === null || delta === undefined || !Number.isFinite(Number(delta)) ? null : Number(delta);
+  const base = Number(profile?.baselineCycleSec) > 0 ? formatSeconds(Number(profile.baselineCycleSec)) : "";
+  if (d === null) return `<div class="cycle-baseline-cell"><span>基準差異</span><strong class="cycle-baseline-alert is-none" data-baseline-delta="none">還沒有比較</strong><small>以前填不到 2 次</small></div>`;
+  const text = d > 0 ? `${d > 8 ? "⚠ " : ""}慢 ${d}%` : d < 0 ? `快 ${Math.abs(d)}%` : "和以前一樣";
+  const tone = d > 8 ? "is-slow" : d > 0 ? "is-slower" : d < 0 ? "is-faster" : "is-same";
+  return `<div class="cycle-baseline-cell"><span>基準差異</span><strong class="cycle-baseline-alert ${tone}" data-baseline-delta="${d}">${escapeHtml(text)}</strong>${base ? `<small>以前 ${escapeHtml(base)}／件</small>` : ""}</div>`;
+}
+
+// 卡片排法（owner 2026-12-09 21:5x 照建議）：上排＝完成進度｜每日達成（最重要的數字放大格）；
+//   下排＝機台加工時間｜基準差異｜交期。
+function machtileCardDueCell(due) {
+  return `<div class="card-due-cell">
+          <span>${escapeHtml(machtileTranslate("due_date"))}</span>
+          <strong>${escapeHtml(due.label)}</strong>
+          <small>${escapeHtml(due.date)}</small>
+        </div>`;
+}
+
+function machtileCardCycleGrid(machine, order, profile, delta, dueCell) {
   const has = Number(profile?.pureCycleSec) > 0;
   const editable = machtileCardCanEditMachineTime(machine, order);
   const machineCode = String(machine?.code || machine?.name || "");
@@ -32495,6 +32511,17 @@ function machtileCardCycleGrid(machine, order, profile, delta, dailyQty) {
           </div>`
     : `<div class="cycle-machine-time${has ? "" : " is-missing"}">${timeInner}
           </div>`;
+  return `
+        <div class="cycle-mini-grid">
+          ${timeCell}
+          ${machtileCardBaselineCellHtml(profile, delta)}
+          ${dueCell}
+        </div>`;
+}
+
+// 上排右邊那格：車床「每日達成」／銑床、臥式「每日估算」。
+function machtileCardDailyCell(machine, order, profile, dailyQty) {
+  const core = machtileCardEstimateCore();
   const lu = profile?.loadUnload || null;
   const luText = core && lu ? core.loadUnloadLabel(lu) : "";
   const util = machtileLatheUtilization(machine, order, profile);
@@ -32512,15 +32539,7 @@ function machtileCardCycleGrid(machine, order, profile, delta, dailyQty) {
             ${luText ? `<small class="cycle-load-unload" data-lu-source="${escapeHtml(lu.source)}">${escapeHtml(luText)}</small>` : ""}
             ${machtileCardActualDailyHtml(order)}
           </div>`;
-  return `
-        <div class="cycle-mini-grid">
-          ${timeCell}
-          <div>
-            <span>基準差異</span>
-            <strong class="${delta !== null && delta > 8 ? "cycle-warn" : ""}">${delta === null ? "-" : `${delta > 0 ? "+" : ""}${delta}%`}</strong>
-          </div>
-          ${dailyCell}
-        </div>`;
+  return dailyCell;
 }
 
 // 銑床／臥式照舊：近 14 天實際約 N 個／天（車床改成上面那一行達成％）
