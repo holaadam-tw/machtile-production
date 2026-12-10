@@ -945,7 +945,9 @@ async function machtileLoadDepartmentAccess({ readOnly = false, force = false } 
       }
       machtileDepartmentAccess = ctx;
       machtileDepartmentAccessKey = cacheKey;
+      const hadAccessError = Boolean(machtileDepartmentAccessError);
       machtileDepartmentAccessFetchedAt = Date.now(); machtileDepartmentAccessError = "";
+      if (hadAccessError) machtileUpdateDataSourceLabel(); // 恢復後立刻清掉紅字（否則要等下一次整包載入才更新）
       const choices = machtileAvailableDepartments();
       if (!choices.includes(activeDepartmentFilter)) activeDepartmentFilter = choices[0] || "";
       return ctx;

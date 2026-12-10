@@ -194,7 +194,8 @@ textarea:focus-visible {
 }
 
 .plant-meta {
-  min-width: 0;
+  /* 窄螢幕時至少保留最寬的不截斷項目（日期）的寬度；overflow:hidden 會讓自動最小寬變 0，所以要明講 min-content，否則整組被擠成 0 寬後全被切光 */
+  min-width: min-content;
   flex-wrap: wrap;
   row-gap: 2px;
   line-height: 15px;
@@ -202,7 +203,8 @@ textarea:focus-visible {
   overflow: hidden;
 }
 
-.plant-meta:has(> #dataSourceLabel.is-error) {
+.plant-meta:has(> #dataSourceLabel.is-error),
+.plant-meta:has(> #machtileDeferredLoadStatus:not([hidden])) {
   max-height: none;
   overflow: visible;
 }
