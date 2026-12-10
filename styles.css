@@ -4060,6 +4060,21 @@ textarea {
   }
 }
 
+/* 窄桌機（1151-1300px）：管理員切換視角選單（#261）＋重新整理＋新版本提示同列時，管理選單會超出；
+   只在旗標開時，actions 放不下就換行（不藏任何東西）。 */
+@media (min-width: 1151px) and (max-width: 1300px) {
+  .topbar:has(#machtileDataRefreshBtn) .brand {
+    min-width: 0;
+  }
+
+  .topbar:has(#machtileDataRefreshBtn) .topbar-actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+}
+
 /* 手機（≤720px）：只有旗標開（有 #machtileDataRefreshBtn）才生效，旗標關畫面不變。
    問題：重新整理鈕＋時間＋（新版本提示）＋語言＋管理選單排一列，語言／管理被推出視窗，
    且右上圓形登入徽章（absolute，right:112px、40px 寬）蓋住重新整理鈕。
