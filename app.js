@@ -11497,6 +11497,13 @@ function machtileUiSignedRole() {
 function machtileUiPlatformRole() {
   return machtileViewAsActive() ? "" : machtileAuthState.platformRole;
 }
+// 「管理」選單（抽屜＋桌機「管理」鈕＋手機「更多」）只給生管以上；作業員（真帳號或預覽視角）一律看不到。
+// 只是畫面入口隱藏、不是資料權限（直接網址／深連結／現場電視帳號照舊能進）；切換視角選單與「返回管理員」不在這個選單裡。
+// 作業員原本只能從抽屜進的「紀錄查詢／現場電視／營運分析／使用說明」改放外面的常用工具列。非 strict（示範模式）維持原樣。
+function machtileHideAdminMenu() {
+  if (machtileViewAsOperator()) return true;
+  return machtileStrictMode() && machtileSessionActive() && String(machtileUiSignedRole() || "").toLowerCase() === "operator";
+}
 function machtileCanSwitchView() {
   return Boolean(machtileViewAs?.canSwitch(machtileActualRole()));
 }
@@ -11513,10 +11520,31 @@ function machtileViewAsFilterOrders(orders, masters) {
   const keepUnassigned = !machtileViewAs.view().machines;
   return orders.filter((order) => (isReportableMachineName(order.machine) ? names.has(order.machine) : keepUnassigned));
 }
+// 作業員常用工具列：只有隱藏「管理」時才建出來（其他角色的畫面 DOM 完全不變）。
+function machtileSyncOperatorQuickNav(show) {
+  let nav = document.getElementById("operatorQuickNav");
+  if (!show) { if (nav) nav.hidden = true; return; }
+  if (!nav) {
+    const anchor = document.querySelector(".desktop-tool-nav");
+    if (!anchor) return;
+    nav = document.createElement("nav");
+    nav.id = "operatorQuickNav";
+    nav.className = "operator-quick-nav";
+    nav.setAttribute("data-i18n-aria-label", "opnav_label");
+    nav.setAttribute("aria-label", machtileTranslate("opnav_label"));
+    nav.innerHTML = [["history", "opnav_history"], ["tv", "opnav_tv"], ["reports", "opnav_reports"], ["guide", "opnav_guide"]]
+      .map(([key, i18nKey]) => `<button type="button" data-op-quick="${key}" data-i18n="${i18nKey}">${escapeHtml(machtileTranslate(i18nKey))}</button>`).join("");
+    anchor.after(nav);
+  }
+  nav.hidden = false;
+}
 function machtileSyncViewAsUi() {
   const active = machtileViewAsActive();
   document.body.classList.toggle("operator-preview-active", active);
   document.body.classList.toggle("view-as-operator", machtileViewAsOperator());
+  const hideAdminMenu = machtileHideAdminMenu();
+  document.body.classList.toggle("hide-admin-menu", hideAdminMenu);
+  machtileSyncOperatorQuickNav(hideAdminMenu);
   const banner = document.getElementById("operatorPreviewBanner");
   if (banner) {
     banner.hidden = !active;
@@ -15135,7 +15163,7 @@ function machtileToggleAdminDrawer(open) {
   const backdrop = $("#adminDrawerBackdrop");
   const button = $("#adminDrawerBtn");
   if (!drawer || !backdrop) return;
-  const show = (open ?? drawer.hidden) && !machtileViewAsOperator();
+  const show = (open ?? drawer.hidden) && !machtileHideAdminMenu();
   if (show) machtileRenderAdminDrawer();
   drawer.hidden = !show;
   backdrop.hidden = !show;
@@ -31577,6 +31605,15 @@ function bindEvents() {
     if (adminModuleButton) {
       if (adminModuleButton.dataset.adminModule === "add") machtileMachineEditSeed = null;
       openAdminModule(adminModuleButton.dataset.adminModule);
+      return;
+    }
+
+    const opQuickButton = event.target.closest("[data-op-quick]");
+    if (opQuickButton) {
+      const key = opQuickButton.dataset.opQuick;
+      if (key === "guide") window.location.href = hmcGuideRouteUrl("B01", "day");
+      else if (key === "tv") machtileEnterTvFromMenu();
+      else if (key === "history" || key === "reports") switchView(key);
       return;
     }
 

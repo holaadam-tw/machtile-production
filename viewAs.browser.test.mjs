@@ -37,7 +37,7 @@ const ok = (value, label) => { assert.ok(value, label); checks += 1; console.log
 const eq = (actual, expected, label) => { assert.deepEqual(actual, expected, label); checks += 1; console.log(`PASS ${label}`); };
 const browser = await chromium.launch();
 
-async function open({ role = "admin", width = 1280, config = {}, dept = { all_departments: true, department_codes: ["LATHE", "MILL"] } } = {}) {
+async function open({ role = "admin", width = 1280, query = "", config = {}, dept = { all_departments: true, department_codes: ["LATHE", "MILL"] } } = {}) {
   const calls = [];           // 真的離開瀏覽器、打到假後端的請求
   const errors = [];
   const hold = { path: "", release: null };
@@ -84,8 +84,8 @@ async function open({ role = "admin", width = 1280, config = {}, dept = { all_de
   const page = await context.newPage();
   page.on("pageerror", (error) => errors.push(error.message));
   const ready = async () => { await page.waitForFunction(() => document.getElementById("dataSourceLabel")?.textContent.includes("Supabase 已連線") && !document.getElementById("machtileLoginGate") && machtileDeferredLoadsSettled && state.machines.length > 0); };
-  await page.goto(base, { waitUntil: "domcontentloaded" });
-  await ready();
+  await page.goto(base + (query ? "?" + query : ""), { waitUntil: "domcontentloaded" });
+  if (!query) await ready();
   const enter = async (key) => {
     await page.locator("#machtileViewAsSelect").selectOption(key);
     await page.waitForFunction((k) => MachTileViewAs.viewKey() === k, key, { timeout: 20000 });
@@ -343,6 +343,33 @@ try {
     await context.close();
   }
 
+  // ── 2026-12-10：作業員的常用工具列真的打得開（真作業員＋預覽視角；現場電視帳號＝operator） ──
+  for (const [width, tag] of [[1280, "desktop"], [390, "mobile"]]) {
+    for (const mode of ["real", "preview"]) {
+      const { context, page, calls, errors, enter } = await open(mode === "real" ? { role: "operator", dept: { all_departments: false, department_codes: ["LATHE"] }, width } : { width });
+      if (mode === "preview") await enter("lathe");
+      const drawerEntries = () => page.evaluate(() => [...document.querySelectorAll("[data-open-admin-drawer], #adminDrawerBtn")].filter((n) => n.getClientRects().length > 0).length);
+      eq(await drawerEntries(), 0, `${tag} ${mode}: 沒有任何「管理」入口`);
+      await page.locator('[data-op-quick="history"]').click();
+      ok(await page.locator("#historyView.is-active").count() === 1, `${tag} ${mode}: 紀錄查詢打得開`);
+      await page.locator('[data-op-quick="reports"]').click();
+      ok(await page.locator("#reportsView.is-active").count() === 1, `${tag} ${mode}: 營運分析打得開`);
+      await page.locator('[data-op-quick="tv"]').click();
+      await page.waitForFunction(() => document.body.classList.contains("tv-mode") && new URLSearchParams(location.search).get("view") === "tv");
+      ok(true, `${tag} ${mode}: 現場電視打得開（網址 ?view=tv）`);
+      eq(errors, [], `${tag} ${mode}: 沒有 JS 錯誤`);
+      eq(calls.filter((call) => /^OTHER/.test(call)).length, 0, `${tag} ${mode}: 沒有對外請求`);
+      await context.close();
+    }
+  }
+  // 深連結不受影響：作業員直接開 ?view=tv／?view=history 照常
+  for (const [q, check] of [["view=tv", () => document.body.classList.contains("tv-mode")], ["view=history", () => document.getElementById("historyView")?.classList.contains("is-active")]]) {
+    const { context, page } = await open({ role: "operator", dept: { all_departments: false, department_codes: ["LATHE"] }, query: q });
+    await page.waitForFunction(check, null, { timeout: 15000 }).catch(() => {});
+    ok(await page.evaluate(check), `作業員直接網址 ?${q} 照舊能進`);
+    await context.close();
+  }
+
   // ── 手機 ──
   {
     const { context, page, enter } = await open({ width: 390 });
@@ -354,20 +381,21 @@ try {
     await context.close();
   }
 
-  // ── 2026-12-10：車床／銑床課看不到「組裝報工」鈕（真作業員的「管理」選單隱藏先保留，等 owner 決定） ──
+  // ── 2026-12-10：車床／銑床課看不到「組裝報工」鈕（owner 12/10 定案：真作業員與作業員預覽視角都隱藏「管理」選單，常用四項改放外面工具列） ──
   {
     const menuVisible = (page) => page.evaluate(() => [document.getElementById("adminDrawerBtn"), ...document.querySelectorAll("[data-open-admin-drawer]")]
       .some((node) => node.getClientRects().length > 0));
+    const quickVisible = (page) => page.evaluate(() => { const nav = document.getElementById("operatorQuickNav"); return Boolean(nav) && nav.getClientRects().length > 0 && !nav.hidden; });
     const asmShown = (page) => page.evaluate(() => [...document.querySelectorAll("[data-assembly-entry]")].some((node) => node.getClientRects().length > 0));
     const shotDir = process.env.MACHTILE_SCREENSHOT_DIR;
     const shoot = async (page, name) => { if (shotDir) { await mkdir(shotDir, { recursive: true }); await page.screenshot({ path: path.join(shotDir, name) }); } };
     for (const [width, tag] of [[1280, "desktop"], [390, "mobile"]]) {
       for (const [role, dept, label, menu, asm] of [
-        ["operator", { all_departments: false, department_codes: ["LATHE"] }, "operator-lathe", true, false],
-        ["operator", { all_departments: false, department_codes: ["MILL"] }, "operator-mill", true, false],
-        ["operator", { all_departments: false, department_codes: ["ASSEMBLY"] }, "operator-assembly", true, true],
-        ["operator", { all_departments: false, department_codes: ["LATHE", "ASSEMBLY"] }, "operator-multi-asm", true, true],
-        ["operator", { all_departments: true, department_codes: ["LATHE", "MILL"] }, "operator-nodata", true, true],
+        ["operator", { all_departments: false, department_codes: ["LATHE"] }, "operator-lathe", false, false],
+        ["operator", { all_departments: false, department_codes: ["MILL"] }, "operator-mill", false, false],
+        ["operator", { all_departments: false, department_codes: ["ASSEMBLY"] }, "operator-assembly", false, true],
+        ["operator", { all_departments: false, department_codes: ["LATHE", "ASSEMBLY"] }, "operator-multi-asm", false, true],
+        ["operator", { all_departments: true, department_codes: ["LATHE", "MILL"] }, "operator-nodata", false, true],
         ["planner", { all_departments: true, department_codes: ["LATHE", "MILL"] }, "planner", true, true],
         ["manager", { all_departments: true, department_codes: ["LATHE", "MILL"] }, "manager", true, true],
         ["admin", { all_departments: true, department_codes: ["LATHE", "MILL"] }, "admin", true, true],
@@ -377,6 +405,11 @@ try {
         eq(await menuVisible(page), menu, `${tag} ${label}: 管理選單 ${menu ? "看得到" : "看不到"}`);
         eq(await asmShown(page), asm, `${tag} ${label}: 組裝報工鈕 ${asm ? "看得到" : "看不到"}`);
         if (!menu) eq(await page.evaluate(() => { machtileToggleAdminDrawer(true); return document.getElementById("adminDrawer").hidden; }), true, `${tag} ${label}: 硬開抽屜也開不了`);
+        eq(await quickVisible(page), !menu, `${tag} ${label}: 常用工具列 ${!menu ? "看得到" : "看不到"}`);
+        if (!menu) {
+          eq(await page.locator("#operatorQuickNav [data-op-quick]").evaluateAll((nodes) => nodes.map((n) => n.dataset.opQuick + ":" + (n.getClientRects().length > 0 && n.getBoundingClientRect().height >= 40))),
+            ["history:true", "tv:true", "reports:true", "guide:true"], `${tag} ${label}: 四個入口都點得到`);
+        }
         ok(await page.locator("#machtileLanguageSelect").isVisible(), `${tag} ${label}: 語言選單照常`);
         await shoot(page, `${tag}-${label}.png`);
         eq(calls.filter((call) => /^OTHER/.test(call)).length, 0, `${tag} ${label}: 沒有對外請求`);
@@ -389,6 +422,7 @@ try {
       for (const [key, menu, asm] of [["lathe", false, false], ["mill", false, false], ["assembly", false, true], ["planner", true, true]]) {
         await enter(key);
         eq(await menuVisible(page), menu, `${tag} 預覽 ${key}: 管理選單 ${menu}`);
+        eq(await quickVisible(page), !menu, `${tag} 預覽 ${key}: 常用工具列 ${!menu}`);
         eq(await asmShown(page), asm, `${tag} 預覽 ${key}: 組裝報工鈕 ${asm}`);
         ok(await page.locator("#machtileViewAsSelect").isVisible(), `${tag} 預覽 ${key}: 切換視角選單永遠可用`);
         ok(await page.locator("[data-exit-operator-preview]").isVisible(), `${tag} 預覽 ${key}: 返回管理員鈕可用`);

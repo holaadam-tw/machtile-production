@@ -9,6 +9,11 @@
   const dictionaries = {
     "zh-Hant": {
       // 管理員切換視角＋新增機台卡
+      opnav_label: "常用工具",
+      opnav_history: "紀錄查詢",
+      opnav_tv: "現場電視",
+      opnav_reports: "營運分析",
+      opnav_guide: "使用說明",
       viewas_label: "視角",
       viewas_admin: "管理員",
       viewas_planner: "生管",
@@ -973,6 +978,11 @@
     },
     vi: {
       // _draft
+      opnav_label: "Công cụ thường dùng",
+      opnav_history: "Tra cứu lịch sử",
+      opnav_tv: "TV xưởng",
+      opnav_reports: "Phân tích vận hành",
+      opnav_guide: "Hướng dẫn sử dụng",
       viewas_label: "Góc nhìn",
       viewas_admin: "Quản trị viên",
       viewas_planner: "Quản lý sản xuất",
