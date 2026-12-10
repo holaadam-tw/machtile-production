@@ -193,6 +193,18 @@ textarea:focus-visible {
   gap: 10px;
 }
 
+.plant-meta {
+  min-width: 0;
+}
+
+/* 單行固定：資料來源文字（含錯誤訊息）變長時用省略號，不換行撐高上方列（重新整理前後列高才不會跳） */
+.plant-meta span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .plant-meta span + span::before {
   content: "";
   display: inline-block;

@@ -709,3 +709,42 @@ test("pending factory command: app-update busy gate stays mainline while data re
     assert.equal(counters.cardHits, hits, "no card read was issued while the command is pending");
   }
 });
+
+test("flag on: topbar row height stays identical before / during / after a manual refresh", async (t) => {
+  const { server, origin } = await startFileServer();
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const fixture = makeFixture();
+  const { context, page } = await openApp(browser, origin, { enableDataRefreshControls: true, autoDataRefreshMs: 0 }, fixture);
+  t.after(() => context.close());
+  await page.waitForFunction(() => /\d{2}:\d{2}/.test(document.getElementById("machtileDataRefreshedAt")?.textContent || ""), null, { timeout: 10_000 });
+  const measure = () => page.evaluate(() => {
+    const r = (el) => el?.getBoundingClientRect().height;
+    return { topbar: r(document.querySelector(".topbar")), actions: r(document.querySelector(".topbar-actions")),
+      button: r(document.getElementById("machtileDataRefreshBtn")), running: document.getElementById("machtileDataRefreshBtn").classList.contains("is-running") };
+  });
+  const before = await measure();
+  assert.equal(before.running, false);
+  // 讓「重新整理中」維持一段時間，並在每個 animation frame 記錄高度（含完成後的幾個 frame）。
+  fixture.cardsDelayMs = 600;
+  await page.evaluate(() => {
+    window.__rowHeights = [];
+    const tick = () => {
+      window.__rowHeights.push({ t: document.querySelector(".topbar").getBoundingClientRect().height, running: document.getElementById("machtileDataRefreshBtn").classList.contains("is-running") });
+      window.__rowRaf = requestAnimationFrame(tick);
+    };
+    tick();
+    document.getElementById("machtileDataRefreshBtn").click();
+  });
+  await page.waitForFunction(() => window.__rowHeights.some((s) => s.running), null, { timeout: 5000 });
+  await page.waitForFunction(() => window.__rowHeights.some((s) => s.running) && !document.getElementById("machtileDataRefreshBtn").disabled, null, { timeout: 10_000 });
+  await page.waitForTimeout(300);
+  const during = await page.evaluate(() => window.__rowHeights.filter((s) => s.running).map((s) => s.t));
+  const after = await measure();
+  const all = await page.evaluate(() => { cancelAnimationFrame(window.__rowRaf); return window.__rowHeights.map((s) => s.t); });
+  assert.ok(during.length > 0, "sampled at least one frame while running");
+  assert.deepEqual([...new Set([before.topbar, ...all, after.topbar])], [before.topbar], `topbar height constant across refresh (heights seen: ${[...new Set(all)].join(",")})`);
+  assert.equal(after.button, before.button, "refresh button height unchanged");
+  assert.equal(after.actions, before.actions, "topbar-actions height unchanged");
+});
