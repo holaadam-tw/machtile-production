@@ -15789,25 +15789,16 @@ function machtileOwnMachineBaselineGuardApplies(order) {
   const machine = String(order?.machine || "").trim().toUpperCase();
   return Boolean(machine) && list.map((code) => String(code).trim().toUpperCase()).includes(machine);
 }
-// 本台列「複製了整道」的盲區（#265 之後）：橋若把整道已報（例 B04 的 108）誤放進 B07 本台列，source 會是 legacy、
-// 基準＝108，填 111 只會報 3。分得出來的唯一條件：本台已報 > 0，且剛好等於「同工單同道次某一台別機台已報」或「別台合計」
-// （兩台各自獨立做到完全一樣的件數機率極低；真的撞到就請生管確認，比靜默少報安全）。
-// 不擋：本台 0；本台有數但跟別台都對不上（例 B07 已報 1、B04 108）；沒有別台已報（單台做整道）；分台表讀不到（沿用原行為放行）。
 // 同工單同道次「別台」已報合計（只供完工表單顯示還差幾件；不影響送出）
 function machtileOtherMachinesDone(rows, machine) {
   return rows.filter((row) => String(row?.machine_code || "").trim().toUpperCase() !== machine && Number(row?.legacy_output) > 0)
     .reduce((total, row) => total + Number(row.legacy_output), 0);
 }
-function machtileOwnBaselineOverlapsOthers(ownDone, rows, machine) {
-  if (!Number.isFinite(ownDone) || ownDone <= 0 || !Array.isArray(rows)) return null;
-  const others = rows.filter((row) => String(row?.machine_code || "").trim().toUpperCase() !== machine && Number(row?.legacy_output) > 0);
-  if (!others.length) return null;
-  const sum = others.reduce((total, row) => total + Number(row.legacy_output), 0);
-  const hit = others.find((row) => Number(row.legacy_output) === ownDone) || (sum === ownDone ? others[0] : null);
-  return hit ? { other: String(hit.machine_code || "").trim().toUpperCase(), done: ownDone } : null;
-}
 async function machtileOwnMachineBaselineGuard(order, progress, progressRow) {
   if (!machtileOwnMachineBaselineGuardApplies(order)) return;
+  // legacy（本台已有自己的列）：只順便算「別台已報合計」給完工表單顯示用，絕不擋。
+  // 曾想擋「本台列誤帶整道 108」，但 App 這邊分不出「橋複製整道」與「B07 自己分次報到剛好 108」（查不到可靠的本台報工證據），
+  // 擋了會連停工／完工一起卡死，所以不做；盲區改由 14:00 前唯讀確認雲端 B07 列＝0 處理。
   if (progress?.source === "legacy") {
     const machine = String(order.machine).trim().toUpperCase();
     const workOrderNo = String(progressRow?.work_order_no || "").trim();
@@ -15817,11 +15808,6 @@ async function machtileOwnMachineBaselineGuard(order, progress, progressRow) {
     try { rows = await supabaseFetch(`legacy_station_progress?select=machine_code,process_order,legacy_output&work_order_no=eq.${encodeURIComponent(workOrderNo)}&process_order=eq.${processOrder}`); }
     catch (error) { return null; }
     if (!Array.isArray(rows)) return null;
-    const overlap = machtileOwnBaselineOverlapsOthers(Number(progressRow?.legacy_output), rows, machine);
-    if (overlap) {
-      const error = new Error(machtileTranslate("own_baseline_overlap", { machine, other: overlap.other, done: overlap.done }));
-      error.noRetry = true; error.ownBaselineMessage = error.message; throw error;
-    }
     return { otherDone: machtileOtherMachinesDone(rows, machine) };
   }
   if (progress?.source !== "app") return;
@@ -16513,7 +16499,9 @@ function machtileRenderShortCompletion(order = selectedOrder) {
   section.classList.toggle("is-hidden", !visible);
   if (!visible) return;
   const gap = section.querySelector("[data-short-completion-gap]");
-  if (gap) gap.textContent = machtileTranslate("short_completion_question", { quantity: Math.max(0, planned - total - machtileFinishOtherMachinesDone(order)) });
+  const remaining = planned - total - machtileFinishOtherMachinesDone(order);
+  // 換機台的道整道已湊滿（別台已報＋本台 ≥ 計畫）：不顯示「差 N 件」（差 ≤0 沒意義）；是否短交仍只看本台 total
+  if (gap) gap.textContent = remaining > 0 ? machtileTranslate("short_completion_question", { quantity: remaining }) : "";
 }
 
 function machtileStandardFinishEnabled(machineCode) {

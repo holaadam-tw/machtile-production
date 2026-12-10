@@ -1,4 +1,4 @@
-// [followup 1211] 守門盲區（本台列誤帶整道）＋完工表單「還差幾件」扣別台已報。
+// [followup 1211] 完工表單（守門盲區不擋，見 app.js 註解）＋完工表單「還差幾件」扣別台已報。
 // 原檔頭：B07（新機台，計數器從 0）接手 B04 已報 108 的單：本台基準＝本台已報，不是整道。
 // 全部 mock，不連雲端／工廠。涵蓋：B07 0→111 報 111、分次 60 再 111、B04 同台續報不變、超過 111、讀不到分台資料。
 import assert from "node:assert/strict";
@@ -103,41 +103,30 @@ const B04 = { machine_code: "B04", process_order: 1, legacy_output: 108 };
 const own = n => ({ machine_code: "B07", process_order: 1, legacy_output: n });
 const blockedText = /B07 這台這張單的已報數（108 件）跟 B04 的一模一樣/;
 
-// ① 盲區：B07 本台列誤帶整道 108（跟 B04 一樣）→ 填 111 擋下並說白話，不送命令
+// ①（已移除擋下）：B07 分次報到剛好等於 B04 的 108 → 不可被擋（App 分不出「橋複製整道」與「自己分次報到 108」）
 {
   const page = await open("B07", { legacy_output: 108 }, { stationRows: [B04, own(108)] });
-  assert.match(await hint(page, 111), blockedText, "本台 108＝B04 108 → 擋");
-  assert.equal((await calc(page)).valid, false);
-  assert.equal(calls.commands.length, 0);
+  const text = await hint(page, 111);
+  assert.equal(text, "這次良品 3 件、不良 0 件", "本台 108＝B04 108：放行（已知盲區改由雲端唯讀確認 B07 列＝0）");
+  assert.equal((await calc(page)).valid, true);
   await page.close();
-  // 別台合計相等也擋：B04 60＋B05 48＝108
-  const sum = await open("B07", { legacy_output: 108 }, { stationRows: [{ machine_code: "B04", process_order: 1, legacy_output: 60 }, { machine_code: "B05", process_order: 1, legacy_output: 48 }, own(108)] });
-  assert.match(await hint(sum, 111), /B07 這台這張單的已報數（108 件）跟 B04 的一模一樣/, "合計相等也擋");
-  await sum.close();
-}
-
-// ② 反例：不可誤擋
-{
-  // B07 已報 1、B04 108 → 再報照常（111 → 這次 110）
+  // 停工路徑（machtileTakeoverStopFreshTotals→machtileFreshReportedTotals）不受影響：不丟錯、並帶出別台合計
+  const stop = await open("B07", { legacy_output: 108 }, { stationRows: [B04, own(108)] });
+  const totals = await stop.evaluate(() => machtileFreshReportedTotals(selectedOrder));
+  assert.equal(totals.goodDone, 108); assert.equal(totals.otherDone, 108);
+  await stop.close();
+  // 不擋的其他情況
   const one = await open("B07", { legacy_output: 1 }, { stationRows: [B04, own(1)] });
-  assert.equal(await hint(one, 111), "這次良品 110 件、不良 0 件", "B07 已報 1 再報不擋");
+  assert.equal(await hint(one, 111), "這次良品 110 件、不良 0 件");
   await one.close();
-  // B07 已報 60（對不上 108）不擋（原有 ② 情境）
-  const sixty = await open("B07", { legacy_output: 60 }, { stationRows: [B04, own(60)] });
-  assert.equal(await hint(sixty, 111), "這次良品 51 件、不良 0 件");
-  await sixty.close();
-  // 單台做整道：只有 B07 自己 108 → 沒有別台已報，不擋
-  const solo = await open("B07", { legacy_output: 108 }, { stationRows: [own(108)] });
-  assert.equal(await hint(solo, 111), "這次良品 3 件、不良 0 件", "單台做整道不擋");
-  await solo.close();
-  // 非守門機台 B04 自己 108、B07 剛好也 108 → B04 完全不經過守門
-  const b04 = await open("B04", { legacy_output: 108 }, { stationRows: [B04, own(108)] });
-  assert.equal(await hint(b04, 219), "這次良品 111 件、不良 0 件", "B04 不受影響");
-  await b04.close();
-  // 分台表讀失敗但本台已有列（legacy）→ 沿用原行為放行
   const down = await open("B07", { legacy_output: 108 }, { stationFails: true });
   assert.equal(await hint(down, 111), "這次良品 3 件、不良 0 件", "legacy 路徑讀不到分台表＝原行為");
   await down.close();
+  const b04 = await open("B04", { legacy_output: 108 }, { stationRows: [B04, own(108)] });
+  assert.equal(await hint(b04, 219), "這次良品 111 件、不良 0 件", "B04 不受影響");
+  const b04Totals = await b04.evaluate(() => machtileFreshReportedTotals(selectedOrder));
+  assert.equal("otherDone" in b04Totals, false, "非守門機台物件跟以前一樣");
+  await b04.close();
 }
 
 // ③ 完工表單：短交「差幾件」換機台的道扣別台已報
@@ -153,6 +142,12 @@ const gap = async (page, total) => { await page.evaluate(() => setReportType("fi
   const solo = await open("B07", { legacy_output: 0 }, { stationRows: [own(0)] });
   assert.match(await gap(solo, 0), /差 219 件/, "沒有別台已報＝顯示不變");
   await solo.close();
+  // 別台＋本台 ≥ 計畫：不顯示「差 N 件」（差 ≤0）
+  const full = await open("B07", { legacy_output: 0 }, { stationRows: [B04, own(0)] });
+  const fullText = await gap(full, 111);
+  assert.doesNotMatch(fullText, /差 -?\d+ 件/, "湊滿整道不顯示差 N 件");
+  assert.doesNotMatch(await gap(full, 150), /差 -/, "超過也不出現負數");
+  await full.close();
   // B04（非守門）：照舊 219 − 150
   const b04 = await open("B04", { legacy_output: 108 }, { stationRows: [B04] });
   assert.match(await gap(b04, 150), /差 69 件/, "B04 顯示不變");
