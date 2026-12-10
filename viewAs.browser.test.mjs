@@ -37,7 +37,7 @@ const ok = (value, label) => { assert.ok(value, label); checks += 1; console.log
 const eq = (actual, expected, label) => { assert.deepEqual(actual, expected, label); checks += 1; console.log(`PASS ${label}`); };
 const browser = await chromium.launch();
 
-async function open({ role = "admin", width = 1280, config = {} } = {}) {
+async function open({ role = "admin", width = 1280, config = {}, dept = { all_departments: true, department_codes: ["LATHE", "MILL"] } } = {}) {
   const calls = [];           // 真的離開瀏覽器、打到假後端的請求
   const errors = [];
   const hold = { path: "", release: null };
@@ -54,7 +54,7 @@ async function open({ role = "admin", width = 1280, config = {} } = {}) {
       if (req.method() !== "OPTIONS") calls.push(`${req.method()} ${p}${url.search}`);
       if (hold.path && p === hold.path) await new Promise((resolve) => { hold.release = resolve; });
       if (p === "/auth/v1/token") return json({ access_token: tokenFor(role), refresh_token: "refresh-2", expires_in: 3600 });
-      if (p === "/rest/v1/rpc/machine_department_context") return json({ tenant_id: tenant, role, is_bridge: false, all_departments: true, department_codes: ["LATHE", "MILL"] });
+      if (p === "/rest/v1/rpc/machine_department_context") return json({ tenant_id: tenant, role, is_bridge: false, ...dept });
       if (p === "/rest/v1/app_users") return json([{ id: id(11), name: "測試者", account: "x", role, is_active: true, legacy_user_id: "1" }]);
       if (p === "/rest/v1/v_work_order_cards") return json(orders);
       if (p === "/rest/v1/work_order_processes" && (url.searchParams.get("select") || "").includes("work_orders!inner")) {
@@ -352,6 +352,55 @@ try {
     ok(await page.locator("[data-exit-operator-preview]").isVisible(), "手機：橫幅看得到");
     if (process.env.MACHTILE_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.MACHTILE_SCREENSHOT_DIR, "view-as-mobile.png") });
     await context.close();
+  }
+
+  // ── 2026-12-10：車床／銑床課看不到「組裝報工」鈕（真作業員的「管理」選單隱藏先保留，等 owner 決定） ──
+  {
+    const menuVisible = (page) => page.evaluate(() => [document.getElementById("adminDrawerBtn"), ...document.querySelectorAll("[data-open-admin-drawer]")]
+      .some((node) => node.getClientRects().length > 0));
+    const asmShown = (page) => page.evaluate(() => [...document.querySelectorAll("[data-assembly-entry]")].some((node) => node.getClientRects().length > 0));
+    const shotDir = process.env.MACHTILE_SCREENSHOT_DIR;
+    const shoot = async (page, name) => { if (shotDir) { await mkdir(shotDir, { recursive: true }); await page.screenshot({ path: path.join(shotDir, name) }); } };
+    for (const [width, tag] of [[1280, "desktop"], [390, "mobile"]]) {
+      for (const [role, dept, label, menu, asm] of [
+        ["operator", { all_departments: false, department_codes: ["LATHE"] }, "operator-lathe", true, false],
+        ["operator", { all_departments: false, department_codes: ["MILL"] }, "operator-mill", true, false],
+        ["operator", { all_departments: false, department_codes: ["ASSEMBLY"] }, "operator-assembly", true, true],
+        ["operator", { all_departments: false, department_codes: ["LATHE", "ASSEMBLY"] }, "operator-multi-asm", true, true],
+        ["operator", { all_departments: true, department_codes: ["LATHE", "MILL"] }, "operator-nodata", true, true],
+        ["planner", { all_departments: true, department_codes: ["LATHE", "MILL"] }, "planner", true, true],
+        ["manager", { all_departments: true, department_codes: ["LATHE", "MILL"] }, "manager", true, true],
+        ["admin", { all_departments: true, department_codes: ["LATHE", "MILL"] }, "admin", true, true],
+      ]) {
+        const { context, page, calls } = await open({ role, dept, width });
+        await page.waitForFunction(() => document.querySelector("[data-assembly-entry]"));
+        eq(await menuVisible(page), menu, `${tag} ${label}: 管理選單 ${menu ? "看得到" : "看不到"}`);
+        eq(await asmShown(page), asm, `${tag} ${label}: 組裝報工鈕 ${asm ? "看得到" : "看不到"}`);
+        if (!menu) eq(await page.evaluate(() => { machtileToggleAdminDrawer(true); return document.getElementById("adminDrawer").hidden; }), true, `${tag} ${label}: 硬開抽屜也開不了`);
+        ok(await page.locator("#machtileLanguageSelect").isVisible(), `${tag} ${label}: 語言選單照常`);
+        await shoot(page, `${tag}-${label}.png`);
+        eq(calls.filter((call) => /^OTHER/.test(call)).length, 0, `${tag} ${label}: 沒有對外請求`);
+        await context.close();
+      }
+    }
+    // 管理員預覽：作業員視角藏管理、返回管理員永遠可用；組裝鈕跟視角
+    for (const [width, tag] of [[1280, "desktop"], [390, "mobile"]]) {
+      const { context, page, enter } = await open({ width });
+      for (const [key, menu, asm] of [["lathe", false, false], ["mill", false, false], ["assembly", false, true], ["planner", true, true]]) {
+        await enter(key);
+        eq(await menuVisible(page), menu, `${tag} 預覽 ${key}: 管理選單 ${menu}`);
+        eq(await asmShown(page), asm, `${tag} 預覽 ${key}: 組裝報工鈕 ${asm}`);
+        ok(await page.locator("#machtileViewAsSelect").isVisible(), `${tag} 預覽 ${key}: 切換視角選單永遠可用`);
+        ok(await page.locator("[data-exit-operator-preview]").isVisible(), `${tag} 預覽 ${key}: 返回管理員鈕可用`);
+        await shoot(page, `${tag}-preview-${key}.png`);
+      }
+      await page.locator("[data-exit-operator-preview]").click();
+      await page.waitForFunction(() => typeof MachTileViewAs !== "undefined" && !MachTileViewAs.active() && document.getElementById("dataSourceLabel")?.textContent.includes("Supabase 已連線"));
+      await page.waitForFunction(() => document.getElementById("dataSourceLabel")?.textContent.includes("Supabase 已連線") && state.machines.length > 0);
+      ok(await menuVisible(page), `${tag}: 返回管理員後管理選單回來`);
+      ok(await asmShown(page), `${tag}: 返回管理員後組裝報工鈕在`);
+      await context.close();
+    }
   }
   console.log(`RESULT ${checks} PASS, 0 FAIL`);
 } finally {

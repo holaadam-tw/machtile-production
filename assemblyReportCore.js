@@ -50,6 +50,18 @@
     return enabledStations(config, tenantId).includes(normCode(code));
   }
 
+  // 「組裝報工」鈕只對車床／銑床課的作業員藏起來（owner 2026-12-10；只是畫面，不是資料權限）。
+  // 顯示：沒有課別資料（access 空、all_departments=true、課別清單空）、生管／主管／管理員、課別含 ASSEMBLY。
+  // 隱藏：作業員且課別清單只有 LATHE／MILL。
+  function entryVisibleForAccess(access, role) {
+    if (!access || typeof access !== "object") return true;
+    if (["admin", "manager", "planner"].includes(text(role || access.role).toLowerCase())) return true;
+    if (access.all_departments === true) return true;
+    const codes = Array.isArray(access.department_codes) ? access.department_codes.map(normCode).filter(Boolean) : [];
+    if (!codes.length || codes.includes("ASSEMBLY")) return true;
+    return false;
+  }
+
   // 完工關站是獨立能力；未設定或空清單時全部關閉，避免最後一道誤結工單。
   function closeAllowed(config, code, tenantId) {
     const station = normCode(code);
@@ -365,7 +377,7 @@
   return Object.freeze({
     ALL_ASSEMBLY_STATIONS, DEFAULT_STATIONS, STATION_LABELS, LINE_LABELS, MAX_OPERATORS,
     SHORT_REASONS, defectAllowed, defectReasons, shortfall, shortCompletionValue,
-    isAssemblyEnabledForTenant, enabledStations, isAssemblyStation, closeAllowed, stationLabel, machineCodeOf, ordersForStation, lineOf, stationHasLines,
+    isAssemblyEnabledForTenant, enabledStations, entryVisibleForAccess, isAssemblyStation, closeAllowed, stationLabel, machineCodeOf, ordersForStation, lineOf, stationHasLines,
     operatorChoices, defaultOperatorIds, toggleOperator, validateForm, legacyContext, buildReportArgs, commandFields,
     multiOperatorCommandEnabled, coOperatorAppUserIds, checkCoOperators, operatorListErrorKey, OPERATOR_LIST_ERROR_KEYS,
     productionReportPayload, shiftStateByOrder, orderKey, displayState, resultSummary,
