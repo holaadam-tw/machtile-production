@@ -29942,6 +29942,14 @@ function machtileBatchRollLedger(processId, endedAtIso) {
   } catch { /* storage unavailable */ }
 }
 
+// 批次報工的機台群組：選填機台（B07）雲端沒有機台列就整列不出現、不查詢（見 batchReportCore.groupFor）。
+function machtileBatchGroupFor(key) {
+  const core = machtileBatchCore();
+  if (!core) return null;
+  const codes = (state.machines || []).filter((m) => m && !m.isUnassignedBucket).map((m) => String(m.code || m.name || "").trim().toUpperCase());
+  return core.groupFor(key, codes);
+}
+
 function machtileBatchRow(machineCode) {
   let row = machtileBatchState.rows.get(machineCode);
   if (!row) {
@@ -30068,7 +30076,7 @@ function machtileBatchSelectedOrder(code) {
 
 async function machtileLoadBatchReport(groupKey) {
   const core = machtileBatchCore();
-  const group = core?.groupFor(groupKey);
+  const group = machtileBatchGroupFor(groupKey);
   if (!group) return;
   machtileBatchState.group = group.key;
   machtileBatchState.stationReportIdentityByProcess = new Map();
@@ -30133,7 +30141,7 @@ function machtileBatchCommandChoice(code, type = machtileBatchState.commandType)
 }
 
 function machtileBatchResetCommandSelection() {
-  const group = machtileBatchCore()?.groupFor(machtileBatchState.group);
+  const group = machtileBatchGroupFor(machtileBatchState.group);
   const selected = new Set();
   group?.machines.forEach((code) => {
     if (machtileBatchCommandChoice(code).checked) selected.add(code);
@@ -30189,7 +30197,7 @@ async function machtileBatchRetryStationCommand(code) {
 }
 
 async function machtileSubmitBatchStationCommands() {
-  const group = machtileBatchCore()?.groupFor(machtileBatchState.group);
+  const group = machtileBatchGroupFor(machtileBatchState.group);
   if (!group || machtileBatchState.commandSubmitting) return;
   const type = machtileBatchState.commandType;
   const codes = group.machines.filter((code) => machtileBatchState.commandSelected.has(code) && machtileBatchCommandChoice(code, type).eligible);
@@ -30322,7 +30330,7 @@ function machtileBatchSubmitText(n) {
 
 function machtileRenderBatchReport() {
   const core = machtileBatchCore();
-  const group = core?.groupFor(machtileBatchState.group);
+  const group = machtileBatchGroupFor(machtileBatchState.group);
   const holder = document.querySelector(`[data-batch-root="${machtileBatchState.group}"]`);
   if (!core || !group || !holder) return;
   const nowIso = new Date().toISOString();
@@ -30544,7 +30552,7 @@ async function machtileBatchSendSmartReport(item) {
 
 async function machtileSubmitBatchReport() {
   const core = machtileBatchCore();
-  const group = core?.groupFor(machtileBatchState.group);
+  const group = machtileBatchGroupFor(machtileBatchState.group);
   if (!core || !group) return;
   if (machtileBatchState.submitting) { machtileStationReportBusyFeedback(); return; }
   const mode = machtileBatchState.mode;
@@ -30802,7 +30810,7 @@ function machtileHandleBatchClick(event) {
     const core = machtileBatchCore();
     machtileBatchState.mode = "dailyStart";
     machtileBatchState.formError = "";
-    core?.groupFor(machtileBatchState.group)?.machines.forEach((code) => {
+    machtileBatchGroupFor(machtileBatchState.group)?.machines.forEach((code) => {
       const row = machtileBatchRow(code);
       row.selected = Boolean(machtileBatchSelectedOrder(code));
       row.error = "";
@@ -30816,7 +30824,7 @@ function machtileHandleBatchClick(event) {
 
 function machtileBatchRefreshSubmitButton() {
   const core = machtileBatchCore();
-  const group = core?.groupFor(machtileBatchState.group);
+  const group = machtileBatchGroupFor(machtileBatchState.group);
   const n = group ? machtileBatchSendableCount(group, new Date().toISOString()) : 0;
   const button = document.querySelector(`[data-batch-root="${machtileBatchState.group}"] [data-batch-submit]`);
   if (button && !machtileBatchState.submitting) { button.textContent = machtileBatchSubmitText(n); button.disabled = !n; }
@@ -30834,7 +30842,7 @@ function machtileHandleBatchInput(event) {
   if (t.hasAttribute("data-batch-operator-all")) {
     if (event.type !== "change" || !t.value) return true;
     const core = machtileBatchCore();
-    core?.groupFor(machtileBatchState.group)?.machines.forEach((c) => { machtileBatchRow(c).operatorId = t.value; });
+    machtileBatchGroupFor(machtileBatchState.group)?.machines.forEach((c) => { machtileBatchRow(c).operatorId = t.value; });
     machtileRenderBatchReport();
     return true;
   }

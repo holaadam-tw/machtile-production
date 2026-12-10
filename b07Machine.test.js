@@ -35,3 +35,14 @@ const withB07 = tv.buildModel({ machinesByCode: mk([...base, "B07"]), nowMs });
 assert.deepEqual(codes(withB07), ["B01", "B02", "B03", "B04", "B05", "B06", "B07"], "有 B07 列：第 7 格");
 assert.equal(withB07.lines.find((l) => l.key === "mill").machines[6].found, true);
 console.log("PASS B07 machine wiring and optional TV cell");
+
+// 批次報工群組：沒有 B07 機台列＝與加 B07 之前（origin/main）完全相同（同樣 4 台、同一個物件）
+const bcore = require("./batchReportCore.js");
+const original = ["B03", "B04", "B05", "B06"];
+assert.deepEqual(bcore.groupFor("mill", ["A01", "B03", "B04", "B05", "B06"]).machines, original, "沒 B07 列：銑床批次報工仍是 4 列");
+assert.deepEqual(bcore.groupFor("mill", []).machines, original, "完全沒有機台資料：不憑空多出 B07");
+assert.deepEqual(bcore.groupFor("mill", new Set(["B03", "B04", "B05", "B06", "B07"])).machines, [...original, "B07"], "有 B07 列：第 5 列");
+assert.deepEqual(bcore.groupFor("mill", ["b07", "B03"]).machines, [...original, "B07"], "代號大小寫不拘");
+assert.equal(bcore.groupFor("mill"), bcore.GROUPS.mill, "不給可用清單時回傳原物件");
+assert.equal(bcore.groupFor("lathe", []), bcore.GROUPS.lathe, "車床群組不受影響");
+console.log("PASS B07 optional batch-report row");
