@@ -7,17 +7,33 @@ const core = require("./viewAsCore.js");
 const BASE = "https://project.supabase.co";
 const OPTIONS = { supabaseUrl: BASE, oauthTokenEndpoint: `${BASE}/auth/v1/oauth/token`, baseHref: "https://app.machtile.com/" };
 const judge = (input, init) => core.classify(core.requestOf(input, init), OPTIONS);
-const TEN = ["machine_department_context", "batch_report_progress", "attention_case_snapshot", "cnc_calibration_snapshot", "hmc_runtime_snapshot",
+const APP_READS = ["machine_department_context", "batch_report_progress", "attention_case_snapshot", "cnc_calibration_snapshot", "hmc_runtime_snapshot",
   "schedule_calendar_snapshot", "schedule_preview", "unified_event_list", "manufacturing_quote_tracking_snapshot", "machtile_held_pool_claims"];
-const UNVERIFIED = ["takeover_candidates", "hmc_pallet_doing_read", "hmc_pallet_card_read", "machtile_get_machine_capabilities",
+const VERIFIED_READS = ["takeover_candidates", "hmc_pallet_doing_read", "hmc_pallet_card_read", "machtile_get_machine_capabilities",
   "machtile_get_station_report_guard_config", "machtile_prev_step_block_notices"];
+const ALLOWED = [...APP_READS, ...VERIFIED_READS];
 
-test("白名單剛好是那十支；沒看過 SQL 的六支一律擋但不跳提示", () => {
-  assert.deepEqual([...core.READ_RPCS].sort(), [...TEN].sort());
-  for (const name of TEN) assert.equal(judge(`${BASE}/rest/v1/rpc/${name}`, { method: "POST" }).allow, true, name);
-  for (const name of UNVERIFIED) {
-    assert.deepEqual(judge(`${BASE}/rest/v1/rpc/${name}`, { method: "POST" }), { allow: false, write: true, silent: true }, name);
-  }
+test("白名單剛好是這十六支", () => {
+  assert.equal(new Set(ALLOWED).size, 16);
+  assert.deepEqual([...core.READ_RPCS].sort(), [...ALLOWED].sort());
+  for (const name of ALLOWED) assert.deepEqual(judge(`${BASE}/rest/v1/rpc/${name}`, { method: "POST" }), { allow: true, write: false }, name);
+});
+
+test("名稱要完全相等：會寫入的 machtile_upsert_station_report_guard_config 與相似名稱都擋", () => {
+  const near = ["machtile_upsert_station_report_guard_config", "machtile_set_station_report_guard_config", "station_report_guard_config"];
+  for (const name of ALLOWED) near.push(`${name}_x`, `x_${name}`, name.slice(0, -1), name.toUpperCase(), `${name}/`, `${name}%20`,
+    `${name}/machtile_upsert_station_report_guard_config`, `machtile_upsert_station_report_guard_config?x=${name}`, `machtile_upsert_station_report_guard_config#${name}`);
+  for (const name of near) assert.deepEqual(judge(`${BASE}/rest/v1/rpc/${name}`, { method: "POST" }), { allow: false, write: true }, name);
+});
+
+// 兩份清單改了一邊就會紅：app.js 的 readOnlyRpc＝一般模式判斷「不用先載入課別」，這裡的白名單＝預覽中可送出。
+test("白名單與 app.js 的 readOnlyRpc 一致：只多課別身分與六支已確認的讀取", () => {
+  const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
+  const found = [...app.matchAll(/const readOnlyRpc = new Set\(\[([^\]]*)\]\)/g)];
+  assert.equal(found.length, 1, "app.js 的 readOnlyRpc 應該剛好一份");
+  const listed = [...found[0][1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(listed.length, 9);
+  assert.deepEqual([...listed, "machine_department_context", ...VERIFIED_READS].sort(), [...core.READ_RPCS].sort());
 });
 
 test("app 裡出現的每一支 rpc：不在白名單就擋", () => {
@@ -26,7 +42,7 @@ test("app 裡出現的每一支 rpc：不在白名單就擋", () => {
   const names = new Set([...source.matchAll(/rpc\/([a-z][a-z0-9_]+)/g), ...source.matchAll(/_RPC\s*[:=]\s*["']([a-z0-9_]+)["']/g),
     ...source.matchAll(/hmcDevAnonRpcFetch\(\s*["']([a-z0-9_]+)["']/g)].map((match) => match[1]));
   assert.ok(names.size > 40, `expected to find the app's rpc names, got ${names.size}`);
-  for (const name of names) assert.equal(judge(`${BASE}/rest/v1/rpc/${name}`, { method: "POST" }).allow, TEN.includes(name), name);
+  for (const name of names) assert.equal(judge(`${BASE}/rest/v1/rpc/${name}`, { method: "POST" }).allow, ALLOWED.includes(name), name);
 });
 
 test("GET／HEAD 放行；其他方法不論大小寫都擋", () => {
@@ -116,8 +132,9 @@ test("載入時就被抓走的 fetch 參照、XHR、sendBeacon 在預覽中都�
   assert.deepEqual(win.sent, []);
   assert.ok(messages.length >= 3);
   const before = messages.length;
-  await assert.rejects(captured(`${BASE}/rest/v1/rpc/hmc_pallet_card_read`, { method: "POST" }));
-  assert.equal(messages.length, before, "背景讀取被擋不跳提示");
+  await captured(`${BASE}/rest/v1/rpc/hmc_pallet_card_read`, { method: "POST" });
+  assert.equal(messages.length, before, "白名單讀取放行、不跳提示");
+  assert.deepEqual(win.sent.splice(0), [`${BASE}/rest/v1/rpc/hmc_pallet_card_read`]);
   const read = new win.XMLHttpRequest();
   read.open("GET", "/x"); read.send();
   await captured(`${BASE}/rest/v1/machines`);

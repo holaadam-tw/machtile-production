@@ -29,7 +29,8 @@ const machines = [["A01", "車床", "車床課"], ["B03", "銑床", "銑床課"]
 const orders = machines.map((machine, index) => ({ work_order_id: id(40 + index), work_order_no: `WO-${machine.machine_code}`, part_name: `PART-${machine.machine_code}`, quantity: 10,
   due_date: "2026-12-31", status: "not_started", current_process_id: id(60 + index), current_process_order: 1, current_process_name: "加工", machine_code: machine.machine_code, machine_name: machine.machine_code, process_status: "pending", qty_completed: 0 }));
 const READS = new Set(["machine_department_context", "batch_report_progress", "attention_case_snapshot", "cnc_calibration_snapshot", "hmc_runtime_snapshot",
-  "schedule_calendar_snapshot", "schedule_preview", "unified_event_list", "manufacturing_quote_tracking_snapshot", "machtile_held_pool_claims"]);
+  "schedule_calendar_snapshot", "schedule_preview", "unified_event_list", "manufacturing_quote_tracking_snapshot", "machtile_held_pool_claims", "takeover_candidates",
+  "hmc_pallet_doing_read", "hmc_pallet_card_read", "machtile_get_machine_capabilities", "machtile_get_station_report_guard_config", "machtile_prev_step_block_notices"]);
 
 let checks = 0;
 const ok = (value, label) => { assert.ok(value, label); checks += 1; console.log(`PASS ${label}`); };
@@ -147,7 +148,7 @@ try {
       if (key === "lathe") {
         await page.evaluate(() => switchView("batchLathe"));
         await page.waitForTimeout(800);
-        ok((await page.locator("#batchLatheView").innerText()).includes("A01"), "車床：批次報工頁在防呆設定讀取被擋時仍畫得出來");
+        ok((await page.locator("#batchLatheView").innerText()).includes("A01"), "車床：批次報工頁畫得出來");
         ok(await page.locator("#batchMillView").evaluate((node) => { switchView("batchMill"); return !node.querySelector("[data-batch-machine]"); }), "車床：進不了銑床批次報工");
       }
     }
@@ -184,6 +185,7 @@ try {
       const out = {};
       const run = async (name, fn) => { try { const value = await fn(); out[name] = value === false ? "blocked" : `SENT ${JSON.stringify(value)}`; } catch (error) { out[name] = error?.code === "PREVIEW_READ_ONLY" || /預覽模式不能送出/.test(error?.message || "") ? "blocked" : `ERR ${error?.message}`; } };
       const write = `${fake}/rest/v1/rpc/machine_upsert`;
+      await run("rpc machtile_upsert_station_report_guard_config", () => supabaseFetch("rpc/machtile_upsert_station_report_guard_config", { method: "POST", body: "{}" }));
       for (const rpc of rpcs) await run(`rpc ${rpc}`, () => supabaseFetch(`rpc/${rpc}`, { method: "POST", body: "{}" }));
       for (const method of ["POST", "post", "PATCH", "patch", "PUT", "DELETE", "delete"]) await run(`table ${method}`, () => supabaseFetch("production_reports", { method, body: method.toLowerCase() === "delete" ? undefined : "{}" }));
       await run("rpc 加查詢字串", () => supabaseFetch("rpc/machine_upsert?x=rpc/batch_report_progress", { method: "POST", body: "{}" }));
@@ -211,7 +213,7 @@ try {
 
     calls.length = 0;
     await page.evaluate(async (names) => { for (const name of names) await supabaseFetch(`rpc/${name}`, { method: "POST", body: "{}" }).catch(() => {}); await supabaseFetch("machines?select=id"); }, [...READS]);
-    eq([...READS].filter((name) => !calls.some((call) => call.startsWith(`POST /rest/v1/rpc/${name}`))), [], "白名單十支都送得出去");
+    eq([...READS].filter((name) => !calls.some((call) => call.startsWith(`POST /rest/v1/rpc/${name}`))), [], "白名單十六支都送得出去");
     ok(calls.some((call) => call.startsWith("GET /rest/v1/machines")), "GET 送得出去");
 
     calls.length = 0;

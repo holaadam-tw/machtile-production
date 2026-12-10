@@ -2,7 +2,7 @@
 //
 // 必須是 index.html 第一支載入的外部 script：它包住 window.fetch／XMLHttpRequest／sendBeacon，
 // 之後任何模組（supabase-js、HMC、outbox、Edge Function…）就算在載入時把 fetch 參照抓走，抓到的也是包過的。
-// 沒在預覽時完全放行；預覽中 fail-closed：只准 GET／HEAD 與 READ_RPCS 這十支 POST 讀取 rpc，其餘一律不送出網路。
+// 沒在預覽時完全放行；預覽中 fail-closed：只准 GET／HEAD 與 READ_RPCS 列出的 POST 讀取 rpc，其餘一律不送出網路。
 (function attachMachTileViewAs(root, factory) {
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
@@ -18,12 +18,13 @@
     assembly: Object.freeze({ role: "operator", departments: Object.freeze([]), machines: Object.freeze(["F01", "G01", "H01"]), labelKey: "viewas_assembly" }),
   });
 
-  // 確定不改資料的 POST rpc。新增前要先看 SQL；不可改成黑名單。
+  // 確定不改資料的 POST rpc，名稱完全相等才算。新增前要先看 SQL；不可改成黑名單、也不可用前綴比對
+  // （machtile_get_station_report_guard_config 只讀，machtile_upsert_station_report_guard_config 會寫）。
   const READ_RPCS = new Set(["machine_department_context", "batch_report_progress", "attention_case_snapshot",
     "cnc_calibration_snapshot", "hmc_runtime_snapshot", "schedule_calendar_snapshot", "schedule_preview",
-    "unified_event_list", "manufacturing_quote_tracking_snapshot", "machtile_held_pool_claims"]);
-  // 畫面會自動呼叫、名字像讀取但還沒看過 SQL：照擋，只是不跳「不能送出」提示（不是使用者按的）。
-  const SILENT_RPCS = new Set(["takeover_candidates", "hmc_pallet_doing_read", "hmc_pallet_card_read",
+    "unified_event_list", "manufacturing_quote_tracking_snapshot", "machtile_held_pool_claims",
+    // 以下六支 2026-12-10 在正式庫確認是 STABLE、函式內沒有寫入
+    "takeover_candidates", "hmc_pallet_doing_read", "hmc_pallet_card_read",
     "machtile_get_machine_capabilities", "machtile_get_station_report_guard_config", "machtile_prev_step_block_notices"]);
   // 預覽中只准寫登入狀態與語言；其餘（待送指令、開工佇列、草稿…）一律不動，離開預覽重新載入後原樣還在。
   const STORAGE_KEYS = new Set(["machtileAuthSession", "machtileRememberedAuthSession", "machtile.language", "machtile.app-update.reload.v1"]);
@@ -46,10 +47,10 @@
     return { method: String(method).toUpperCase(), url: isRequest ? input.url : String(input), body: init ? init.body : undefined };
   }
 
-  // 回傳 { allow, write, silent }。write＝會改資料（或不確定），進預覽前要等它做完。
+  // 回傳 { allow, write }。write＝會改資料（或不確定），進預覽前要等它做完。
   function classify(request, { supabaseUrl = "", oauthTokenEndpoint = "", baseHref = "" } = {}) {
-    const pass = { allow: true, write: false, silent: false };
-    const deny = { allow: false, write: true, silent: false };
+    const pass = { allow: true, write: false };
+    const deny = { allow: false, write: true };
     if (request.method === "GET" || request.method === "HEAD") return pass;
     if (request.method !== "POST") return deny;
     let url, api;
@@ -67,9 +68,7 @@
     }
     const prefix = "/rest/v1/rpc/";
     if (url.origin !== api.origin || !url.pathname.startsWith(prefix)) return deny;
-    const name = url.pathname.slice(prefix.length);
-    if (READ_RPCS.has(name)) return pass;
-    return { ...deny, silent: SILENT_RPCS.has(name) };
+    return READ_RPCS.has(url.pathname.slice(prefix.length)) ? pass : deny;
   }
 
   function install(win) {
@@ -85,11 +84,11 @@
     const options = () => ({ supabaseUrl: win.MACHTILE_CONFIG?.supabaseUrl, oauthTokenEndpoint: win.MACHTILE_CONFIG?.oauthTokenEndpoint,
       baseHref: win.document.baseURI || win.location.href });
     const notify = (key) => { try { onBlocked?.(text(key)); } catch { /* 提示失敗也不能放行 */ } };
-    const blocked = (silent) => {
-      if (!silent) notify("viewas_blocked");
+    const blocked = () => {
+      notify("viewas_blocked");
       return new PreviewBlockedError(text("viewas_blocked"));
     };
-    const judge = (request) => { try { return classify(request(), options()); } catch { return { allow: false, write: true, silent: false }; } };
+    const judge = (request) => { try { return classify(request(), options()); } catch { return { allow: false, write: true }; } };
     const trackWrite = () => {
       writes += 1;
       let done = false;
@@ -99,7 +98,7 @@
     function wrapFetch(native) {
       const guarded = function fetch(input, init) {
         const verdict = judge(() => requestOf(input, init));
-        if (current && !verdict.allow) return Promise.reject(blocked(verdict.silent));
+        if (current && !verdict.allow) return Promise.reject(blocked());
         const pending = native.apply(win, arguments);
         if (verdict.write) { const done = trackWrite(); Promise.resolve(pending).then(done, done); }
         return pending;
@@ -113,7 +112,7 @@
     const later = win.fetchLater;
     if (typeof later === "function") {
       win.fetchLater = function fetchLater(input, init) {
-        if (current && !judge(() => requestOf(input, init)).allow) throw blocked(false);
+        if (current && !judge(() => requestOf(input, init)).allow) throw blocked();
         return later.apply(win, arguments);
       };
     }
@@ -128,7 +127,7 @@
       };
       xhr.send = function (body) {
         const verdict = judge(() => ({ ...(requests.get(this) || { method: "UNKNOWN", url: "" }), body }));
-        if (current && !verdict.allow) throw blocked(verdict.silent);
+        if (current && !verdict.allow) throw blocked();
         if (verdict.write) this.addEventListener("loadend", trackWrite(), { once: true });
         return send.apply(this, arguments);
       };
@@ -215,5 +214,5 @@
     });
   }
 
-  return { VIEWS, READ_RPCS, SILENT_RPCS, PreviewBlockedError, canSwitch, accessFor, requestOf, classify, install };
+  return { VIEWS, READ_RPCS, PreviewBlockedError, canSwitch, accessFor, requestOf, classify, install };
 });
