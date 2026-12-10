@@ -146,17 +146,25 @@ const outDir = process.env.TOPBAR_SHOTS;
 
 for (const flag of [true, false]) {
   for (const role of ["operator", "admin"]) {
-    for (const lang of ["zh-Hant", "vi"]) {
+    for (const lang of ["zh-Hant", "vi"]) for (const withUpdate of flag ? [false, true] : [false]) {
       const { context, page } = await openApp(browser, origin, flag ? { enableDataRefreshControls: true, autoDataRefreshMs: 0 } : {}, makeFixture(), role);
       await page.evaluate((l) => localStorage.setItem("machtile.language", l), lang);
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.waitForFunction(() => document.getElementById("dataSourceLabel")?.textContent.includes("Supabase"));
       await page.waitForTimeout(2500);
-      for (const width of [768, 820, 1280]) {
+      if (withUpdate) {   // 新版本提示（旗標開才會搬進上方列）出現時，列不可再把東西擠出視窗
+        await page.request.get(`${origin}/__version/${encodeURIComponent(newerVersion)}`);
+        await page.evaluate(() => window.MachTileAppUpdate.check());
+        await page.locator("#appUpdateCard").waitFor({ state: "visible" });
+      }
+      for (const width of [390, 414, 430, 720, 768, 820, 1101, 1150, 1280]) {
+
         await page.setViewportSize({ width, height: 800 });
         await page.waitForTimeout(300);
-        const tag = `flag=${flag} role=${role} ${lang} ${width}`;
-        const r = await page.evaluate(({ flag, role }) => {
+        // 旗標關＝刻意不改（手機版舊排版本來就擠，不在本 PR 範圍）；手機寬度只驗旗標開
+        if (!flag && width <= 720) continue;
+        const tag = `flag=${flag} role=${role} ${lang} ${width}${withUpdate ? " +update" : ""}`;
+        const r = await page.evaluate(({ flag, role, withUpdate }) => {
           const vw = innerWidth;
           const probe = (sel, mustShow) => {
             const el = document.querySelector(sel);
@@ -173,10 +181,23 @@ for (const flag of [true, false]) {
           };
           return {
             scrollW: document.documentElement.scrollWidth, vw,
-            items: [probe("#machtileLanguageSelect", true), probe("#adminDrawerBtn", role === "admin"),
+            items: [probe("#machtileLanguageSelect", true), ...(withUpdate ? [probe("#appUpdateButton", true)] : []), probe("#adminDrawerBtn", role === "admin"),
               ...(flag ? [probe("#machtileDataRefreshBtn", true), probe("#machtileDataRefreshedAt", true)] : [])],
           };
-        }, { flag, role });
+        }, { flag, role, withUpdate });
+        // 登入徽章（手機右上圓鈕）不可蓋住上方列的任何按鈕
+        const ov = await page.evaluate(() => {
+          const t = document.querySelector(".machtile-session-badge .machtile-session-toggle");
+          if (!t || getComputedStyle(t).display === "none") return [];
+          const a = t.getBoundingClientRect(), hits = [];
+          for (const el of document.querySelectorAll(".topbar-actions button, .topbar-actions select, .topbar-actions .topbar-refreshed-at")) {
+            const cs = getComputedStyle(el); const b = el.getBoundingClientRect();
+            if (cs.display === "none" || b.width === 0) continue;
+            if (a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) hits.push(el.id || el.className || el.tagName);
+          }
+          return hits;
+        });
+        check(ov.length === 0, `${tag}: session badge overlaps ${ov.join(",")}`);
         check(r.scrollW <= r.vw + 1, `${tag}: horizontal scroll ${r.scrollW}>${r.vw}`);
         for (const it of r.items) {
           if (it.missing || !it.shown) { check(!it.mustShow, `${tag}: ${it.sel} ${it.missing ? "missing" : "not displayed"}`); continue; }
