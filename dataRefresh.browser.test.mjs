@@ -748,3 +748,36 @@ test("flag on: topbar row height stays identical before / during / after a manua
   assert.equal(after.button, before.button, "refresh button height unchanged");
   assert.equal(after.actions, before.actions, "topbar-actions height unchanged");
 });
+
+test("tablet widths: plant name / date never truncated, normal topbar height constant, error stays visible", async (t) => {
+  const { server, origin } = await startFileServer();
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const { context, page } = await openApp(browser, origin, { enableDataRefreshControls: true, autoDataRefreshMs: 0 }, makeFixture());
+  t.after(() => context.close());
+  await page.waitForFunction(() => /\d{2}:\d{2}/.test(document.getElementById("machtileDataRefreshedAt")?.textContent || ""), null, { timeout: 10_000 });
+  const errorText = "Supabase 已連線 · 課別權限讀取失敗，已保留畫面；現場帳號送出前須重試確認。";
+  for (const width of [768, 820, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const read = () => page.evaluate(() => {
+      const label = document.getElementById("dataSourceLabel");
+      const spans = ["plantName", "todayLabel"].map((id) => { const e = document.getElementById(id); return e.scrollWidth <= e.clientWidth; });
+      return { h: document.querySelector(".topbar").getBoundingClientRect().height, untruncated: spans, labelVisible: label.getBoundingClientRect().height > 0, title: label.title };
+    });
+    const heights = [];
+    for (const text of ["Mock data", "Supabase 已連線", "正在補齊資料"]) {
+      await page.evaluate((v) => { const l = document.getElementById("dataSourceLabel"); l.classList.remove("is-error"); l.textContent = v; }, text);
+      const r = await read();
+      assert.deepEqual(r.untruncated, [true, true], `${width}px: plantName/todayLabel not truncated (${text})`);
+      heights.push(r.h);
+    }
+    assert.equal(new Set(heights).size, 1, `${width}px: topbar height constant across normal label texts (${heights})`);
+    // 錯誤狀態：不可被藏（刻意例外：列高可變高，錯誤訊息完整顯示並帶 title 全文）
+    await page.evaluate((v) => { const l = document.getElementById("dataSourceLabel"); l.textContent = v; l.title = v; l.classList.add("is-error"); }, errorText);
+    const err = await page.evaluate(() => { const l = document.getElementById("dataSourceLabel"); return { full: l.scrollWidth <= l.clientWidth, visible: l.getBoundingClientRect().height >= 15, rect: l.getBoundingClientRect().toJSON(), vw: innerWidth }; });
+    assert.ok(err.visible && err.full, `${width}px: error label fully visible, not ellipsized`);
+    assert.ok(err.rect.right <= err.vw && err.rect.left >= 0, `${width}px: error label inside viewport`);
+    assert.equal((await read()).title, errorText);
+  }
+});
