@@ -380,6 +380,7 @@ function harness(options = {}) {
     machtileBatchState: { formError: "" },
     machtileRenderBatchReport() {},
     machtileActualRole: () => options.role || "operator",
+    machtileUiRole: () => options.role || "operator",
     machtileCardActivityOf: () => null,
     machtileStrictMode: () => true,
     normalizedMachineDepartment: () => options.department || "車床課",

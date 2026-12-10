@@ -31,6 +31,7 @@ function makeContext({ baseline = false, failJob = "" } = {}) {
     state,
     escapeHtml: String,
     normalizeOrder: (row) => ({ id: row.work_order_no }),
+    machtileViewAsFilterOrders: (orders) => orders,
     normalizeMachineMaster: (row) => ({ code: row.machine_code }),
     machtileStrictMode: () => false,
     machtileDepartmentAccess: null,

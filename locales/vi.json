@@ -1375,5 +1375,20 @@
   "report_queued": { "value": "Đã xếp chờ gửi {{label}}{{quantity}}; sẽ tự gửi khi có mạng", "_draft": true },
   "report_written": { "value": "Đã ghi vào Supabase {{label}}{{quantity}}{{file}}", "_draft": true },
   "report_failed": { "value": "Báo thất bại: {{message}}", "_draft": true },
-  "report_qr_unassigned": { "value": "Máy chưa phân công không có QR báo công; hãy phân công máy thực tế trong lệnh sản xuất.", "_draft": true }
+  "report_qr_unassigned": { "value": "Máy chưa phân công không có QR báo công; hãy phân công máy thực tế trong lệnh sản xuất.", "_draft": true },
+  "viewas_label": { "value": "Góc nhìn", "_draft": true },
+  "viewas_admin": { "value": "Quản trị viên", "_draft": true },
+  "viewas_planner": { "value": "Quản lý sản xuất", "_draft": true },
+  "viewas_lathe": { "value": "Công nhân · Bộ phận tiện", "_draft": true },
+  "viewas_mill": { "value": "Công nhân · Bộ phận phay", "_draft": true },
+  "viewas_assembly": { "value": "Công nhân · Lắp ráp", "_draft": true },
+  "viewas_banner": { "value": "Đang xem thử: {{view}} (chỉ xem, không gửi được)", "_draft": true },
+  "viewas_exit": { "value": "Về quản trị viên", "_draft": true },
+  "viewas_blocked": { "value": "Chế độ xem thử không gửi được", "_draft": true },
+  "viewas_leave": { "value": "Đang xem thử, không rời trang được; hãy bấm “Về quản trị viên” trước", "_draft": true },
+  "viewas_close_first": { "value": "Hãy đóng cửa sổ hoặc xóa số chưa gửi rồi mới đổi góc nhìn", "_draft": true },
+  "viewas_waiting": { "value": "Đang xử lý dữ liệu; xong sẽ tự đổi góc nhìn", "_draft": true },
+  "viewas_busy": { "value": "Còn dữ liệu chưa gửi xong hoặc đang chờ nhà máy; hãy đổi góc nhìn sau", "_draft": true },
+  "viewas_load_failed": { "value": "Không đọc được dữ liệu, hãy thử lại sau", "_draft": true },
+  "machine_add_card": { "value": "＋ Thêm máy", "_draft": true }
 }

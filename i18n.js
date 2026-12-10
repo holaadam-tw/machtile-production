@@ -8,6 +8,22 @@
 
   const dictionaries = {
     "zh-Hant": {
+      // 管理員切換視角＋新增機台卡
+      viewas_label: "視角",
+      viewas_admin: "管理員",
+      viewas_planner: "生管",
+      viewas_lathe: "作業員・車床課",
+      viewas_mill: "作業員・銑床課",
+      viewas_assembly: "作業員・組裝",
+      viewas_banner: "預覽中：{{view}}（只能看，不能送出）",
+      viewas_exit: "回到管理員",
+      viewas_blocked: "預覽模式不能送出",
+      viewas_leave: "預覽中不能離開這一頁，請先按「回到管理員」",
+      viewas_close_first: "請先關閉視窗或清掉還沒送的數字，再切換視角",
+      viewas_waiting: "還有資料在處理，完成後自動切換",
+      viewas_busy: "還有資料沒送完或在等工廠回應，請稍後再切換視角",
+      viewas_load_failed: "資料讀取失敗，請稍後再試",
+      machine_add_card: "＋ 新增機台",
       part_number: "料號",
       report_applied_success: "報工成功：良品 {{good}} 件",
       report_applied_success_with_defect: "報工成功：良品 {{good}} 件、不良 {{fail}} 件",
@@ -956,6 +972,22 @@
       asm_err_operator_legacy_invalid: "你自己的舊 MES 工號格式不對，不能多人報工，請找主管修正。"
     },
     vi: {
+      // _draft
+      viewas_label: "Góc nhìn",
+      viewas_admin: "Quản trị viên",
+      viewas_planner: "Quản lý sản xuất",
+      viewas_lathe: "Công nhân · Bộ phận tiện",
+      viewas_mill: "Công nhân · Bộ phận phay",
+      viewas_assembly: "Công nhân · Lắp ráp",
+      viewas_banner: "Đang xem thử: {{view}} (chỉ xem, không gửi được)",
+      viewas_exit: "Về quản trị viên",
+      viewas_blocked: "Chế độ xem thử không gửi được",
+      viewas_leave: "Đang xem thử, không rời trang được; hãy bấm “Về quản trị viên” trước",
+      viewas_close_first: "Hãy đóng cửa sổ hoặc xóa số chưa gửi rồi mới đổi góc nhìn",
+      viewas_waiting: "Đang xử lý dữ liệu; xong sẽ tự đổi góc nhìn",
+      viewas_busy: "Còn dữ liệu chưa gửi xong hoặc đang chờ nhà máy; hãy đổi góc nhìn sau",
+      viewas_load_failed: "Không đọc được dữ liệu, hãy thử lại sau",
+      machine_add_card: "＋ Thêm máy",
       part_number: "Mã linh kiện",
       report_applied_success: "Báo công thành công: {{good}} hàng tốt",
       report_applied_success_with_defect: "Báo công thành công: {{good}} hàng tốt, {{fail}} hàng lỗi",
