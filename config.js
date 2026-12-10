@@ -80,14 +80,14 @@ window.MACHTILE_CONFIG = {
   // 機台卡片「開工／停工」回寫舊 MES（2026-10-07 第 1 階段）。機台代號陣列，例 ["A04"]；["*"]＝全部。
   // 空＝全部機台關。開之前要先有：machtile-mini-mes 的 station_commands migration 已套正式庫、
   // 工廠套用端（Factory 背景服務）已部署且開關打開。表或 RPC 不存在時按鈕會自動藏起來。
-  stationCommandMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06"],
+  stationCommandMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // station_commands Realtime publication 尚未在正式庫啟用；開啟後仍保留輪詢備援。
   enableStationCommandRealtime: false,
-  // 派工池接單：全部車床 A01–A05＋全部加工中心 B01–B06（2026-10-14 owner「池開加工中心」）。
-  dispatchPoolMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06"],
+  // 派工池接單：全部車床 A01–A05＋全部加工中心 B01–B07（2026-10-14 owner「池開加工中心」）。
+  dispatchPoolMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // machines / v_machine_management_cards 尚未同步舊 MES Station_Type；machine_type 不是多工能力。
-  // 因此明列已由 Factory MachTileDispatchAssign 證實可多工的 B01–B06，其餘一律 single（fail closed）。
-  multiStationMachines: ["B01", "B02", "B03", "B04", "B05", "B06"],
+  // 因此明列已由 Factory MachTileDispatchAssign 證實可多工的 B01–B07，其餘一律 single（fail closed）。
+  multiStationMachines: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // I-Reporter process-record entry on machine cards. Empty is the safe default.
   inspectionLinkMachines: [],
   // 2026-10-15 owner：機台卡「完工」鍵（完工＝收工；PR #103）。
@@ -96,17 +96,17 @@ window.MACHTILE_CONFIG = {
   enableFinishClose: true,
   // 關站送出後擋住全畫面，避免等待 Factory 時再按完工或停工。
   enableFinishOverlay: true,
-  finishCloseMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06"],
+  finishCloseMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
   // 短交完工：cloud 與 Factory 皆驗證；預設關，僅明列機台可顯示與送出。
   enableShortCompletion: true,
-  shortCompletionMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "F01", "G01"],
+  shortCompletionMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07", "F01", "G01"],
   // 完工防呆（owner 2026-12-02「完工防呆照建議」；closeShortGuardCore.js）：按完工送出時實做＜工單量 →
   // 先問「還差 N 件，確定這台不再做這張單了嗎？還要做請按停工」（改按停工／確定完工）。預設關；關＝零差異。
   enableCloseShortGuard: true,
   closeShortGuardMachines: ["A05"],
   // 標準完工下一步流程：預設關；待 cloud + Factory flags 都驗證後另行開啟。
   enableStandardFinishFlow: true,
-  standardFinishFlowMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06"],
+  standardFinishFlowMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
   // 完工後「接並開工」一顆鈕：owner 2026-10-26 拍板拿掉（選工單≠開工），改兩下：先接、再按開工。
   enableFinishClaimStartCombo: false,
   finishClaimStartComboMachines: [],
@@ -136,7 +136,7 @@ window.MACHTILE_CONFIG = {
   outsourceReceiptDialogEnabled: true,
   // 缺委外單先報工確認：APP/Factory 兩端皆驗證後才開；關閉時不增加任何確認 UI。
   enableMissingDoc4DeferAck: false,
-  stationReportMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06"],
+  stationReportMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
   // 組裝站平板報工（owner 2026-10-31）：依客戶開。旗標仍關；開的時候只有這些租戶（大正正式）看得到。
   assemblyReportEnabled: true,
   assemblyReportTenants: ["a5b73213-3b81-43cf-9e88-dfaa7d3fcd1f"],

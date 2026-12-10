@@ -19,10 +19,10 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function createMachTileBatchReportCore(counterCore, stationCore) {
   "use strict";
 
-  // 車床 A01–A05；銑床先只放 B03–B06（B01/B02 是臥式多盤，用現有多盤報工畫面）。
+  // 車床 A01–A05；銑床先只放 B03–B07（B01/B02 是臥式多盤，用現有多盤報工畫面）。
   const GROUPS = Object.freeze({
     lathe: Object.freeze({ key: "lathe", view: "batchLathe", title: "車床報工", machines: Object.freeze(["A01", "A02", "A03", "A04", "A05"]) }),
-    mill: Object.freeze({ key: "mill", view: "batchMill", title: "銑床報工", machines: Object.freeze(["B03", "B04", "B05", "B06"]) }),
+    mill: Object.freeze({ key: "mill", view: "batchMill", title: "銑床報工", machines: Object.freeze(["B03", "B04", "B05", "B06", "B07"]) }),
   });
   const EXCLUDED_MACHINES = Object.freeze(["B01", "B02"]);
   // 舊版批次報工送的 report_type（2026-10-01～10-02）。新版改成跟單台同類型（dailyStart／noon／finish），
@@ -95,7 +95,7 @@
   const ACTIVE_STATUS_RANK = { running: 0, abnormal: 1, paused: 2, waiting_inspection: 3, pending: 4 };
 
   // 這台機台目前可報的工單：派工到這台、舊 MES 沒移走、工序沒完工、有工序 id。
-  // 排序：加工中的優先 → 交期早的 → 單號。多工站（B03–B06）可能同時掛幾張，畫面讓人選。
+  // 排序：加工中的優先 → 交期早的 → 單號。多工站（B03–B07）可能同時掛幾張，畫面讓人選。
   function candidateOrdersForMachine(orders, machineCode) {
     const code = normCode(machineCode);
     return (Array.isArray(orders) ? orders : [])
