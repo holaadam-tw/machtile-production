@@ -119,7 +119,7 @@ try {
       ["assembly", "作業員・組裝", ["F01", "G01", "H01"], ["全部"]],
     ]) {
       await enter(key);
-      eq((await page.locator("[data-view-as-label]").textContent()), `預覽中：${label}（只能看，不能送出）`, `${key}: 黃橫幅文字`);
+      eq((await page.locator("#operatorPreviewBanner strong").textContent()), `預覽中：${label}（只能看，不能送出）`, `${key}: 黃橫幅文字`);
       ok(await page.locator("[data-exit-operator-preview]").isVisible(), `${key}: 有回到管理員鈕`);
       eq(await cardCodes(page), machinesSeen, `${key}: 只看到該視角的機台`);
       eq(await page.locator("#departmentChips [data-department]").evaluateAll((nodes) => nodes.map((node) => node.dataset.department)), chips, `${key}: 課別籤`);
@@ -327,13 +327,11 @@ try {
   // ── 非管理員 ──
   for (const role of ["operator", "planner", "manager"]) {
     const { context, page, calls } = await open({ role });
-    ok(await page.locator("#machtileViewAs").isHidden(), `${role}: 看不到視角選單`);
+    eq(await page.locator("#machtileViewAs").count(), 0, `${role}: 看不到視角選單`);
     eq(await page.locator("[data-machine-add]").count(), 0, `${role}: 沒有新增機台卡`);
     const result = await page.evaluate(async () => {
       const direct = await machtileEnterViewAs("lathe");
-      document.getElementById("machtileViewAs").hidden = false;
-      const select = document.getElementById("machtileViewAsSelect");
-      select.value = "mill"; select.dispatchEvent(new Event("change", { bubbles: true }));
+      machtileSyncViewAsUi();
       await new Promise((resolve) => setTimeout(resolve, 200));
       return [direct, machtileViewAsActive(), MachTileViewAs.enter("lathe", machtileActualRole()), document.getElementById("operatorPreviewBanner").hidden];
     });

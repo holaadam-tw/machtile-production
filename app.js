@@ -11520,15 +11520,30 @@ function machtileSyncViewAsUi() {
   const banner = document.getElementById("operatorPreviewBanner");
   if (banner) {
     banner.hidden = !active;
-    const label = banner.querySelector("[data-view-as-label]");
-    if (label && active) label.textContent = machtileTranslate("viewas_banner", { view: machtileTranslate(machtileViewAs.view().labelKey) });
+    if (active) {
+      banner.querySelector("strong").textContent = machtileTranslate("viewas_banner", { view: machtileTranslate(machtileViewAs.view().labelKey) });
+      banner.querySelector("button").textContent = machtileTranslate("viewas_exit");
+    }
   }
-  const holder = document.getElementById("machtileViewAs");
-  if (holder) {
-    holder.hidden = !machtileCanSwitchView();
-    const select = holder.querySelector("select");
-    if (select) select.value = machtileViewAs?.viewKey() || "admin";
+  // 選單只在真管理員的頁面才建立；其他人的頁面連這段 DOM 都沒有
+  let holder = document.getElementById("machtileViewAs");
+  if (!machtileCanSwitchView()) { holder?.remove(); return; }
+  if (!holder) {
+    const anchor = document.querySelector(".topbar-actions .icon-button.has-dot");
+    if (!anchor) return;
+    holder = document.createElement("label");
+    holder.id = "machtileViewAs";
+    holder.className = "language-switcher view-as-switcher";
+    const option = (value, key) => `<option value="${value}" data-i18n="${key}">${escapeHtml(machtileTranslate(key))}</option>`;
+    holder.innerHTML = `<span data-i18n="viewas_label">${escapeHtml(machtileTranslate("viewas_label"))}</span>
+      <select id="machtileViewAsSelect" aria-label="${escapeHtml(machtileTranslate("viewas_label"))}" data-i18n-aria-label="viewas_label">${option("admin", "viewas_admin")}${Object.entries(machtileViewAs.VIEWS).map(([key, view]) => option(key, view.labelKey)).join("")}</select>`;
+    holder.querySelector("select").addEventListener("change", (event) => {
+      if (event.target.value === "admin") machtileExitViewAs();
+      else void machtileEnterViewAs(event.target.value);
+    });
+    anchor.before(holder);
   }
+  holder.querySelector("select").value = machtileViewAs.viewKey() || "admin";
 }
 let machtileViewAsToastAt = 0;
 machtileViewAs?.onBlocked((message) => {
@@ -11593,10 +11608,6 @@ function machtileExitViewAs() {
   machtileRealDepartmentAccess = null;
   renderAll();
 }
-document.getElementById("machtileViewAsSelect")?.addEventListener("change", (event) => {
-  if (event.target.value === "admin") machtileExitViewAs();
-  else void machtileEnterViewAs(event.target.value);
-});
 const MACHTILE_FLOW_LEVEL_LABELS = {
   full: "完整：三格預覽＋點開完整路線",
   adjacent: "前後道：只有三格預覽",
