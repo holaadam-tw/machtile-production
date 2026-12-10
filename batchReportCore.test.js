@@ -6,7 +6,7 @@ const order = { processId: "p1", workOrderId: "w1", processStatus: "running", te
 const base = { machineCode: "A04", order, current: "145", baseline: 130, baselineSource: "report", bad: "2", failReasonCode: "尺寸不良", reportNote: "", operatorId: "u1", operatorMapped: true, startedAt: "2026-10-14T00:00:00.000Z" };
 
 assert.deepEqual(core.GROUPS.lathe.machines, ["A01", "A02", "A03", "A04", "A05"]);
-assert.deepEqual(core.GROUPS.mill.machines, ["B03", "B04", "B05", "B06"]);
+assert.deepEqual(core.GROUPS.mill.machines, ["B03", "B04", "B05", "B06", "B07"]);
 assert.equal(core.operatorSelectionLimit({ department: "車床課", machineType: "CNC" }), 1);
 assert.equal(core.operatorSelectionLimit({ department: "銑床課", machineType: "車床" }), null, "verified department wins over type fallback");
 assert.equal(core.operatorSelectionLimit({ machine_type: "CNC Lathe" }), 1);

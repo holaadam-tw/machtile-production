@@ -8835,21 +8835,31 @@ function reportCounterEffectiveBaseline() {
 
 function reportCounterCalculation() {
   if (config.reportTotalSemanticsEnabled === true) {
-    return window.MachTileReportCounterCore.totalSemantics(
-      $("#completedQty")?.value,
-      reportTotalState.status === "ready" && reportTotalState.processId === String(selectedOrder?.processId || "") ? reportTotalState.reported : null,
-      reportTotalState.start,
-      // owner 2026-10-31：機台計數含不良 → 基準＝已報良品＋已報不良，良品＝總數－基準－這次不良
-      {
-        failDone: reportTotalState.status === "ready" && reportTotalState.processId === String(selectedOrder?.processId || "") ? reportTotalState.failReported : null,
-        fail: $("#defectQty")?.value,
-      },
-    );
+    const result = reportCounterTotalSemantics();
+    // 本台已報讀不到／不可信（B07 守門）：說清楚原因，不要只顯示「暫時無法核對」
+    if (!result.valid && result.code === "REPORTED_REQUIRED" && reportTotalState.status === "error"
+      && reportTotalState.processId === String(selectedOrder?.processId || "") && reportTotalState.message) {
+      return { ...result, message: reportTotalState.message };
+    }
+    return result;
   }
   if (activeReportType === "finish") {
     return window.MachTileReportCounterCore.finishTotal($("#completedQty")?.value, machtileFinishReportedQty());
   }
   return window.MachTileReportCounterCore.calculate($("#completedQty")?.value, reportCounterEffectiveBaseline());
+}
+
+function reportCounterTotalSemantics() {
+  return window.MachTileReportCounterCore.totalSemantics(
+    $("#completedQty")?.value,
+    reportTotalState.status === "ready" && reportTotalState.processId === String(selectedOrder?.processId || "") ? reportTotalState.reported : null,
+    reportTotalState.start,
+    // owner 2026-10-31：機台計數含不良 → 基準＝已報良品＋已報不良，良品＝總數－基準－這次不良
+    {
+      failDone: reportTotalState.status === "ready" && reportTotalState.processId === String(selectedOrder?.processId || "") ? reportTotalState.failReported : null,
+      fail: $("#defectQty")?.value,
+    },
+  );
 }
 
 async function machtileRefreshReportTotalState(order = selectedOrder, options = {}) {
@@ -8883,7 +8893,7 @@ async function machtileRefreshReportTotalState(order = selectedOrder, options = 
   } catch (error) {
     console.warn("report total verification unavailable", error);
     if (String(selectedOrder?.processId || "") === processId) {
-      reportTotalState = { status: "error", reported: null, failReported: null, start: null, processId };
+      reportTotalState = { status: "error", reported: null, failReported: null, start: null, processId, message: error?.ownBaselineMessage || "" };
       if (activeReportType === "finish") {
         finishReportedState = { status: "error", quantity: null, processId };
         machtileRenderFinishReportedState();
@@ -9010,7 +9020,14 @@ function updateReportCounterPreview() {
   if (config.reportTotalSemanticsEnabled === true) {
     if (reportTotalState.status === "loading") { preview.textContent = machtileTranslate("counter_loading"); preview.classList.remove("is-error"); return; }
     const result = reportCounterCalculation();
-    if (reportTotalState.status !== "ready") { preview.textContent = machtileTranslate("report_total_unavailable"); preview.classList.add("is-error"); return; }
+    if (reportTotalState.status !== "ready") {
+      // B07 守門（本台已報不可信）：說明原因並讓簡化報工區同步顯示；其他讀不到的情況維持原樣
+      const ownBaselineMessage = reportTotalState.status === "error" ? reportTotalState.message : "";
+      preview.textContent = ownBaselineMessage || machtileTranslate("report_total_unavailable");
+      preview.classList.add("is-error");
+      if (ownBaselineMessage) machtileRenderSingleStationReport();
+      return;
+    }
     preview.textContent = result.valid
       ? machtileTranslate(Number(result.backfill) > 0 ? "report_total_preview" : "report_total_preview_plain", { reported: result.baseline, total: result.total, add: result.added, good: result.delta, fail: result.fail, backfill: result.backfill })
       : result.message;
@@ -15608,6 +15625,35 @@ async function machtileTakeoverStopFreshTotals(code, order) {
   return totals;
 }
 
+// 換機台接手（例 B04 已報 108、B07 新機台從 0 接著做）：batch_report_progress 的舊 MES 已報＝「這道目前所在機台」那一列
+// （legacy_station_progress 以 工單×機台×道次 為鍵，派工橋對掛上的機台至少補一列 0），所以正常情況本台基準＝本台已報。
+// 只有「這台還沒有自己的那一列」（派工橋還沒同步，source=app）時基準才會退回 App 整道數字、無法確定本台已報 →
+// 對 config.ownMachineBaselineGuardMachines 內的機台（預設只有 B07）改查同工單同道次其他機台有沒有已報：
+// 有（或讀不到）就明確擋下說明，不猜；沒有才放行。其他機台完全不經過這段，行為不變。
+function machtileOwnMachineBaselineGuardApplies(order) {
+  const list = Array.isArray(config.ownMachineBaselineGuardMachines) ? config.ownMachineBaselineGuardMachines : [];
+  const machine = String(order?.machine || "").trim().toUpperCase();
+  return Boolean(machine) && list.map((code) => String(code).trim().toUpperCase()).includes(machine);
+}
+async function machtileOwnMachineBaselineGuard(order, progress, progressRow) {
+  if (!machtileOwnMachineBaselineGuardApplies(order) || progress?.source !== "app") return;
+  const machine = String(order.machine).trim().toUpperCase();
+  const blocked = (key, params) => { const error = new Error(machtileTranslate(key, params)); error.noRetry = true; error.ownBaselineMessage = error.message; return error; };
+  const workOrderNo = String(progressRow?.work_order_no || "").trim();
+  const processOrder = Number(progressRow?.process_order);
+  if (!workOrderNo || !Number.isInteger(processOrder) || processOrder < 1) throw blocked("own_baseline_unavailable", { machine });
+  let rows;
+  try {
+    rows = await supabaseFetch(`legacy_station_progress?select=machine_code,process_order,legacy_output&work_order_no=eq.${encodeURIComponent(workOrderNo)}&process_order=eq.${processOrder}`);
+  } catch (error) { throw blocked("own_baseline_unavailable", { machine }); }
+  if (!Array.isArray(rows)) throw blocked("own_baseline_unavailable", { machine });
+  const others = rows.filter((row) => String(row?.machine_code || "").trim().toUpperCase() !== machine && Number(row?.legacy_output) > 0);
+  if (others.length) {
+    const first = others[0];
+    throw blocked("own_baseline_other_machine", { machine, other: String(first.machine_code || "").trim().toUpperCase(), done: Number(first.legacy_output) });
+  }
+}
+
 // Monitor 卡片與開工補報共用的「本道累計已報」口徑：work_order_processes 只提供 App fallback，
 // 真正顯示值由 batch_report_progress 經 cardProgress 合併舊 MES 已報與尚待回寫數量。
 async function machtileFreshReportedTotals(order) {
@@ -15629,6 +15675,7 @@ async function machtileFreshReportedTotals(order) {
     throw unavailable;
   }
   if (adoption.sourceChanged) renderWorkOrders();
+  await machtileOwnMachineBaselineGuard(order, progress, progressRow);
   return { goodDone: Math.max(0, Number(progress.done)), failDone: progress.legacyKnown && Number.isFinite(Number(progress.totalFail)) ? Math.max(0, Number(progress.totalFail)) : null };
 }
 
@@ -28647,7 +28694,10 @@ function machtileApplySimpleReportChrome() {
   const flowLevel = machtileFlowVisibilityLevel();
   const flowToggle = flowLevel === "hidden" ? "" : `<button type="button" class="simple-report-flow-toggle" data-simple-report-flow aria-expanded="${st.flowOpen ? "true" : "false"}">${escapeHtml(machtileTranslate(st.flowOpen ? "simple_report_flow_close" : "simple_report_flow_open"))}</button>`;
   const flowStrip = st.flowOpen && flowLevel !== "hidden" ? `<div class="simple-report-flow" data-simple-report-flow-strip>${machtileProcessFlowMarkup(order, { compact: true, level: flowLevel })}</div>` : "";
-  machtileSimpleReportSetHtml("simpleReportSummary", `<div class="simple-report-summary"><span data-simple-report-summary>${summaryText}</span>${flowToggle}</div>${flowStrip}${reportLimitHtml}`);
+  // 這次加幾件、本台已報從幾到幾（B04 108 → B07 新機台從 0 做 111：看得到「0 → 111」，不是 108 → 219）
+  const baselineHtml = config.reportTotalSemanticsEnabled === true && counter?.valid && Number.isInteger(counter.baseline) && Number.isInteger(counter.total) && Number.isInteger(counter.added)
+    ? `<p class="report-limit-hint" data-simple-report-baseline>${escapeHtml(machtileTranslate("simple_report_baseline_line", { added: counter.added, from: counter.baseline, to: counter.total }))}</p>` : "";
+  machtileSimpleReportSetHtml("simpleReportSummary", `<div class="simple-report-summary"><span data-simple-report-summary>${summaryText}</span>${flowToggle}</div>${flowStrip}${reportLimitHtml}${baselineHtml}`);
   // 2. 機台目前總數（這張單[，含不良]）
   const label = document.getElementById("completedQtyLabel");
   if (label) label.textContent = machtileTranslate(defectOpen ? "simple_report_total_label_defect" : "simple_report_total_label");
@@ -29942,6 +29992,14 @@ function machtileBatchRollLedger(processId, endedAtIso) {
   } catch { /* storage unavailable */ }
 }
 
+// 批次報工的機台群組：選填機台（B07）雲端沒有機台列就整列不出現、不查詢（見 batchReportCore.groupFor）。
+function machtileBatchGroupFor(key) {
+  const core = machtileBatchCore();
+  if (!core) return null;
+  const codes = (state.machines || []).filter((m) => m && !m.isUnassignedBucket).map((m) => String(m.code || m.name || "").trim().toUpperCase());
+  return core.groupFor(key, codes);
+}
+
 function machtileBatchRow(machineCode) {
   let row = machtileBatchState.rows.get(machineCode);
   if (!row) {
@@ -30068,7 +30126,7 @@ function machtileBatchSelectedOrder(code) {
 
 async function machtileLoadBatchReport(groupKey) {
   const core = machtileBatchCore();
-  const group = core?.groupFor(groupKey);
+  const group = machtileBatchGroupFor(groupKey);
   if (!group) return;
   machtileBatchState.group = group.key;
   machtileBatchState.stationReportIdentityByProcess = new Map();
@@ -30133,7 +30191,7 @@ function machtileBatchCommandChoice(code, type = machtileBatchState.commandType)
 }
 
 function machtileBatchResetCommandSelection() {
-  const group = machtileBatchCore()?.groupFor(machtileBatchState.group);
+  const group = machtileBatchGroupFor(machtileBatchState.group);
   const selected = new Set();
   group?.machines.forEach((code) => {
     if (machtileBatchCommandChoice(code).checked) selected.add(code);
@@ -30189,7 +30247,7 @@ async function machtileBatchRetryStationCommand(code) {
 }
 
 async function machtileSubmitBatchStationCommands() {
-  const group = machtileBatchCore()?.groupFor(machtileBatchState.group);
+  const group = machtileBatchGroupFor(machtileBatchState.group);
   if (!group || machtileBatchState.commandSubmitting) return;
   const type = machtileBatchState.commandType;
   const codes = group.machines.filter((code) => machtileBatchState.commandSelected.has(code) && machtileBatchCommandChoice(code, type).eligible);
@@ -30322,7 +30380,7 @@ function machtileBatchSubmitText(n) {
 
 function machtileRenderBatchReport() {
   const core = machtileBatchCore();
-  const group = core?.groupFor(machtileBatchState.group);
+  const group = machtileBatchGroupFor(machtileBatchState.group);
   const holder = document.querySelector(`[data-batch-root="${machtileBatchState.group}"]`);
   if (!core || !group || !holder) return;
   const nowIso = new Date().toISOString();
@@ -30544,7 +30602,7 @@ async function machtileBatchSendSmartReport(item) {
 
 async function machtileSubmitBatchReport() {
   const core = machtileBatchCore();
-  const group = core?.groupFor(machtileBatchState.group);
+  const group = machtileBatchGroupFor(machtileBatchState.group);
   if (!core || !group) return;
   if (machtileBatchState.submitting) { machtileStationReportBusyFeedback(); return; }
   const mode = machtileBatchState.mode;
@@ -30802,7 +30860,7 @@ function machtileHandleBatchClick(event) {
     const core = machtileBatchCore();
     machtileBatchState.mode = "dailyStart";
     machtileBatchState.formError = "";
-    core?.groupFor(machtileBatchState.group)?.machines.forEach((code) => {
+    machtileBatchGroupFor(machtileBatchState.group)?.machines.forEach((code) => {
       const row = machtileBatchRow(code);
       row.selected = Boolean(machtileBatchSelectedOrder(code));
       row.error = "";
@@ -30816,7 +30874,7 @@ function machtileHandleBatchClick(event) {
 
 function machtileBatchRefreshSubmitButton() {
   const core = machtileBatchCore();
-  const group = core?.groupFor(machtileBatchState.group);
+  const group = machtileBatchGroupFor(machtileBatchState.group);
   const n = group ? machtileBatchSendableCount(group, new Date().toISOString()) : 0;
   const button = document.querySelector(`[data-batch-root="${machtileBatchState.group}"] [data-batch-submit]`);
   if (button && !machtileBatchState.submitting) { button.textContent = machtileBatchSubmitText(n); button.disabled = !n; }
@@ -30834,7 +30892,7 @@ function machtileHandleBatchInput(event) {
   if (t.hasAttribute("data-batch-operator-all")) {
     if (event.type !== "change" || !t.value) return true;
     const core = machtileBatchCore();
-    core?.groupFor(machtileBatchState.group)?.machines.forEach((c) => { machtileBatchRow(c).operatorId = t.value; });
+    machtileBatchGroupFor(machtileBatchState.group)?.machines.forEach((c) => { machtileBatchRow(c).operatorId = t.value; });
     machtileRenderBatchReport();
     return true;
   }
