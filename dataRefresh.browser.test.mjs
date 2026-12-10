@@ -202,6 +202,8 @@ test("flag on: manual refresh keeps filters/scroll/view, auto refresh respects b
   await page.waitForFunction(() => !document.getElementById("machtileDataRefreshBtn").disabled);
   assert.ok(counters.cardHits >= hitsBeforeClick + 1, "manual click re-reads v_work_order_cards");
   assert.equal(await page.evaluate(() => document.querySelector('.department-chip[data-department="銑床課"]')?.classList.contains("active")), true, "department filter preserved");
+  // Chrome scroll anchoring may nudge scrollY by the topbar's ~4px height change (72px while running -> 76px idle) for a few frames after the button re-enables; wait for it to settle. A scroll reset (e.g. back to 0) never recovers and still fails.
+  await page.waitForFunction(() => Math.abs(window.scrollY - 400) <= 2, null, { timeout: 2000 }).catch(() => {});
   assert.equal(await page.evaluate(() => Math.abs(window.scrollY - 400) <= 2), true, `scroll position preserved (got ${await page.evaluate(() => window.scrollY)})`);
   assert.equal(await page.evaluate(() => document.getElementById("dashboardView")?.classList.contains("is-active")), true, "current view preserved");
   assert.equal(await page.evaluate(() => document.getElementById("machtileDataRefreshBtn")?.classList.contains("is-running")), false, "spinner cleared after completion");
