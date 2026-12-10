@@ -3994,6 +3994,9 @@ textarea {
 .app-update-card.is-topbar button {
   padding: 5px 12px;
   border-radius: 999px;
+  /* var(--primary) 專案裡沒定義 → 背景是透明、白字落在淡黃底上看不見；改用跟旁邊「有新版本」同色系的深琥珀 */
+  background: #7a4d05;
+  color: #fff;
 }
 
 /* 管理抽屜裡的目前版本（旗標開才渲染） */

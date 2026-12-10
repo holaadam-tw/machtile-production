@@ -8889,7 +8889,7 @@ async function machtileRefreshReportTotalState(order = selectedOrder, options = 
       }, { retries: 2, delayMs: 1000 });
     if (String(selectedOrder?.processId || "") !== processId) return null;
     const start = window.MachTileReportCounterCore.latestBaseline(Array.isArray(rows) ? rows : []);
-    reportTotalState = { status: "ready", reported: Number(totals.goodDone), failReported: machtileReportedFailOrNull(totals), start: start?.qty ?? null, processId };
+    reportTotalState = { status: "ready", reported: Number(totals.goodDone), failReported: machtileReportedFailOrNull(totals), start: start?.qty ?? null, processId, ...(Number.isFinite(totals.otherDone) ? { otherReported: totals.otherDone } : {}) };
     finishReportedState = { status: "ready", quantity: Number(totals.goodDone), processId };
     const completedInput = $("#completedQty");
     if (options.prefill === true && activeReportType === "finish" && completedInput && completedInput.value === "") {
@@ -15789,8 +15789,42 @@ function machtileOwnMachineBaselineGuardApplies(order) {
   const machine = String(order?.machine || "").trim().toUpperCase();
   return Boolean(machine) && list.map((code) => String(code).trim().toUpperCase()).includes(machine);
 }
+// 本台列「複製了整道」的盲區（#265 之後）：橋若把整道已報（例 B04 的 108）誤放進 B07 本台列，source 會是 legacy、
+// 基準＝108，填 111 只會報 3。分得出來的唯一條件：本台已報 > 0，且剛好等於「同工單同道次某一台別機台已報」或「別台合計」
+// （兩台各自獨立做到完全一樣的件數機率極低；真的撞到就請生管確認，比靜默少報安全）。
+// 不擋：本台 0；本台有數但跟別台都對不上（例 B07 已報 1、B04 108）；沒有別台已報（單台做整道）；分台表讀不到（沿用原行為放行）。
+// 同工單同道次「別台」已報合計（只供完工表單顯示還差幾件；不影響送出）
+function machtileOtherMachinesDone(rows, machine) {
+  return rows.filter((row) => String(row?.machine_code || "").trim().toUpperCase() !== machine && Number(row?.legacy_output) > 0)
+    .reduce((total, row) => total + Number(row.legacy_output), 0);
+}
+function machtileOwnBaselineOverlapsOthers(ownDone, rows, machine) {
+  if (!Number.isFinite(ownDone) || ownDone <= 0 || !Array.isArray(rows)) return null;
+  const others = rows.filter((row) => String(row?.machine_code || "").trim().toUpperCase() !== machine && Number(row?.legacy_output) > 0);
+  if (!others.length) return null;
+  const sum = others.reduce((total, row) => total + Number(row.legacy_output), 0);
+  const hit = others.find((row) => Number(row.legacy_output) === ownDone) || (sum === ownDone ? others[0] : null);
+  return hit ? { other: String(hit.machine_code || "").trim().toUpperCase(), done: ownDone } : null;
+}
 async function machtileOwnMachineBaselineGuard(order, progress, progressRow) {
-  if (!machtileOwnMachineBaselineGuardApplies(order) || progress?.source !== "app") return;
+  if (!machtileOwnMachineBaselineGuardApplies(order)) return;
+  if (progress?.source === "legacy") {
+    const machine = String(order.machine).trim().toUpperCase();
+    const workOrderNo = String(progressRow?.work_order_no || "").trim();
+    const processOrder = Number(progressRow?.process_order);
+    if (!workOrderNo || !Number.isInteger(processOrder) || processOrder < 1) return null;
+    let rows;
+    try { rows = await supabaseFetch(`legacy_station_progress?select=machine_code,process_order,legacy_output&work_order_no=eq.${encodeURIComponent(workOrderNo)}&process_order=eq.${processOrder}`); }
+    catch (error) { return null; }
+    if (!Array.isArray(rows)) return null;
+    const overlap = machtileOwnBaselineOverlapsOthers(Number(progressRow?.legacy_output), rows, machine);
+    if (overlap) {
+      const error = new Error(machtileTranslate("own_baseline_overlap", { machine, other: overlap.other, done: overlap.done }));
+      error.noRetry = true; error.ownBaselineMessage = error.message; throw error;
+    }
+    return { otherDone: machtileOtherMachinesDone(rows, machine) };
+  }
+  if (progress?.source !== "app") return;
   const machine = String(order.machine).trim().toUpperCase();
   const blocked = (key, params) => { const error = new Error(machtileTranslate(key, params)); error.noRetry = true; error.ownBaselineMessage = error.message; return error; };
   const workOrderNo = String(progressRow?.work_order_no || "").trim();
@@ -15806,6 +15840,7 @@ async function machtileOwnMachineBaselineGuard(order, progress, progressRow) {
     const first = others[0];
     throw blocked("own_baseline_other_machine", { machine, other: String(first.machine_code || "").trim().toUpperCase(), done: Number(first.legacy_output) });
   }
+  return { otherDone: 0 };
 }
 
 // Monitor 卡片與開工補報共用的「本道累計已報」口徑：work_order_processes 只提供 App fallback，
@@ -15829,8 +15864,10 @@ async function machtileFreshReportedTotals(order) {
     throw unavailable;
   }
   if (adoption.sourceChanged) renderWorkOrders();
-  await machtileOwnMachineBaselineGuard(order, progress, progressRow);
-  return { goodDone: Math.max(0, Number(progress.done)), failDone: progress.legacyKnown && Number.isFinite(Number(progress.totalFail)) ? Math.max(0, Number(progress.totalFail)) : null };
+  const guard = await machtileOwnMachineBaselineGuard(order, progress, progressRow);
+  const totals = { goodDone: Math.max(0, Number(progress.done)), failDone: progress.legacyKnown && Number.isFinite(Number(progress.totalFail)) ? Math.max(0, Number(progress.totalFail)) : null };
+  if (guard && Number.isFinite(guard.otherDone)) totals.otherDone = guard.otherDone; // 只有守門機台才有；其他機台物件跟以前完全一樣
+  return totals;
 }
 
 function machtileReportedBaselineFields(order, flow = null) {
@@ -16443,6 +16480,12 @@ async function machtileCloseShortGuardCheck(code, order = selectedOrder) {
   return "proceed";
 }
 
+// 換機台的道：整道剩餘＝計畫 − 本台良品 − 別台已報（B04 108）。只改顯示；是否短交仍照本台 total < planned（送出語意不變）。
+function machtileFinishOtherMachinesDone(order) {
+  if (reportTotalState?.status !== "ready" || reportTotalState.processId !== String(order?.processId || "")) return 0;
+  const other = Number(reportTotalState.otherReported);
+  return Number.isFinite(other) && other > 0 ? other : 0;
+}
 function machtileRenderShortCompletion(order = selectedOrder) {
   const form = document.getElementById("reportForm");
   if (!form) return;
@@ -16470,7 +16513,7 @@ function machtileRenderShortCompletion(order = selectedOrder) {
   section.classList.toggle("is-hidden", !visible);
   if (!visible) return;
   const gap = section.querySelector("[data-short-completion-gap]");
-  if (gap) gap.textContent = machtileTranslate("short_completion_question", { quantity: planned - total });
+  if (gap) gap.textContent = machtileTranslate("short_completion_question", { quantity: Math.max(0, planned - total - machtileFinishOtherMachinesDone(order)) });
 }
 
 function machtileStandardFinishEnabled(machineCode) {
