@@ -4017,6 +4017,48 @@ textarea {
   }
 }
 
+/* 平板（721-1100px）上方列放得下：旗標開（有 #machtileDataRefreshBtn）才生效，旗標關時畫面不變。
+   優先保留 重新整理、語言、管理選單；藏純顯示的使用者名、沒功能的通知鈕、「語言」字樣；
+   觸控鈕至少 40px；最後的保險＝actions 放不下就換行（列變高），不會再有東西跑出視窗。
+   錯誤／斷線警告（#dataSourceLabel.is-error、is-stale、is-auto-failed、新版本提示）一律不藏。 */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .topbar:has(#machtileDataRefreshBtn) {
+    gap: 12px;
+  }
+
+  .topbar:has(#machtileDataRefreshBtn) .brand {
+    min-width: 0;
+  }
+
+  .topbar:has(#machtileDataRefreshBtn) .topbar-actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .topbar:has(#machtileDataRefreshBtn) .topbar-actions > .icon-button.has-dot,
+  .topbar:has(#machtileDataRefreshBtn) .topbar-actions > .user-chip,
+  .topbar:has(#machtileDataRefreshBtn) .topbar-actions .language-switcher > span {
+    display: none;
+  }
+
+  .topbar:has(#machtileDataRefreshBtn) .topbar-actions .icon-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .topbar:has(#machtileDataRefreshBtn) .topbar-refresh,
+  .topbar:has(#machtileDataRefreshBtn) .language-switcher select {
+    min-height: 40px;
+  }
+
+  .topbar:has(#machtileDataRefreshBtn) .topbar-refreshed-at {
+    font-size: 11px;
+  }
+}
+
 body.station-select-route-mode {
   background: var(--surface-warm);
 }
