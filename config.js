@@ -136,6 +136,9 @@ window.MACHTILE_CONFIG = {
   outsourceReceiptDialogEnabled: true,
   // 缺委外單先報工確認：APP/Factory 兩端皆驗證後才開；關閉時不增加任何確認 UI。
   enableMissingDoc4DeferAck: false,
+  // 換機台接手防呆（B04 已報 108、B07 新機台從 0 接著做）：這些機台「本台還沒有自己的已報列」時，若同道別台已有已報就擋下說明、不猜基準。
+  // 只列新接手機台；A/B 其他機台留空＝行為完全不變。
+  ownMachineBaselineGuardMachines: ["B07"],
   stationReportMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
   // 組裝站平板報工（owner 2026-10-31）：依客戶開。旗標仍關；開的時候只有這些租戶（大正正式）看得到。
   assemblyReportEnabled: true,
