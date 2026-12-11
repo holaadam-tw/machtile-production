@@ -9185,7 +9185,32 @@ function machtileReportQtyJumpWarning(result = reportCounterCalculation(), order
   return quantity > remaining || quantity > estimate * 1.5 ? { quantity, remaining, estimate } : null;
 }
 
+// 打錯數字防護（方案甲）：員工自己按送出時，累計 > 工單量×1.5 且多 50 件以上才問一次。
+// 不依賴開工時間／工時；背景預覽、晚間收尾、切換視角（管理員預覽）不會走到這裡。
+function machtileQtySanityWarning(parts = {}, order = selectedOrder) {
+  if (config.enableQtySanityConfirm === false || machtileViewAsActive()) return null;
+  return window.MachTileReportCounterCore.qtySanity({ orderQty: order?.total, ...parts });
+}
+
+function machtileSingleQtySanityWarning(result = reportCounterCalculation(), order = selectedOrder) {
+  if (!["noon", "finish"].includes(activeReportType) || !result?.valid) return null;
+  if (reportTotalState.status !== "ready" || reportTotalState.processId !== String(order?.processId || "")) return null;
+  return machtileQtySanityWarning({
+    reported: reportTotalState.reported,
+    failReported: reportTotalState.failReported,
+    good: result.delta,
+    bad: $("#defectQty")?.value,
+  }, order);
+}
+
+function machtileConfirmQtySanity(warning) {
+  return window.confirm(machtileTranslate("report_qty_sanity_confirm", { total: warning.total, after: warning.after }));
+}
+
 function machtileConfirmReportQtyJump(result = reportCounterCalculation()) {
+  // 離譜時只跳這一次（含「這次加很多件」也成立時只跳這個），不連跳兩次。
+  const sanity = machtileSingleQtySanityWarning(result);
+  if (sanity) return machtileConfirmQtySanity(sanity);
   const warning = machtileReportQtyJumpWarning(result);
   return !warning || window.confirm(machtileTranslate("report_qty_jump_confirm", { quantity: warning.quantity }));
 }
@@ -30969,6 +30994,18 @@ async function machtileSubmitBatchReport() {
       machtileBatchState.formError = machtileTranslate("report_total_unavailable");
       machtileRenderBatchReport();
       return;
+    }
+  }
+  if (mode !== "dailyStart") {
+    for (const { model, v } of toSend) {
+      const processId = String(model.order?.processId || "");
+      const sanity = machtileQtySanityWarning({
+        reported: machtileBatchState.freshReportedByProcess.get(processId),
+        failReported: machtileBatchState.freshFailReportedByProcess.get(processId),
+        good: v.good,
+        bad: v.bad,
+      }, model.order);
+      if (sanity && !machtileConfirmQtySanity(sanity)) return;
     }
   }
   const summary = toSend.map(({ model, v }) => {

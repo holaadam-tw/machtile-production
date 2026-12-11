@@ -129,5 +129,21 @@
       message: qty > maxQty ? `照工時這段時間最多約 ${maxQty} 件，你報 ${qty} 件，請確認` : "" };
   }
 
-  return { isCycleTimeOnlyReport, latestBaseline, calculate, finishTotal, totalSemantics, efficiencyPayload, backfillRemark, rateReasonableness };
+  // 打錯數字防護：累計（已報良品＋已報不良＋這次良品＋這次不良）> 工單量×1.5 且多出 50 件以上才回傳。
+  // 不看開工時間與工時；已報已超過工單也照算；讀不到工單量或已報量回 null（不問）。
+  function qtySanity({ orderQty, reported, failReported, good, bad } = {}, options = {}) {
+    const ratio = Number.isFinite(options.ratio) ? options.ratio : 1.5;
+    const minExcess = Number.isFinite(options.minExcess) ? options.minExcess : 50;
+    const num = (v) => (v === null || v === undefined || v === "" ? NaN : Number(v));
+    const total = num(orderQty);
+    const done = num(reported);
+    const g = num(good);
+    const b = bad === null || bad === undefined || bad === "" ? 0 : Number(bad);
+    const f = failReported === null || failReported === undefined || failReported === "" ? 0 : Number(failReported);
+    if (!(total > 0) || !Number.isFinite(done) || !Number.isFinite(g) || !Number.isFinite(b) || !Number.isFinite(f)) return null;
+    const after = done + f + g + b;
+    return after > total * ratio && after - total >= minExcess ? { total, after } : null;
+  }
+
+  return { qtySanity, isCycleTimeOnlyReport, latestBaseline, calculate, finishTotal, totalSemantics, efficiencyPayload, backfillRemark, rateReasonableness };
 });

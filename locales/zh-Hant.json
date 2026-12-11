@@ -426,6 +426,7 @@
   "counter_baseline_required": "今天尚無開工或報工基準；請先按開工，或手填基準。",
   "counter_non_positive": "機台累計 {{current}} 必須大於上次 {{baseline}}；這次差額需大於 0。",
   "counter_rate_warning": "照工時這段時間最多約 {{max}} 件，你報 {{quantity}} 件，請確認",
+  "report_qty_sanity_confirm": "這張單 {{total}} 件，你填完會變 {{after}} 件，確定沒打錯？",
   "report_qty_jump_confirm": "這次加 {{quantity}} 件，比預估多很多，確定是這張單的數字？",
   "home_overtime_title": "今晚已有動作的機台",
   "home_overtime_empty": "目前沒有 17:30 以後有實際動作的機台。",
