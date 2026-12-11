@@ -193,6 +193,59 @@ textarea:focus-visible {
   gap: 10px;
 }
 
+.plant-meta {
+  /* 窄螢幕時至少保留最寬的不截斷項目（日期）的寬度；overflow:hidden 會讓自動最小寬變 0，所以要明講 min-content，否則整組被擠成 0 寬後全被切光 */
+  min-width: min-content;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  line-height: 15px;
+  max-height: 45px;
+  overflow: hidden;
+}
+
+.plant-meta:has(> #dataSourceLabel.is-error),
+.plant-meta:has(> #machtileDeferredLoadStatus:not([hidden])) {
+  max-height: none;
+  overflow: visible;
+}
+
+/* 列高固定：廠名／日期不縮不截（flex:none）；只有資料來源文字可省略（全文放 title）。
+   窄螢幕放不下時換行，最多 3 行 x 15px = 45px < 上方列內高 47px（72 - 邊框 1 - 上下 padding 24），所以正常狀態列高不變。
+   例外：錯誤狀態（.is-error，課別權限／製程卡讀取失敗）整段換行完整顯示，不可被藏；
+   此時列高可能變高一次（錯誤出現／消失時），這是刻意取捨：斷線警告優先於 4px 穩定。 */
+.plant-meta > span {
+  flex: none;
+  white-space: nowrap;
+}
+
+.plant-meta > #dataSourceLabel {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 平板寬度：錯誤狀態時廠名／日期／錯誤訊息整組搬到上方列下面一整排（用滿寬度），正常狀態不受影響 */
+@media (max-width: 1100px) {
+  .topbar:has(#dataSourceLabel.is-error) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .topbar:has(#dataSourceLabel.is-error) .plant-meta {
+    order: 3;
+    flex: 1 1 100%;
+  }
+}
+
+.plant-meta > #dataSourceLabel.is-error {
+  flex: 1 1 100%;
+  white-space: normal;
+  overflow: visible;
+  color: var(--danger, #b42318);
+}
+
 .plant-meta span + span::before {
   content: "";
   display: inline-block;

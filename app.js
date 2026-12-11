@@ -954,7 +954,9 @@ async function machtileLoadDepartmentAccess({ readOnly = false, force = false } 
       }
       machtileDepartmentAccess = ctx;
       machtileDepartmentAccessKey = cacheKey;
+      const hadAccessError = Boolean(machtileDepartmentAccessError);
       machtileDepartmentAccessFetchedAt = Date.now(); machtileDepartmentAccessError = "";
+      if (hadAccessError) machtileUpdateDataSourceLabel(); // 恢復後立刻清掉紅字（否則要等下一次整包載入才更新）
       const choices = machtileAvailableDepartments();
       if (!choices.includes(activeDepartmentFilter)) activeDepartmentFilter = choices[0] || "";
       return ctx;
@@ -963,7 +965,7 @@ async function machtileLoadDepartmentAccess({ readOnly = false, force = false } 
         machtileDepartmentAccessFetchedAt = 0;
         machtileDepartmentAccessError = "課別權限讀取失敗，已保留畫面；現場帳號送出前須重試確認。";
         const label = $("#dataSourceLabel");
-        if (label) label.textContent = `Supabase · ${machtileDepartmentAccessError}`;
+        if (label) { label.textContent = `Supabase · ${machtileDepartmentAccessError}`; label.title = label.textContent; label.classList.add("is-error"); }
       }
       throw new Error(machtileTranslate("feedback_department_access_submit_failed"));
     } finally { clearTimeout(timer); }
@@ -11182,6 +11184,8 @@ function machtileUpdateDataSourceLabel() {
   label.textContent = state.source === "supabase"
     ? `${machtileDeferredLoadsSettled ? "Supabase 已連線" : "正在補齊資料"}${state.cardProcessError ? " · " + state.cardProcessError : ""}${machtileDepartmentAccessError ? " · " + machtileDepartmentAccessError : ""}`
     : "Mock data";
+  label.title = label.textContent;
+  label.classList.toggle("is-error", Boolean(state.source === "supabase" && (state.cardProcessError || machtileDepartmentAccessError)));
 }
 
 function machtileRenderDeferredLoadStatus() {
