@@ -20836,7 +20836,7 @@ function renderMachineCard(machine) {
             <span class="machine-symbol" aria-hidden="true"></span>
             <h2>${escapeHtml(machine.name)}${machine.location ? ` <span class="machine-alias">${escapeHtml(machine.location)}</span>` : ""}</h2>
           </div>
-          <span class="machine-type-pill">${escapeHtml(machineTypeLabel(machine.type))}</span>
+          <span class="machine-type-pill">${escapeHtml(machtileDisplayText(machineTypeLabel(machine.type)))}</span>
           ${dept === "車床課" || dept === "銑床課" ? `<span class="machine-dept-pill ${deptTone}">${escapeHtml(machtileDisplayText(dept))}</span>` : ""}
           ${dept === "未設定課別" ? `<span class="machine-dept-pill">${escapeHtml(machtileDisplayText("未設定課別"))}</span>` : ""}${overtimeStart ? `
           <span class="overtime-start-pill" data-overtime-start-card>${escapeHtml(machtileTranslate("overtime_start_active", { time: overtimeStart.startHm }))}</span>` : ""}
@@ -21183,7 +21183,7 @@ function renderAlertCard(order) {
       <div class="attention-workflow-strip ${escapeHtml(caseState.statusClassName)}">
         <div><span>處理狀態</span><strong>${escapeHtml(caseState.statusLabel)}</strong></div>
         <div><span>負責人</span><strong>${escapeHtml(caseState.assigneeName)}</strong></div>
-        <div><span>已等待</span><strong>${escapeHtml(order.lastReport || "尚未回報")}</strong></div>
+        <div><span>已等待</span><strong>${escapeHtml(machtileDisplayText(order.lastReport || "尚未回報"))}</strong></div>
         ${caseState.resolutionReason ? `<div><span>結案原因</span><strong>${escapeHtml(caseState.resolutionReason)}</strong></div>` : ""}
       </div>
 
@@ -27020,7 +27020,7 @@ function renderMachineAdminDetail(machine) {
           ${meta.strictReal ? "" : `<div><dt>健康分數</dt><dd>${meta.health} 分</dd></div>`}
           <div><dt>目前工單</dt><dd>${escapeHtml(order?.id || "無")}</dd></div>
           <div><dt>完成數</dt><dd>${order ? `${order.done}/${order.total}` : "-"}</dd></div>
-          <div><dt>最後回報</dt><dd>${escapeHtml(order?.lastReport || machine.note || "尚未回報")}</dd></div>
+          <div><dt>最後回報</dt><dd>${escapeHtml(machtileDisplayText(order?.lastReport || machine.note || "尚未回報"))}</dd></div>
         </dl>
       </div>
     </section>
@@ -27793,7 +27793,7 @@ function renderLegacyDetail(order, detail) {
         <span>機台</span>
         <strong>${escapeHtml(order.machine || "未排機")}</strong>
         <small>${escapeHtml(order.process)}</small>
-        <small>${escapeHtml(order.lastReport || "尚未回報")}</small>
+        <small>${escapeHtml(machtileDisplayText(order.lastReport || "尚未回報"))}</small>
       </div>
       <div class="detail-machine-score">
         <span>完成率</span>

@@ -1137,7 +1137,7 @@
       simple_report_preview_offline: "沒有網路，這筆還沒報進去，請再按一次。",
       op_notify_planner_suffix: "請通知生管。",
       offline_banner: "網路斷線，畫面資料可能不是最新",
-      station_cmd_daily_tip: "這格只記錄，不會報工。機台上已加工、但上面「舊 MES 已報」較少的差額，請開工後按「報工」填機台顯示的這張單總數，系統會自動補差額。",
+      station_cmd_daily_tip: "這格只記錄，不會報工。機台上已加工、但上面「舊 MES 已報」較少的差額，請開工後按「報工」填機台顯示的這張單總數。",
       op_unit_piece: "件",
       op_sr_verdict_ok: "數量可以送出，按送出才會記錄。",
       op_sr_verdict_no: "這個數量目前不能送出；尚未記錄。",
@@ -2355,7 +2355,7 @@
       simple_report_preview_offline: "Không có mạng, lần báo này chưa được ghi nhận; hãy bấm lại một lần nữa.", // _draft
       op_notify_planner_suffix: "Hãy báo bộ phận kế hoạch.", // _draft
       offline_banner: "Mất kết nối mạng, dữ liệu trên màn hình có thể không phải mới nhất.", // _draft
-      station_cmd_daily_tip: "Ô này chỉ ghi nhận, không báo cáo sản lượng. Nếu máy đã gia công nhiều hơn số \"MES cũ đã báo\", hãy bấm \"Báo cáo\" sau khi bắt đầu và nhập TỔNG số hiển thị trên máy; hệ thống tự bổ sung phần chênh lệch.", // _draft
+      station_cmd_daily_tip: "Ô này chỉ ghi nhận, không báo cáo sản lượng. Nếu máy đã gia công nhiều hơn số \"MES cũ đã báo\", hãy bấm \"Báo cáo\" sau khi bắt đầu và nhập TỔNG số hiển thị trên máy.", // _draft
       op_unit_piece: "sản phẩm", // _draft
       op_sr_verdict_ok: "Số lượng có thể gửi; bấm gửi thì mới được ghi nhận.", // _draft
       op_sr_verdict_no: "Số lượng này hiện chưa gửi được; chưa được ghi nhận.", // _draft
