@@ -13895,5 +13895,5 @@ body.hide-admin-menu .mobile-tabs { grid-auto-flow: column; grid-auto-columns: 1
   body:not(:has(#machtileDataRefreshBtn)) .machtile-session-badge:not(.is-expanded) { right: 160px; }
 }
 
-/* 「更新」鈕：base 用了沒定義的 var(--primary) → 背景透明、白字落在淡黃底看不清 */
-.app-update-card button { background: var(--primary, var(--brand-blue, #0067ff)); white-space: nowrap; }
+/* 「更新」鈕顏色由上方 .is-topbar 規則處理（深琥珀底白字）；這裡只防 390 寬被折成兩行 */
+.app-update-card.is-topbar button { white-space: nowrap; }
