@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0067ff">
-  <meta name="machtile-version" content="20261211-train-r1">
+  <meta name="machtile-version" content="20261212-fix-r2">
   <title>MachTile 製程方塊</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b6ff3'/%3E%3Cpath d='M18 18h28v8H18zM18 30h18v8H18zM18 42h28v4H18z' fill='white'/%3E%3C/svg%3E">
   <script>
@@ -31,19 +31,19 @@
     })();
   </script>
   <!-- 管理員切換視角（只能看）：要比任何會抓 fetch 的 script 先載入 -->
-  <script src="./viewAsCore.js?v=20261211-train-r1"></script>
+  <script src="./viewAsCore.js?v=20261212-fix-r2"></script>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="MachTile">
-  <link rel="stylesheet" href="./styles.css?v=20261211-train-r1">
+  <link rel="stylesheet" href="./styles.css?v=20261212-fix-r2">
   <script>
     window.MACHTILE_CONFIG = window.MACHTILE_CONFIG || { useSupabase: false };
     window.MACHTILE_CONFIG_SOURCE = "fallback";
   </script>
-  <script src="./config.js?v=20261211-train-r1"></script>
+  <script src="./config.js?v=20261212-fix-r2"></script>
   <script>
     if (window.MACHTILE_CONFIG && window.MACHTILE_CONFIG.supabaseUrl && window.MACHTILE_CONFIG.supabaseAnonKey) {
       window.MACHTILE_CONFIG_SOURCE = "local-config";
@@ -374,7 +374,7 @@
           <div class="report-type-tabs" aria-label="回報類型">
             <button class="report-type-tab active" type="button" data-report-type="workStart" data-i18n="work_start_first">首次開工</button>
             <button class="report-type-tab" type="button" data-report-type="noon" data-i18n="report">報工</button>
-            <button class="report-type-tab" type="button" data-report-type="afternoonCheck" data-legacy-afternoon-check hidden>4:30 檢查</button>
+            <button class="report-type-tab" type="button" data-report-type="afternoonCheck" data-legacy-afternoon-check hidden data-i18n="op_afternoon_tab">4:30 檢查</button>
             <button class="report-type-tab" type="button" data-report-type="abnormal" data-i18n="abnormal_report">異常回報</button>
           </div>
 
@@ -401,7 +401,7 @@
               <label class="field-label" for="startPhoto">開啟相機拍開工照片 <small>必填</small></label>
               <div class="camera-capture-field">
                 <input id="startPhoto" class="upload-input camera-input camera-input-hidden" type="file" accept="image/*" capture="environment">
-                <button class="camera-open-button" type="button" data-camera-for="startPhoto" data-camera-label="開工照片">開啟相機拍照</button>
+                <button class="camera-open-button" type="button" data-camera-for="startPhoto" data-camera-label="開工照片" data-i18n="open_camera">開啟相機拍照</button>
                 <span class="camera-file-status" data-camera-status-for="startPhoto">尚未拍照</span>
               </div>
             </div>
@@ -426,8 +426,8 @@
 
           <section class="report-section is-hidden" data-report-section="afternoonCheck" data-legacy-afternoon-check hidden>
             <div class="report-section-head">
-              <strong>下午 4:30 檢查</strong>
-              <span>舊流程：不填數量，只確認異常與加班需求</span>
+              <strong data-i18n="op_afternoon_title">下午 4:30 檢查</strong>
+              <span data-i18n="op_afternoon_desc">舊流程：不填數量，只確認異常與加班需求</span>
             </div>
             <div class="checklist-card">
               <strong>下午檢查表 <small>必填</small></strong>
@@ -444,10 +444,10 @@
             <textarea id="pmAbnormalNote" rows="2" placeholder="例如：刀具磨耗偏快，已通知主管確認"></textarea>
             <label class="field-label" for="overtimePlan">加班安排確認 <small class="opt">選填</small></label>
             <select id="overtimePlan" class="report-input">
-              <option value="">尚未決定</option>
-              <option value="none">不加班</option>
-              <option value="1730">加班到 17:30</option>
-              <option value="2030">加班到 20:30</option>
+              <option value="" data-i18n="op_overtime_undecided">尚未決定</option>
+              <option value="none" data-i18n="op_overtime_none">不加班</option>
+              <option value="1730" data-i18n="op_overtime_1730">加班到 17:30</option>
+              <option value="2030" data-i18n="op_overtime_2030">加班到 20:30</option>
             </select>
           </section>
 
@@ -459,7 +459,7 @@
             <label class="field-label" for="finishPhoto">開啟相機拍完工照片 <small class="opt">選填</small></label>
             <div class="camera-capture-field">
               <input id="finishPhoto" class="upload-input camera-input camera-input-hidden" type="file" accept="image/*" capture="environment">
-              <button class="camera-open-button" type="button" data-camera-for="finishPhoto" data-camera-label="完工照片">開啟相機拍照</button>
+              <button class="camera-open-button" type="button" data-camera-for="finishPhoto" data-camera-label="完工照片" data-i18n="open_camera">開啟相機拍照</button>
               <span class="camera-file-status" data-camera-status-for="finishPhoto">尚未拍照</span>
             </div>
             <div class="radio-card" hidden aria-hidden="true">
@@ -486,7 +486,7 @@
             <label class="field-label" for="abnormalPhoto">開啟相機拍異常照片 <small class="opt">選填</small></label>
             <div class="camera-capture-field">
               <input id="abnormalPhoto" class="upload-input camera-input camera-input-hidden" type="file" accept="image/*" capture="environment">
-              <button class="camera-open-button" type="button" data-camera-for="abnormalPhoto" data-camera-label="異常照片">開啟相機拍照</button>
+              <button class="camera-open-button" type="button" data-camera-for="abnormalPhoto" data-camera-label="異常照片" data-i18n="open_camera">開啟相機拍照</button>
               <span class="camera-file-status" data-camera-status-for="abnormalPhoto">尚未拍照</span>
             </div>
           </section>
@@ -579,7 +579,7 @@
       </div>
       <div class="camera-actions">
         <button class="secondary-action" type="button" data-close-camera>取消</button>
-        <button class="submit-report" type="button" data-camera-capture>拍照使用</button>
+        <button class="submit-report" type="button" data-camera-capture data-i18n="op_camera_use">拍照使用</button>
       </div>
       <p class="camera-hint">若瀏覽器沒有相機權限，系統會退回手機內建拍照。</p>
     </section>
@@ -759,69 +759,69 @@
   </aside>
   <div id="stationReportBackgroundStatus" class="station-report-background-status batch-notice" role="status" aria-live="polite" hidden>
     <span data-station-report-background-message></span>
-    <button type="button" class="secondary-action" data-station-report-background-dismiss hidden>知道了</button>
+    <button type="button" class="secondary-action" data-station-report-background-dismiss data-i18n="op_dismiss" hidden>知道了</button>
   </div>
   <div id="finishCloseOverlay" class="finish-close-overlay" role="status" aria-live="assertive" aria-hidden="true" hidden>
     <strong data-finish-close-overlay-message></strong>
   </div>
 
-  <script src="./i18n.js?v=20261211-train-r1"></script>
-  <script src="./routeConstants.js?v=20261211-train-r1"></script>
-  <script src="./scheduleCore.js?v=20261211-train-r1"></script>
-  <script src="./attentionCenterCore.js?v=20261211-train-r1"></script>
-  <script src="./inspectionStatusCore.js?v=20261211-train-r1"></script>
-  <script src="./hmcRuntimeCore.js?v=20261211-train-r1"></script>
-  <script src="./gcodeEstimatorCore.js?v=20261211-train-r1"></script>
-  <script src="./quote3dCore.js?v=20261211-train-r1"></script>
-  <script src="./operationalTrackingCore.js?v=20261211-train-r1"></script>
-  <script src="./authSessionPersistenceCore.js?v=20261211-train-r1"></script>
-  <script src="./oauthPkceCore.js?v=20261211-train-r1"></script>
-  <script src="./workOrderPrefillCore.js?v=20261211-train-r1"></script>
-  <script src="./reportCounterCore.js?v=20261211-train-r1"></script>
-  <script src="./reportTotalRefreshCore.js?v=20261211-train-r1"></script>
-  <script src="./batchReportCore.js?v=20261211-train-r1"></script><script src="./cardQtyOverlayCore.js?v=20261211-train-r1"></script>
-  <script src="./cardMachineTimeCore.js?v=20261211-train-r1"></script>
-  <script src="./hmcPalletCardCore.js?v=20261211-train-r1"></script>
-  <script src="./hmcPalletDoingCore.js?v=20261211-train-r1"></script>
-  <script src="./hmcNoOrderMergeCore.js?v=20261211-train-r1"></script>
-  <script src="./previews/hmc-fixed-slots/project-target.js?v=20261211-train-r1"></script>
-  <script src="./previews/hmc-fixed-slots/cnc-part-catalog.js?v=20261211-train-r1"></script>
-  <script src="./previews/hmc-fixed-slots/transport.js?v=20261211-train-r1"></script>
-  <script src="./previews/hmc-fixed-slots/rpc-port.js?v=20261211-train-r1"></script>
-  <script src="./previews/hmc-fixed-slots/staging-controller.js?v=20261211-train-r1"></script>
-  <script src="./previews/hmc-fixed-slots/staging-rest.js?v=20261211-train-r1"></script>
-  <script src="./previews/hmc-fixed-slots/staging-view.js?v=20261211-train-r1"></script>
-  <script src="./previews/hmc-fixed-slots/durable-transport.js?v=20261211-train-r1"></script>
-  <script src="./previews/hmc-fixed-slots/staging-session.js?v=20261211-train-r1"></script>
-  <script src="./previews/hmc-fixed-slots/app-host.js?v=20261211-train-r1"></script>
-  <script src="./mockData.js?v=20261211-train-r1"></script>
-  <script src="./accountAdminCore.js?v=20261211-train-r1"></script>
-  <script src="./cardActiveOrderCore.js?v=20261211-train-r1"></script>
-  <script src="./pwaInstall.js?v=20261211-train-r1"></script>
-  <script src="./reportCycleCore.js?v=20261211-train-r1"></script>
-  <script src="./reportPhotoCore.js?v=20261211-train-r1"></script>
-  <script src="./cardEstimateCore.js?v=20261211-train-r1"></script>
-  <script src="./todayReportStatusCore.js?v=20261211-train-r1"></script>
-  <script src="./analyticsCore.js?v=20261211-train-r1"></script>
-  <script src="./workOrderListCore.js?v=20261211-train-r1"></script>
-  <script src="./cncProgramUploadCore.js?v=20261211-train-r1"></script>
-  <script src="./tvWallCore.js?v=20261211-train-r1"></script>
-  <script src="./processFlowCore.js?v=20261211-train-r1"></script>
-  <script src="./dispatchPoolCore.js?v=20261211-train-r1"></script>
-  <script src="./stationCommandCore.js?v=20261211-train-r1"></script>
-  <script src="./returnClaimCore.js?v=20261211-train-r1"></script>
-  <script src="./switchStepCore.js?v=20261211-train-r1"></script>
-  <script src="./prevStepNotifyCore.js?v=20261211-train-r1"></script>
-  <script src="./closeShortGuardCore.js?v=20261211-train-r1"></script>
-  <script src="./takeoverCore.js?v=20261211-train-r1"></script>
-  <script src="./stationReportCore.js?v=20261211-train-r1"></script>
-  <script src="./assemblyReportCore.js?v=20261211-train-r1"></script>
-  <script src="./inspectionLinkCore.js?v=20261211-train-r1"></script>
-  <script src="./appUpdateCore.js?v=20261211-train-r1"></script>
-  <script src="./dataRefreshCore.js?v=20261211-train-r1"></script>
-  <script src="./machineCapabilityCore.js?v=20261211-train-r1"></script>
-  <script src="./authErrorCore.js?v=20261211-train-r1"></script>
-  <script src="./app.js?v=20261211-train-r1"></script>
-  <script src="./assemblyReport.js?v=20261211-train-r1"></script>
+  <script src="./i18n.js?v=20261212-fix-r2"></script>
+  <script src="./routeConstants.js?v=20261212-fix-r2"></script>
+  <script src="./scheduleCore.js?v=20261212-fix-r2"></script>
+  <script src="./attentionCenterCore.js?v=20261212-fix-r2"></script>
+  <script src="./inspectionStatusCore.js?v=20261212-fix-r2"></script>
+  <script src="./hmcRuntimeCore.js?v=20261212-fix-r2"></script>
+  <script src="./gcodeEstimatorCore.js?v=20261212-fix-r2"></script>
+  <script src="./quote3dCore.js?v=20261212-fix-r2"></script>
+  <script src="./operationalTrackingCore.js?v=20261212-fix-r2"></script>
+  <script src="./authSessionPersistenceCore.js?v=20261212-fix-r2"></script>
+  <script src="./oauthPkceCore.js?v=20261212-fix-r2"></script>
+  <script src="./workOrderPrefillCore.js?v=20261212-fix-r2"></script>
+  <script src="./reportCounterCore.js?v=20261212-fix-r2"></script>
+  <script src="./reportTotalRefreshCore.js?v=20261212-fix-r2"></script>
+  <script src="./batchReportCore.js?v=20261212-fix-r2"></script><script src="./cardQtyOverlayCore.js?v=20261212-fix-r2"></script>
+  <script src="./cardMachineTimeCore.js?v=20261212-fix-r2"></script>
+  <script src="./hmcPalletCardCore.js?v=20261212-fix-r2"></script>
+  <script src="./hmcPalletDoingCore.js?v=20261212-fix-r2"></script>
+  <script src="./hmcNoOrderMergeCore.js?v=20261212-fix-r2"></script>
+  <script src="./previews/hmc-fixed-slots/project-target.js?v=20261212-fix-r2"></script>
+  <script src="./previews/hmc-fixed-slots/cnc-part-catalog.js?v=20261212-fix-r2"></script>
+  <script src="./previews/hmc-fixed-slots/transport.js?v=20261212-fix-r2"></script>
+  <script src="./previews/hmc-fixed-slots/rpc-port.js?v=20261212-fix-r2"></script>
+  <script src="./previews/hmc-fixed-slots/staging-controller.js?v=20261212-fix-r2"></script>
+  <script src="./previews/hmc-fixed-slots/staging-rest.js?v=20261212-fix-r2"></script>
+  <script src="./previews/hmc-fixed-slots/staging-view.js?v=20261212-fix-r2"></script>
+  <script src="./previews/hmc-fixed-slots/durable-transport.js?v=20261212-fix-r2"></script>
+  <script src="./previews/hmc-fixed-slots/staging-session.js?v=20261212-fix-r2"></script>
+  <script src="./previews/hmc-fixed-slots/app-host.js?v=20261212-fix-r2"></script>
+  <script src="./mockData.js?v=20261212-fix-r2"></script>
+  <script src="./accountAdminCore.js?v=20261212-fix-r2"></script>
+  <script src="./cardActiveOrderCore.js?v=20261212-fix-r2"></script>
+  <script src="./pwaInstall.js?v=20261212-fix-r2"></script>
+  <script src="./reportCycleCore.js?v=20261212-fix-r2"></script>
+  <script src="./reportPhotoCore.js?v=20261212-fix-r2"></script>
+  <script src="./cardEstimateCore.js?v=20261212-fix-r2"></script>
+  <script src="./todayReportStatusCore.js?v=20261212-fix-r2"></script>
+  <script src="./analyticsCore.js?v=20261212-fix-r2"></script>
+  <script src="./workOrderListCore.js?v=20261212-fix-r2"></script>
+  <script src="./cncProgramUploadCore.js?v=20261212-fix-r2"></script>
+  <script src="./tvWallCore.js?v=20261212-fix-r2"></script>
+  <script src="./processFlowCore.js?v=20261212-fix-r2"></script>
+  <script src="./dispatchPoolCore.js?v=20261212-fix-r2"></script>
+  <script src="./stationCommandCore.js?v=20261212-fix-r2"></script>
+  <script src="./returnClaimCore.js?v=20261212-fix-r2"></script>
+  <script src="./switchStepCore.js?v=20261212-fix-r2"></script>
+  <script src="./prevStepNotifyCore.js?v=20261212-fix-r2"></script>
+  <script src="./closeShortGuardCore.js?v=20261212-fix-r2"></script>
+  <script src="./takeoverCore.js?v=20261212-fix-r2"></script>
+  <script src="./stationReportCore.js?v=20261212-fix-r2"></script>
+  <script src="./assemblyReportCore.js?v=20261212-fix-r2"></script>
+  <script src="./inspectionLinkCore.js?v=20261212-fix-r2"></script>
+  <script src="./appUpdateCore.js?v=20261212-fix-r2"></script>
+  <script src="./dataRefreshCore.js?v=20261212-fix-r2"></script>
+  <script src="./machineCapabilityCore.js?v=20261212-fix-r2"></script>
+  <script src="./authErrorCore.js?v=20261212-fix-r2"></script>
+  <script src="./app.js?v=20261212-fix-r2"></script>
+  <script src="./assemblyReport.js?v=20261212-fix-r2"></script>
 </body>
 </html>

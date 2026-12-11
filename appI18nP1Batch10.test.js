@@ -32,7 +32,10 @@ function currentClassifier(i18n) {
   const start = app.indexOf("function machtileSimpleReportPlainError(");
   const end = app.indexOf("\n}\n", start) + 3;
   assert.ok(start >= 0 && end > start, "classifier source must be extractable");
-  return vm.runInNewContext(`${app.slice(start, end)}\nmachtileSimpleReportPlainError`, {
+  const displayStart = app.indexOf("const MACHTILE_DISPLAY_TEXT_KEYS");
+  const displayEnd = app.indexOf("document.getElementById(\"machtileLanguageSelect\")", displayStart);
+  assert.ok(displayStart >= 0 && displayEnd > displayStart, "display-text source must be extractable");
+  return vm.runInNewContext(`${app.slice(displayStart, displayEnd)}\n${app.slice(start, end)}\nmachtileSimpleReportPlainError`, {
     machtileTranslate: (key, params) => i18n.t(key, params),
   });
 }
@@ -101,8 +104,8 @@ test("batch 10 fragment keys stay synchronized, exact in zh-Hant, and draft with
 test("r10 version, sequence, cache keys, and protected updater are synchronized", () => {
   const version = JSON.parse(fs.readFileSync(path.join(root, "version.json"), "utf8"));
   const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.deepEqual(version, { version: "20261211-train-r1", deploymentSequence: 20261211001 });
-  assert.equal(index.match(/20261211-train-r1/g)?.length, 63);
+  assert.deepEqual(version, { version: "20261212-fix-r2", deploymentSequence: 20261212002 });
+  assert.equal(index.match(/20261212-fix-r2/g)?.length, 63);
   assert.doesNotMatch(index, /20261208-app-zh-p1-r9/);
-  assert.doesNotMatch(fs.readFileSync(path.join(root, "appUpdateCore.js"), "utf8"), /20261211-train-r1/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, "appUpdateCore.js"), "utf8"), /20261212-fix-r2/);
 });
