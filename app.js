@@ -356,6 +356,7 @@ function machtileApplyReportFormTranslations() {
   text("#reportCounterPreview", "report_form_counter_initial");
   machtileSetReportFormDirectText('label[for="reportCounterManualBaseline"]', "report_form_manual_baseline");
   text("#defectQtyLabelText", "report_form_defect_qty");
+  text('.report-actions [data-report-type="abnormal"]', "op_report_abnormal_btn");
   // 開工頁殘留中文（必填／選填／分／秒／相機）：中文模式字面不變
   text('label[for="workTotalQty"] small', "required");
   text('label[for="cycleMinutes"] small', "required");

@@ -55,7 +55,7 @@ test("counter-below message: core string unchanged (matching safe), displayed th
 });
 
 test("index.html keeps the zh literals; abnormal button and start form wired for vi", () => {
-  assert.match(html, /data-report-type="abnormal" data-i18n="op_report_abnormal_btn">回報異常<\/button>/);
+  assert.match(html, /data-report-type="abnormal">回報異常<\/button>/);
   for (const lit of ["開啟相機拍開工照片", "<small>必填</small>", "<small class=\"opt\">選填</small>", "<span>分</span>", "<span>秒 / 件</span>", "placeholder=\"分\"", "placeholder=\"秒\""]) assert.ok(html.includes(lit), lit);
-  for (const needle of ['"op_start_photo_label"', 'label[for="cycleMinutes"] small', 'label[for="programUpload"] small', '"op_unit_second_per_piece"', 'machtileTranslate("op_noon_no_cycle_baseline")']) assert.ok(app.includes(needle), needle);
+  for (const needle of ['"op_report_abnormal_btn"', '"op_start_photo_label"', 'label[for="cycleMinutes"] small', 'label[for="programUpload"] small', '"op_unit_second_per_piece"', 'machtileTranslate("op_noon_no_cycle_baseline")']) assert.ok(app.includes(needle), needle);
 });
