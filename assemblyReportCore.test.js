@@ -273,3 +273,19 @@ test("CNC paths never send p_operator_app_user_ids: only the assembly core build
   assert.deepEqual(users.sort(), ["assemblyReport.js", "assemblyReportCore.js", "config.example.js", "config.js"]);
   for (const cnc of ["app.js", "stationReportCore.js", "batchReportCore.js", "stationCommandCore.js"]) assert.ok(!users.includes(cnc), cnc);
 });
+
+test("entryVisibleForAccess hides the assembly entry only for lathe/mill-only operators (screen only)", () => {
+  const op = (department_codes, all_departments = false) => ({ role: "operator", all_departments, department_codes });
+  assert.equal(core.entryVisibleForAccess(op(["LATHE"])), false, "車床課作業員藏");
+  assert.equal(core.entryVisibleForAccess(op(["MILL"])), false, "銑床課作業員藏");
+  assert.equal(core.entryVisibleForAccess(op(["LATHE", "MILL"])), false, "車床＋銑床（不含組裝）藏");
+  assert.equal(core.entryVisibleForAccess(op(["ASSEMBLY"])), true, "組裝課照舊");
+  assert.equal(core.entryVisibleForAccess(op(["LATHE", "ASSEMBLY"])), true, "多課別含組裝看得到");
+  assert.equal(core.entryVisibleForAccess(op([])), true, "沒有課別（含預覽組裝視角）照舊");
+  assert.equal(core.entryVisibleForAccess(op(["LATHE", "MILL"], true)), true, "沒有課別資料＝預設全課別，維持現況");
+  assert.equal(core.entryVisibleForAccess(null, "operator"), true, "讀不到課別資料不誤藏");
+  assert.equal(core.entryVisibleForAccess(undefined), true);
+  assert.equal(core.entryVisibleForAccess({ role: "operator", department_codes: undefined }), true);
+  for (const role of ["admin", "manager", "planner", "PLANNER"]) assert.equal(core.entryVisibleForAccess(op(["LATHE"]), role), true, `${role} 照舊`);
+  assert.equal(core.entryVisibleForAccess({ role: "planner", all_departments: false, department_codes: ["LATHE"] }), true, "role 取自 access");
+});

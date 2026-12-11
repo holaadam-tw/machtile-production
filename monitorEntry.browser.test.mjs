@@ -230,8 +230,9 @@ console.log("== 手機（Pixel 7）：Monitor 頁報工入口＋卡片完成數 
   await page.locator('#dashboardView [data-monitor-batch-entry="mill"]').click();
   await page.locator('[data-batch-root="mill"] [data-batch-row="B03"]').waitFor();
   ok(await page.locator("#batchMillView").evaluate((el) => el.classList.contains("is-active")), "手機：點「銑床報工」打開銑床批次畫面");
-  await page.locator("#adminDrawerBtn").click();
-  ok(await page.locator('[data-drawer-module="__batchLathe"]').isVisible() && await page.locator('[data-drawer-module="__batchMill"]').isVisible(), "「更多」抽屜照舊有車床／銑床報工入口");
+  // owner 2026-12-10：真作業員不再有「管理」抽屜／「更多」；報工入口走底部「報工」分頁與 Monitor 頁入口（上面已驗）
+  ok(!(await page.locator("#adminDrawerBtn").isVisible()) && !(await page.locator(".mobile-tab[data-open-admin-drawer]").isVisible()), "作業員看不到「管理」抽屜與「更多」");
+  ok(await page.locator('.mobile-tab[data-view="batchLathe"]').isVisible(), "底部「報工」分頁仍在");
   ok(realErrors(errors).length === 0, "手機沒有 JS 錯誤", realErrors(errors).join(" | "));
   await context.close();
 }
@@ -286,11 +287,7 @@ for (const scenario of [
   const millVisible = await page.locator('#dashboardView [data-monitor-batch-entry="mill"]').isVisible();
   ok(latheVisible === (scenario.allowed !== "mill") && millVisible === (scenario.allowed !== "lathe"), `${scenario.name}：Monitor 入口符合課別`);
   ok(await page.locator('#dashboardView [data-open-report]').isVisible(), `${scenario.name}：「+ 現場回報」維持可見`);
-  await page.locator("#adminDrawerBtn").click();
-  const drawerLathe = await page.locator('[data-drawer-module="__batchLathe"]').isVisible();
-  const drawerMill = await page.locator('[data-drawer-module="__batchMill"]').isVisible();
-  ok(drawerLathe === (scenario.allowed !== "mill") && drawerMill === (scenario.allowed !== "lathe"), `${scenario.name}：管理抽屜入口符合課別`);
-  await page.locator("#adminDrawerBackdrop").click({ position: { x: 4, y: 4 } });
+  ok(!(await page.locator("#adminDrawerBtn").isVisible()), `${scenario.name}：作業員沒有管理抽屜鈕（入口走 Monitor 頁）`);
   if (scenario.deniedView) {
     const callsBefore = backend.progressCalls.length;
     await page.evaluate((view) => switchView(view), scenario.deniedView);

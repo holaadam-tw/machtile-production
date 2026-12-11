@@ -119,7 +119,7 @@ function makeBackend({ progressFails = false } = {}) {
   return { handle, progressCalls };
 }
 
-async function newPage(browser, device, { role = "operator", progressFails = false } = {}) {
+async function newPage(browser, device, { role = "planner", progressFails = false } = {}) {
   const backend = makeBackend({ progressFails });
   const context = await browser.newContext({ ...device, serviceWorkers: "block" });
   await context.addInitScript(([token]) => {
@@ -290,15 +290,25 @@ for (const [label, device, name] of [
 }
 
 // ================= roles =================
-console.log("== 角色：作業員也能從管理抽屜進紀錄查詢與機台管理 ==");
+console.log("== 角色：生管以上從管理抽屜進紀錄查詢與機台管理；作業員改走常用工具列 ==");
 for (const role of ["operator", "planner", "manager", "admin"]) {
   const { context, page } = await newPage(browser, tabletDevice, { role });
   await waitLoaded(page);
+  if (role === "operator") {
+    // owner 2026-12-10：真作業員看不到「管理」；紀錄查詢／現場電視／營運分析／使用說明改放外面的常用工具列
+    ok(!(await page.locator(".desktop-tool-nav [data-open-admin-drawer]").isVisible()) && !(await page.locator("#adminDrawerBtn").isVisible()), "operator：看不到「管理」與右上角選單鈕");
+    ok(await page.locator("#operatorQuickNav").isVisible(), "operator：常用工具列看得到");
+    await page.locator("#operatorQuickNav").screenshot({ path: shot("tablet-operator-quicknav") });
+    await page.locator('[data-op-quick="history"]').click();
+    ok(await page.locator("#historyView").evaluate((el) => el.classList.contains("is-active")), "operator：從常用工具列進得了紀錄頁");
+    await context.close();
+    continue;
+  }
   ok(await page.locator(".desktop-tool-nav [data-open-admin-drawer]").isVisible() && await page.locator("#adminDrawerBtn").isVisible(), `${role}：看得到「管理」與右上角選單鈕`);
+  ok(!(await page.locator("#operatorQuickNav").isVisible()), `${role}：沒有作業員常用工具列`);
   await openDrawer(page);
   const visible = async (k) => page.locator(`[data-drawer-module="${k}"]`).isVisible();
   ok(await visible("__history") && await visible("list") && await visible("add") && await visible("calendar") && await visible("alarm"), `${role}：抽屜有紀錄查詢＋機台管理四項`);
-  if (role === "operator") await page.locator("#adminDrawer").screenshot({ path: shot("tablet-operator-drawer") });
   await page.locator('[data-drawer-module="__history"]').click();
   ok(await page.locator("#historyView").evaluate((el) => el.classList.contains("is-active")), `${role}：從抽屜進得了紀錄頁`);
   await context.close();

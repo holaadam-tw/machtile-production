@@ -562,7 +562,7 @@ async function machtileLightRefreshCards({ automatic = false } = {}) {
         machtileLoadMachineMasters(masterStage),   // stage 模式：讀到暫存、失敗 throw（不走清空 state 的 strict 分支）
       ]);
       if (!Array.isArray(rows)) throw new Error("v_work_order_cards response invalid");
-      const nextOrders = rows.map(normalizeOrder);
+      const nextOrders = machtileViewAsFilterOrders(rows.map(normalizeOrder), masterStage.machineMasters);
       await machtileLoadCncProgramsForCards(nextOrders);   // stage 模式：裝飾暫存的新 workOrders（失敗照主路徑容忍）
       const stage = { workOrders: nextOrders, assignedCardOrders: null, cardProcessReadAt: 0, cardProcessError: "" };
       await machtileLoadAssignedCardProcesses(stage);      // stage 模式：讀到暫存、失敗 throw
@@ -839,15 +839,23 @@ const machtileDepartmentLabels = { LATHE: "車床課", MILL: "銑床課" };
 
 function machtileDepartmentUnrestricted() {
   // UI resilience only: actual role/tenant/department authorization stays in #94 SQL.
-  return ["admin", "manager", "planner"].includes(machtileDepartmentAccess?.role || machtileAuthState.role);
+  return ["admin", "manager", "planner"].includes(machtileUiRole());
 }
 
 function machtileAvailableDepartments() {
   if (!machtileStrictMode()) return departmentFilters;
   if (machtileDepartmentUnrestricted() || !machtileDepartmentAccess) return departmentFilters;
+  if (machtileViewAs?.view()?.machines) return ["全部"];
   const codes = machtileDepartmentAccess.department_codes;
   return machtileDepartmentAccess.all_departments || codes.length === 2 ? departmentFilters
     : codes.map(code => machtileDepartmentLabels[code]);
+}
+
+// 非全課別帳號看不看得到這台（預覽「組裝」視角沒有課別，改比對機台代號）
+function machtileMachinePermitted(machine) {
+  const only = machtileViewAs?.view()?.machines;
+  if (only) return only.includes(String(machine?.code || machine?.name || "").trim().toUpperCase());
+  return machtileAvailableDepartments().includes(normalizedMachineDepartment(machine));
 }
 
 function machtileBatchDepartmentForView(view) {
@@ -939,6 +947,7 @@ async function machtileLoadDepartmentAccess({ readOnly = false, force = false } 
           || ctx.tenant_id !== tenantId
           || !Array.isArray(ctx.department_codes) || ctx.department_codes.some(code => !machtileDepartmentLabels[code])
           || new Set(ctx.department_codes).size !== ctx.department_codes.length) throw new Error("INVALID_DEPARTMENT_CONTEXT");
+      ctx = machtileViewAsApplyAccess(ctx);
       if (JSON.stringify(ctx) !== JSON.stringify(machtileDepartmentAccess)) {
         machtileDepartmentGeneration += 1;
         machtileClearDepartmentData();
@@ -9952,6 +9961,8 @@ function machtileClearSession(message = "") {
   machtileAuthState.authenticationMethod = machtileAuthSessionCore?.PASSWORD_AUTH_METHOD || "password";
   machtileAuthState.error = message;
   machtileDropPersistedSession();
+  // 預覽中登入失效：重新載入到登入頁，登入回來就是管理員
+  if (machtileViewAsActive()) machtileViewAs.reload();
 }
 
 function machtileSessionActive() {
@@ -10870,6 +10881,7 @@ function machtileEnsureSessionBadge() {
     event.currentTarget.setAttribute("aria-expanded", expanded ? "true" : "false");
   });
   badge.querySelector("[data-machtile-logout]")?.addEventListener("click", async (event) => {
+    if (machtileViewAsActive()) { showToast(machtileTranslate("viewas_leave")); return; }
     const button = event.currentTarget;
     button.disabled = true;
     button.textContent = machtileTranslate("session_logging_out");
@@ -10940,7 +10952,7 @@ async function machtileSupabaseFetchRequest(path, options = {}) {
     "hmc_runtime_snapshot", "schedule_calendar_snapshot", "schedule_preview", "unified_event_list",
     "manufacturing_quote_tracking_snapshot", "machtile_held_pool_claims"]);
   const rpc = path.split("?")[0].replace(/^rpc\//, "");
-  if (machtileStrictMode() && path !== "rpc/machine_department_context"
+  if (machtileStrictMode() && !machtileViewAsActive() && path !== "rpc/machine_department_context"
       && !machtileDepartmentUnrestricted() && !readOnlyRpc.has(rpc)
       && !["GET", "HEAD"].includes(String(options.method || "GET").toUpperCase())) {
     await machtileLoadDepartmentAccess();
@@ -11144,8 +11156,7 @@ async function machtileLoadMachineMasters(stage = null) {
     const machineRows = await supabaseFetch("v_machine_management_cards?select=*&order=display_order.asc,machine_code.asc");
     let machineMasters = Array.isArray(machineRows) ? machineRows.map(normalizeMachineMaster) : [];
     if (machtileStrictMode() && machtileDepartmentAccess && !machtileDepartmentAccess.all_departments && !machtileDepartmentUnrestricted()) {
-      const permitted = machtileAvailableDepartments();
-      machineMasters = machineMasters.filter(machine => permitted.includes(normalizedMachineDepartment(machine)));
+      machineMasters = machineMasters.filter(machtileMachinePermitted);
     }
     if (stage) stage.machineMasters = machineMasters;
     else state.machineMasters = machineMasters;
@@ -11286,7 +11297,7 @@ async function loadFromSupabase({ preserveDepartmentOnFailure = false, deferSeco
     machtileLoadMachineMasters(),
   ]);
   if (!Array.isArray(rows)) throw new Error("v_work_order_cards response invalid");
-  state.workOrders = rows.map(normalizeOrder);
+  state.workOrders = machtileViewAsFilterOrders(rows.map(normalizeOrder), state.machineMasters);
   state.source = "supabase";
   await machtileLoadCncProgramsForCards();
   await machtileLoadAssignedCardProcesses();
@@ -11464,25 +11475,165 @@ function machtileCancelProcessFlowReload() {
 // 只控制畫面，不是資料權限：作業員報工本來就要讀工序列，資料層不擋。工單管理、排程看板（排程以上頁面）一律完整。
 // 設定存在 tenant_display_settings.settings.flow_visibility（每租戶一列）；表不存在或讀不到 → 每個角色都 full。
 const machtileFlowVisibilityState = { status: "default", byRole: null, error: "" };
-const MACHTILE_OPERATOR_PREVIEW_KEY = "machtile.operatorPreview";
-let machtileOperatorPreview = false;
-try { machtileOperatorPreview = sessionStorage.getItem(MACHTILE_OPERATOR_PREVIEW_KEY) === "1"; } catch { machtileOperatorPreview = false; }
+// 管理員「切換視角」（owner 2026-12-09）：只能看、不能送出。視角只放記憶體（viewAsCore.js），重新整理就回管理員。
+// 「誰可以切換／退出」一律看真實角色 machtileActualRole()；畫面長相一律看 machtileUiRole()／machtileUiSignedRole()。
+// 預覽中 machtileDepartmentAccess 換成該視角的課別，真的那份放 machtileRealDepartmentAccess。
+const machtileViewAs = window.MachTileViewAs || null;
+let machtileRealDepartmentAccess = null;
+let machtileViewAsWaiting = false;
+function machtileViewAsActive() { return machtileViewAs?.active() === true; }
+function machtileViewAsOperator() { return machtileViewAs?.view()?.role === "operator"; }
 function machtileActualRole() {
-  return String(machtileDepartmentAccess?.role || machtileAuthState.role || "").toLowerCase();
-}
-function machtileOperatorPreviewActive() {
-  return machtileActualRole() === "admin" && machtileOperatorPreview;
+  const access = machtileViewAsActive() ? machtileRealDepartmentAccess : machtileDepartmentAccess;
+  return String(access?.role || machtileAuthState.role || "").toLowerCase();
 }
 function machtileUiRole() {
-  return machtileOperatorPreviewActive() ? "operator" : machtileActualRole();
+  return machtileViewAs?.view()?.role || machtileActualRole();
 }
-function machtileSetOperatorPreview(active) {
-  machtileOperatorPreview = machtileActualRole() === "admin" && active === true;
-  try { sessionStorage.setItem(MACHTILE_OPERATOR_PREVIEW_KEY, machtileOperatorPreview ? "1" : "0"); } catch { /* best effort */ }
-  document.body.classList.toggle("operator-preview-active", machtileOperatorPreviewActive());
+// 原本直接讀登入 JWT 角色（不看課別覆寫）的畫面判斷：沒預覽時值不變，預覽時同上。
+function machtileUiSignedRole() {
+  return machtileViewAs?.view()?.role || machtileAuthState.role;
+}
+function machtileUiPlatformRole() {
+  return machtileViewAsActive() ? "" : machtileAuthState.platformRole;
+}
+// 「管理」選單（抽屜＋桌機「管理」鈕＋手機「更多」）只給生管以上；作業員（真帳號或預覽視角）一律看不到。
+// 只是畫面入口隱藏、不是資料權限（直接網址／深連結／現場電視帳號照舊能進）；切換視角選單與「返回管理員」不在這個選單裡。
+// 作業員原本只能從抽屜進的「紀錄查詢／現場電視／營運分析／使用說明」改放外面的常用工具列。非 strict（示範模式）維持原樣。
+function machtileHideAdminMenu() {
+  if (machtileViewAsOperator()) return true;
+  return machtileStrictMode() && machtileSessionActive() && String(machtileUiSignedRole() || "").toLowerCase() === "operator";
+}
+function machtileCanSwitchView() {
+  return Boolean(machtileViewAs?.canSwitch(machtileActualRole()));
+}
+// 伺服器剛回的真課別 → 畫面要用的課別
+function machtileViewAsApplyAccess(access) {
+  if (!machtileViewAsActive()) return access;
+  machtileRealDepartmentAccess = access;
+  return machtileViewAs.accessFor(machtileViewAs.viewKey(), access);
+}
+// 管理員讀到的是全廠工單；作業員視角只留該視角看得到的機台（未排機的單：組裝視角不顯示，其餘照舊）
+function machtileViewAsFilterOrders(orders, masters) {
+  if (!machtileViewAsOperator()) return orders;
+  const names = new Set((masters || []).flatMap((machine) => [machine.name, machine.code]).filter(Boolean));
+  const keepUnassigned = !machtileViewAs.view().machines;
+  return orders.filter((order) => (isReportableMachineName(order.machine) ? names.has(order.machine) : keepUnassigned));
+}
+// 作業員常用工具列：只有隱藏「管理」時才建出來（其他角色的畫面 DOM 完全不變）。
+function machtileSyncOperatorQuickNav(show) {
+  let nav = document.getElementById("operatorQuickNav");
+  if (!show) { if (nav) nav.hidden = true; return; }
+  if (!nav) {
+    const anchor = document.querySelector(".desktop-tool-nav");
+    if (!anchor) return;
+    nav = document.createElement("nav");
+    nav.id = "operatorQuickNav";
+    nav.className = "operator-quick-nav";
+    nav.setAttribute("data-i18n-aria-label", "opnav_label");
+    nav.setAttribute("aria-label", machtileTranslate("opnav_label"));
+    nav.innerHTML = [["history", "opnav_history"], ["tv", "opnav_tv"], ["reports", "opnav_reports"], ["guide", "opnav_guide"]]
+      .map(([key, i18nKey]) => `<button type="button" data-op-quick="${key}" data-i18n="${i18nKey}">${escapeHtml(machtileTranslate(i18nKey))}</button>`).join("");
+    anchor.after(nav);
+  }
+  nav.hidden = false;
+}
+function machtileSyncViewAsUi() {
+  const active = machtileViewAsActive();
+  document.body.classList.toggle("operator-preview-active", active);
+  document.body.classList.toggle("view-as-operator", machtileViewAsOperator());
+  const hideAdminMenu = machtileHideAdminMenu();
+  document.body.classList.toggle("hide-admin-menu", hideAdminMenu);
+  machtileSyncOperatorQuickNav(hideAdminMenu);
   const banner = document.getElementById("operatorPreviewBanner");
-  if (banner) banner.hidden = !machtileOperatorPreviewActive();
-  machtileToggleAdminDrawer(false);
+  if (banner) {
+    banner.hidden = !active;
+    if (active) {
+      banner.querySelector("strong").textContent = machtileTranslate("viewas_banner", { view: machtileTranslate(machtileViewAs.view().labelKey) });
+      banner.querySelector("button").textContent = machtileTranslate("viewas_exit");
+    }
+  }
+  // 選單只在真管理員的頁面才建立；其他人的頁面連這段 DOM 都沒有
+  let holder = document.getElementById("machtileViewAs");
+  if (!machtileCanSwitchView()) { holder?.remove(); return; }
+  if (!holder) {
+    const anchor = document.querySelector(".topbar-actions .icon-button.has-dot");
+    if (!anchor) return;
+    holder = document.createElement("label");
+    holder.id = "machtileViewAs";
+    holder.className = "language-switcher view-as-switcher";
+    const option = (value, key) => `<option value="${value}" data-i18n="${key}">${escapeHtml(machtileTranslate(key))}</option>`;
+    holder.innerHTML = `<span data-i18n="viewas_label">${escapeHtml(machtileTranslate("viewas_label"))}</span>
+      <select id="machtileViewAsSelect" aria-label="${escapeHtml(machtileTranslate("viewas_label"))}" data-i18n-aria-label="viewas_label">${option("admin", "viewas_admin")}${Object.entries(machtileViewAs.VIEWS).map(([key, view]) => option(key, view.labelKey)).join("")}</select>`;
+    holder.querySelector("select").addEventListener("change", (event) => {
+      if (event.target.value === "admin") machtileExitViewAs();
+      else void machtileEnterViewAs(event.target.value);
+    });
+    anchor.before(holder);
+  }
+  holder.querySelector("select").value = machtileViewAs.viewKey() || "admin";
+}
+let machtileViewAsToastAt = 0;
+machtileViewAs?.onBlocked((message) => {
+  const now = Date.now();
+  if (now - machtileViewAsToastAt < 1500) return;
+  machtileViewAsToastAt = now;
+  showToast(message);
+});
+// ""＝可以馬上換；"open"＝有視窗／沒送的數字（請他先處理）；"wait"＝有東西還在送或在等工廠（等，絕不中斷）；"loading"＝資料還在讀
+function machtileViewAsHold() {
+  if (!machtileViewAsActive()) {
+    if (machtileVisibleDialogOpen() || machtileHasUnsentReportNumber()) return "open";
+    if (!machtileViewAs.idle() || machtileOutboxBusy > 0 || machtileDataRefreshBusy()) return "wait";
+  }
+  return machtileDeferredLoadsSettled ? "" : "loading";
+}
+async function machtileEnterViewAs(key) {
+  if (machtileViewAsWaiting) return false;
+  try {
+    if (!machtileViewAs?.VIEWS[key] || !machtileCanSwitchView() || key === machtileViewAs.viewKey()) return false;
+    const deadline = Date.now() + 10000;
+    let hold = machtileViewAsHold();
+    if (hold === "open") { showToast(machtileTranslate("viewas_close_first")); return false; }
+    if (hold) showToast(machtileTranslate("viewas_waiting"));
+    while (hold && Date.now() < deadline) {
+      machtileViewAsWaiting = true;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      hold = machtileViewAsHold();
+    }
+    if (hold === "open" || hold === "wait") { showToast(machtileTranslate("viewas_busy")); return false; }
+    const wasActive = machtileViewAsActive();
+    if (!machtileCanSwitchView() || !machtileViewAs.enter(key, machtileActualRole())) return false;
+    if (!wasActive) machtileRealDepartmentAccess = machtileDepartmentAccess;
+    // 跟換課別同一套清場：舊視角的資料與在飛的回應全部作廢
+    machtileDepartmentGeneration += 1;
+    machtileDepartmentAccessPending = null;
+    machtileDepartmentAccess = machtileViewAs.accessFor(key, machtileRealDepartmentAccess);
+    machtileToggleAdminDrawer(false);
+    closeAdminModule();
+    closeMachineAdmin();
+    if (!machtileStrictMode()) { renderAll(); return true; }
+    machtileClearDepartmentData();
+    activeDepartmentFilter = "";
+    activeStatusFilter = "全部狀態";
+    switchView("dashboard");
+    renderAll();
+    loadFromSupabase({ deferSecondary: true }).then(renderAll)
+      .catch((error) => { console.warn("view-as reload failed", error); showToast(machtileTranslate("viewas_load_failed")); });
+    return true;
+  } finally {
+    machtileViewAsWaiting = false;
+    machtileSyncViewAsUi();
+  }
+}
+// 回到管理員＝整頁重新載入：擋寫維持到頁面卸載，前一個視角的課別／快取／沒送成的暫存全部歸零，
+// 待送佇列（outbox、開工補報）照開機流程接著送。示範模式沒有登入可還原，直接在原頁恢復。
+function machtileExitViewAs() {
+  if (!machtileViewAsActive()) return;
+  if (machtileStrictMode()) { machtileViewAs.reload(); return; }
+  machtileViewAs.leave();
+  machtileDepartmentAccess = machtileRealDepartmentAccess;
+  machtileRealDepartmentAccess = null;
   renderAll();
 }
 const MACHTILE_FLOW_LEVEL_LABELS = {
@@ -13028,8 +13179,8 @@ function machtileDispatchPoolRowMarkup(item, machine, { later = false } = {}) {
   const machineState = { machineCode, stationMode: multiStations.includes(String(machineCode)) ? "multi" : "single",
     status: machine?.status, hasOrder: Boolean(machine?.order), order: machine?.order || null };
   const claim = core.claimState(item, machineState, config.dispatchPoolMachines);
-  const replace = core.replaceStoppedState(item, machineState, machtileDepartmentAccess?.role || machtileAuthState.role, config.dispatchPoolMachines);
-  const canRelease = core.canRelease(machtileDepartmentAccess?.role || machtileAuthState.role);
+  const replace = core.replaceStoppedState(item, machineState, machtileUiRole(), config.dispatchPoolMachines);
+  const canRelease = core.canRelease(machtileUiRole());
   const busy = Boolean(machtileDispatchPoolState.claimBusy), disabled = !claim.enabled || busy;
   const reason = busy ? machtileTranslate("claim_processing") : claim.reason;
   const previous = machtileDispatchPoolPrevious(item);
@@ -13226,7 +13377,7 @@ async function machtileReplaceStoppedDispatchPool(sourceKey, machineCode) {
   const machine = machtileScheduleMachine(machineCode);
   const item = machtileDispatchPoolState.items.find(x => String(x?.source_key || "") === String(sourceKey));
   const current = machine?.order;
-  const role = String(machtileDepartmentAccess?.role || machtileAuthState.role || "").toLowerCase();
+  const role = machtileUiRole();
   const gate = machtileDispatchPoolCore.replaceStoppedState(item, { machineCode, status: machine?.status, hasOrder: Boolean(current), order: current }, role, config.dispatchPoolMachines);
   if (!gate.enabled || !item || !current) return;
   const oldStep = Number(current.stationStep || current.processOrder || current.process_order || 0);
@@ -13248,7 +13399,7 @@ async function machtileReplaceStoppedDispatchPool(sourceKey, machineCode) {
 }
 
 async function machtileReleaseDispatchPoolClaim(sourceKey) {
-  if (!sourceKey || machtileDispatchPoolState.claimBusy || !machtileDispatchPoolCore?.canRelease(machtileDepartmentAccess?.role || machtileAuthState.role)) return;
+  if (!sourceKey || machtileDispatchPoolState.claimBusy || !machtileDispatchPoolCore?.canRelease(machtileUiRole())) return;
   const holder = document.getElementById("machtileCardSelection");
   const machineCode = holder?.querySelector("[data-pool-machine]")?.dataset.poolMachine || "";
   machtileDispatchPoolState.claimBusy = sourceKey;
@@ -13270,7 +13421,7 @@ async function machtileReleaseDispatchPoolClaim(sourceKey) {
 }
 
 function machtileCanReturnDispatchPool() {
-  return Boolean(machtileDispatchPoolCore?.canReturn(machtileDepartmentAccess?.role || machtileAuthState.role));
+  return Boolean(machtileDispatchPoolCore?.canReturn(machtileUiRole()));
 }
 
 function machtileDispatchPoolReturnMarkup(order, machineCode) {
@@ -13611,7 +13762,7 @@ function machtileEnsureHmcRuntimePolling() {
 
 function machtileHmcRuntimeCanWrite() {
   return machtileStrictMode() && machtileSessionActive() && state.source === "supabase"
-    && ["admin", "manager", "planner"].includes(String(machtileAuthState.role || "").toLowerCase());
+    && ["admin", "manager", "planner"].includes(String(machtileUiSignedRole() || "").toLowerCase());
 }
 
 function machtileHmcRuntimeSourceEventId() {
@@ -14945,9 +15096,6 @@ function machtileAdminDrawerGroups() {
   const canPlan = strict ? machtileCanManageWorkOrders() : true;
   const canAdmin = strict ? machtileCanManageCompany() : true;
   const groups = [];
-  if (machtileActualRole() === "admin") {
-    groups.push({ title: "畫面預覽", items: [{ key: "__operatorPreview", icon: "👷", label: machtileOperatorPreviewActive() ? "退出作業員畫面" : "以作業員畫面檢視" }] });
-  }
   if (canPlan) {
     groups.push({ title: "生產管理", items: [
       { key: "workOrders", icon: "📋", label: "工單管理" },
@@ -14969,7 +15117,7 @@ function machtileAdminDrawerGroups() {
     { key: "alarm", icon: "🔔", label: "警報參數設定" },
   ]});
   const people = [{ key: "users", icon: "👥", label: "員工帳號管理" }];
-  if (!strict || machtileAuthState.platformRole === "super_admin") {
+  if (!strict || machtileUiPlatformRole() === "super_admin") {
     people.push({ key: "platform", icon: "🏢", label: "平台管理" });
   }
   groups.push({ title: "人員與權限", items: people });
@@ -14987,7 +15135,7 @@ function machtileRenderAdminDrawer() {
   const strict = machtileStrictMode() && machtileSessionActive();
   const name = strict ? (machtileAuthState.appUserName || machtileAccountDisplay(machtileAuthState.email) || "使用者") : "張家維";
   const roleLabel = strict
-    ? ({ admin: "管理者", manager: "主管", planner: "排程", operator: "作業員" }[machtileAuthState.role] || machtileAuthState.role || "")
+    ? ({ admin: "管理者", manager: "主管", planner: "排程", operator: "作業員" }[machtileUiSignedRole()] || machtileUiSignedRole() || "")
     : "示範模式";
   const plant = $("#plantName")?.textContent || "";
   drawer.innerHTML = `
@@ -15015,7 +15163,7 @@ function machtileToggleAdminDrawer(open) {
   const backdrop = $("#adminDrawerBackdrop");
   const button = $("#adminDrawerBtn");
   if (!drawer || !backdrop) return;
-  const show = open ?? drawer.hidden;
+  const show = (open ?? drawer.hidden) && !machtileHideAdminMenu();
   if (show) machtileRenderAdminDrawer();
   drawer.hidden = !show;
   backdrop.hidden = !show;
@@ -15107,7 +15255,7 @@ function machtileAttentionCanWrite() {
   return machtileAttentionState.status === "ready"
     && machtileStrictMode()
     && machtileSessionActive()
-    && ["admin", "manager"].includes(String(machtileAuthState.role || "").toLowerCase());
+    && ["admin", "manager"].includes(String(machtileUiSignedRole() || "").toLowerCase());
 }
 
 function machtileAttentionSeverity(order) {
@@ -15148,7 +15296,7 @@ function machtileAttentionOrdersForKeys(keys) {
 function machtileAttentionWriteStatusMessage() {
   if (machtileAttentionState.status === "unavailable") return "等待 Production DB 契約";
   if (!machtileStrictMode() || !machtileSessionActive()) return "正式環境登入後可處理";
-  if (!["admin", "manager"].includes(String(machtileAuthState.role || "").toLowerCase())) return "主管可指派與結案";
+  if (!["admin", "manager"].includes(String(machtileUiSignedRole() || "").toLowerCase())) return "主管可指派與結案";
   return "載入處理狀態中";
 }
 
@@ -15324,6 +15472,11 @@ function visibleMachines() {
   return machinesForStatusFilter(activeStatusFilter);
 }
 
+// 監控頁最後一張虛線卡「＋ 新增機台」（owner 2026-12-09）：只有管理員、而且沒在預覽
+function machtileCanAddMachineCard() {
+  return !machtileViewAsActive() && machtileStrictMode() && machtileSessionActive() && machtileCanSwitchView();
+}
+
 function renderWorkOrders() {
   const machines = visibleMachines();
   machtileRenderTodayFilterBar();
@@ -15331,6 +15484,7 @@ function renderWorkOrders() {
   holder.innerHTML = machines.length
     ? machines.map(renderMachineCard).join("")
     : `<article class="empty-card"><strong>${escapeHtml(machtileTranslate("machine_filter_empty"))}</strong><span>${escapeHtml(machtileTranslate("machine_filter_adjust"))}</span></article>`;
+  if (machtileCanAddMachineCard()) holder.insertAdjacentHTML("beforeend", `<button type="button" class="machine-add-card" data-machine-add>${escapeHtml(machtileTranslate("machine_add_card"))}</button>`);
   machtileRefreshDetailHmc();
 }
 
@@ -16079,7 +16233,7 @@ function machtileStationCmdFlag() {
 }
 
 function machtileStationCmdRoleOk() {
-  return Boolean(machtileStationCmdCore) && machtileStationCmdCore.roleAllowed(machtileActualRole(), machtileDepartmentAccess?.is_bridge === true);
+  return Boolean(machtileStationCmdCore) && machtileStationCmdCore.roleAllowed(machtileUiRole(), machtileDepartmentAccess?.is_bridge === true);
 }
 
 // 這台現在有沒有開這個功能（旗標＋作業員或管理員＋表在）
@@ -16877,14 +17031,14 @@ async function machtileStationCmdOpen(type, code, returnFocus) {
   if (!core || !core.COMMAND_TYPES.includes(type)) return;
   const machine = machtileStationCmdMachineByCode(code);
   const order = machine?.order || null;
-  const gate = core.eligibility({ flag: machtileStationCmdFlag(), role: machtileActualRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
+  const gate = core.eligibility({ flag: machtileStationCmdFlag(), role: machtileUiRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
     availability: machtileStationCmd.availability, machineCode: code, order, isUnassignedBucket: machine?.isUnassignedBucket });
   const pending = machtileStationCmd.pending[code];
   if (!gate.ok || (pending && !machtileStationCmdUnlocked(pending)) || machtileReturnClaimLocks(code) || (type === "start" && machtilePoolClaimContext(code, order).pending)) return;
   let uuid;
   try { uuid = core.newUuid(window.crypto); } catch (error) { showToast(machtileTranslate("station_cmd_old_tablet")); return; }
   const others = Number(machine?.cardOtherCount || 0);
-  const isAdmin = core.isAdminActor(machtileActualRole(), machtileDepartmentAccess?.is_bridge === true);
+  const isAdmin = core.isAdminActor(machtileUiRole(), machtileDepartmentAccess?.is_bridge === true);
   const actorRole = isAdmin ? "admin" : "operator";
   const actorName = () => machtileAuthState.appUserName || machtileAccountDisplay(machtileAuthState.email) || "";
   const sheet = {
@@ -16961,7 +17115,7 @@ function machtileStationCmdOpenRetry(code, returnFocus) {
     errorText: machtileTranslate("feedback_previous_submit_uncertain"),
     fields: { orderNo: rec.orderNo, step: rec.step, manufactureIiId: rec.manufactureIiId, partNo: rec.partNo, poolItemId: rec.poolItemId },
     model: core.confirmModel({ commandType: rec.commandType, machineCode: code, order, fresh,
-      actorRole: core.isAdminActor(machtileActualRole(), machtileDepartmentAccess?.is_bridge === true) ? "admin" : "operator",
+      actorRole: core.isAdminActor(machtileUiRole(), machtileDepartmentAccess?.is_bridge === true) ? "admin" : "operator",
       actorName: machtileAuthState.appUserName || machtileAccountDisplay(machtileAuthState.email) || "" }),
   });
 }
@@ -16975,7 +17129,7 @@ function machtileStationCmdAskDailyStart(type, order) {
   const core = machtileStationCmdCore;
   if (!core || typeof core.askDailyStart !== "function" || !order) return false;
   return core.askDailyStart({
-    commandType: type, role: machtileActualRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
+    commandType: type, role: machtileUiRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
     todayStatus: machtileCardState.todayStatus, rows: machtileCardState.todayRows, processId: order.processId,
   });
 }
@@ -17177,6 +17331,7 @@ function machtileDailyStartUiOpen(key) {
 
 // 處理一筆（同一筆同時只跑一個）
 async function machtileDailyStartResolve(key, { force = false } = {}) {
+  if (machtileViewAsActive()) return;   // 佇列留在 localStorage，回到管理員後接著送
   const core = machtileStationCmdCore;
   if (!core || machtileDailyStartRun.running[key]) return;
   const item = machtileDailyStartQueueRead()[key];
@@ -17320,6 +17475,7 @@ function machtileStartBackfillResumeAll() {
   Object.keys(machtileStartBackfillQueueRead()).forEach((uuid) => void machtileStartBackfillResolve(uuid));
 }
 async function machtileStartBackfillResolve(commandUuid) {
+  if (machtileViewAsActive()) return;   // 佇列留在 localStorage，回到管理員後接著送
   if (machtileStartBackfillRunning.has(commandUuid)) return;
   const item = machtileStartBackfillQueueRead()[commandUuid];
   if (!item) return;
@@ -18129,7 +18285,7 @@ function machtilePrevStepRerender() {
 // 管理頁（提醒中心）看板：生管／主管／管理員；enablePrevStepNotify 關＝區塊一直 hidden、不讀資料。
 async function machtilePrevStepLoadBoard() {
   const board = machtilePrevStepState.board;
-  if (!machtilePrevStepCore?.boardAllowed(config, machtileActualRole()) || state.source !== "supabase" || board.status === "loading") return;
+  if (!machtilePrevStepCore?.boardAllowed(config, machtileUiRole()) || state.source !== "supabase" || board.status === "loading") return;
   board.status = "loading";
   try {
     const rows = await supabaseFetch(`rpc/${machtilePrevStepCore.LIST_RPC}`, { method: "POST", body: JSON.stringify({ p_include_resolved: false, p_limit: 100 }) });
@@ -18159,7 +18315,7 @@ document.addEventListener("visibilitychange", () => {
 function machtilePrevStepRenderBoard() {
   const holder = document.getElementById("prevStepBoard");
   if (!holder) return;
-  if (!machtilePrevStepCore?.boardAllowed(config, machtileActualRole()) || state.source !== "supabase") { holder.hidden = true; holder.innerHTML = ""; return; }
+  if (!machtilePrevStepCore?.boardAllowed(config, machtileUiRole()) || state.source !== "supabase") { holder.hidden = true; holder.innerHTML = ""; return; }
   const board = machtilePrevStepState.board;
   if (board.status === "idle") { void machtilePrevStepLoadBoard(); }
   const rows = board.rows.map((row) => `<li class="prev-step-board-row" data-prev-step-board-row="${escapeHtml(row.id)}">
@@ -18179,7 +18335,7 @@ function machtilePrevStepRenderBoard() {
 
 async function machtilePrevStepResolve(id) {
   const board = machtilePrevStepState.board;
-  if (!id || board.resolving || !machtilePrevStepCore?.boardAllowed(config, machtileActualRole())) return;
+  if (!id || board.resolving || !machtilePrevStepCore?.boardAllowed(config, machtileUiRole())) return;
   board.resolving = id;
   machtilePrevStepRenderBoard();
   try {
@@ -18269,7 +18425,7 @@ function machtileSwitchStartedGate(machine) {
   const startedLocally = Boolean(local && order) && String(local.orderNo || "") === String(order.id || "") && Number(local.step) === Number(order.stationStep);
   const todayRows = machtileCardState.todayStatus === "ok" && Array.isArray(machtileCardState.todayRows) ? machtileCardState.todayRows : [];
   return machtileSwitchStepCore.startedVisibility({
-    enabled: true, role: machtileActualRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
+    enabled: true, role: machtileUiRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
     cardDetailsReady: machtileDeferredLoadState.get("card-details")?.status === "ready",
     isUnassignedBucket: machine.isUnassignedBucket === true, machineCode: code, order,
     multiStation: (Array.isArray(config.multiStationMachines) ? config.multiStationMachines : []).map((item) => String(item).trim().toUpperCase()).includes(code),
@@ -18301,7 +18457,7 @@ function machtileSwitchStartedDismissed() {
 function machtileSwitchStartedNoticesFor(code) {
   if (!machtileSwitchStarted.notices.length && !machtileSwitchStarted.localNotices.length) return [];
   const dismissed = machtileSwitchStartedDismissed();
-  const role = machtileActualRole();
+  const role = machtileUiRole();
   const local = machtileSwitchStepCore.unpooledNotices({ rows: machtileSwitchStarted.localNotices, nowMs: Date.now(), role, dismissed });
   const seen = new Set();
   return [...machtileSwitchStarted.notices, ...local].filter((notice) => {
@@ -18312,7 +18468,7 @@ function machtileSwitchStartedNoticesFor(code) {
 }
 
 function machtileSwitchStartedNoticesMarkup(code) {
-  const canDismiss = machtileSwitchStepCore.startedNeedsReason(machtileActualRole());
+  const canDismiss = machtileSwitchStepCore.startedNeedsReason(machtileUiRole());
   return machtileSwitchStartedNoticesFor(code).map((notice) => `<p class="station-cmd-status is-warn switch-step-started-notice" data-no-detail data-switch-step-unpooled="${escapeHtml(notice.commandUuid)}" role="alert">${escapeHtml(machtileTranslate("switch_step_started_unpooled_card", { order: notice.orderNo, from: notice.from ?? "—", to: notice.to ?? "—", machine: notice.machineCode }))}</p>${canDismiss
     ? `<button type="button" class="station-cmd-retry" data-no-detail data-switch-step-unpooled-dismiss="${escapeHtml(notice.commandUuid)}">${escapeHtml(machtileTranslate("switch_step_started_unpooled_dismiss"))}</button>` : ""}`).join("");
 }
@@ -18392,7 +18548,7 @@ async function machtileSwitchStartedLoadNotices() {
     try {
       const rows = await supabaseFetch(`station_commands?select=command_uuid,command_type,machine_code,expected_order_no,expected_index_sn,status,requested_at,applied_at,legacy_snapshot&command_type=eq.switch_step&status=eq.applied&applied_at=gte.${encodeURIComponent(since)}&order=applied_at.desc&limit=200`);
       if (!Array.isArray(rows)) return;
-      machtileSwitchStarted.notices = machtileSwitchStepCore.unpooledNotices({ rows, nowMs: Date.now(), role: machtileActualRole(), dismissed: machtileSwitchStartedDismissed() });
+      machtileSwitchStarted.notices = machtileSwitchStepCore.unpooledNotices({ rows, nowMs: Date.now(), role: machtileUiRole(), dismissed: machtileSwitchStartedDismissed() });
       machtileStationCmdRerender();
     } catch (error) {
       console.warn("switch step (started): unpooled notices unavailable", error);
@@ -18405,7 +18561,7 @@ async function machtileSwitchStartedLoadNotices() {
 
 // 管理員／生管按「已安排」：只在這台平板收起（雲端的換道次紀錄不動）
 function machtileSwitchStartedDismissNotice(uuid) {
-  if (!machtileSwitchStepCore.startedNeedsReason(machtileActualRole())) return;
+  if (!machtileSwitchStepCore.startedNeedsReason(machtileUiRole())) return;
   const set = machtileSwitchStartedDismissed();
   set.add(String(uuid || "").toLowerCase());
   try { localStorage.setItem(MACHTILE_SWITCH_STARTED_DISMISSED_KEY, JSON.stringify([...set].slice(-200))); } catch { /* ignore */ }
@@ -18499,7 +18655,7 @@ async function machtileSwitchStartedOpen(code, returnFocus) {
   try { uuid = machtileStationCmdCore.newUuid(window.crypto); } catch { showToast(machtileTranslate("switch_step_started_old_tablet")); return; }
   const order = machine.order;
   const sheet = {
-    code, uuid, role: machtileActualRole(), phase: "confirm", loading: true, freshOk: false, freshKey: "", needsReason: gate.needsReason, reason: "", reasonError: "",
+    code, uuid, role: machtileUiRole(), phase: "confirm", loading: true, freshOk: false, freshKey: "", needsReason: gate.needsReason, reason: "", reasonError: "",
     returnFocus: returnFocus || null, args: null, messageKey: "", view: null, listReady: false, choices: [], targetId: "",
     fields: { poolItemId: "", orderNo: order.id, step: Number(order.stationStep), processId: order.processId, partNo: null, part: order.part || "", process: order.process || "", targetStep: null },
   };
@@ -18525,7 +18681,7 @@ function machtileSwitchStartedOpenRetry(code, returnFocus) {
   const cardOrder = machtileStationCmdMachineByCode(code)?.order || null;
   if (!machtileSwitchStepCore.startedRecordMatchesOrder(rec, cardOrder)) return;
   machtileSwitchStartedNewSheet({
-    code, uuid: rec.commandUuid, role: machtileActualRole(), phase: "uncertain", loading: false, freshOk: true, freshKey: "", needsReason: false,
+    code, uuid: rec.commandUuid, role: machtileUiRole(), phase: "uncertain", loading: false, freshOk: true, freshKey: "", needsReason: false,
     reason: "", reasonError: "", returnFocus: returnFocus || null, args: rec.args, view: null, listReady: false, choices: [], targetId: "",
     messageKey: rec.notFound ? "switch_step_started_not_found" : "switch_step_started_uncertain",
     fields: { poolItemId: rec.args.p_pool_item_id || "", orderNo: rec.orderNo, step: rec.step, processId: rec.processId, partNo: rec.args.p_expected_part_no, part: "", process: "", targetStep: rec.targetStep },
@@ -18828,7 +18984,7 @@ function machtileSwitchMoveGate(machine) {
   const order = machine.order || null;
   const todayRows = machtileCardState.todayStatus === "ok" && Array.isArray(machtileCardState.todayRows) ? machtileCardState.todayRows : [];
   return machtileSwitchStepCore.moveVisibility({
-    enabled: true, role: machtileActualRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
+    enabled: true, role: machtileUiRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
     cardDetailsReady: machtileDeferredLoadState.get("card-details")?.status === "ready",
     isUnassignedBucket: machine.isUnassignedBucket === true, machineCode: code, order,
     multiStation: (Array.isArray(config.multiStationMachines) ? config.multiStationMachines : []).map((item) => String(item).trim().toUpperCase()).includes(code),
@@ -18967,7 +19123,7 @@ async function machtileSwitchMoveOpen(code, returnFocus) {
   try { uuid = machtileStationCmdCore.newUuid(window.crypto); } catch { showToast(machtileTranslate("switch_step_move_old_tablet")); return; }
   const order = machine.order;
   const sheet = {
-    code, uuid, previewUuid: "", previewTimer: null, role: machtileActualRole(), phase: "choosing", loading: true, freshOk: false, freshKey: "",
+    code, uuid, previewUuid: "", previewTimer: null, role: machtileUiRole(), phase: "choosing", loading: true, freshOk: false, freshKey: "",
     needsReason: gate.needsReason, reason: "", reasonError: "", returnFocus: returnFocus || null, args: null, view: null, failure: null,
     listReady: false, choices: [], targetId: "", keyReadFailed: false, preview: null, overrunChecked: false,
     fields: { poolItemId: "", orderNo: order.id, step: Number(order.stationStep), processId: order.processId, partNo: null, part: order.part || "", process: order.process || "", targetStep: null },
@@ -19104,7 +19260,7 @@ function machtileSwitchMoveOpenRetry(code, returnFocus) {
   const cardOrder = machtileStationCmdMachineByCode(code)?.order || null;
   if (!machtileSwitchStepCore.startedRecordMatchesOrder(rec, cardOrder)) return;
   machtileSwitchMoveNewSheet({
-    code, uuid: rec.commandUuid, previewUuid: "", previewTimer: null, role: machtileActualRole(), phase: "uncertain", loading: false, freshOk: true, freshKey: "",
+    code, uuid: rec.commandUuid, previewUuid: "", previewTimer: null, role: machtileUiRole(), phase: "uncertain", loading: false, freshOk: true, freshKey: "",
     needsReason: false, reason: "", reasonError: "", returnFocus: returnFocus || null, args: rec.args, view: null, failure: null, listReady: false, choices: [], targetId: "",
     keyReadFailed: false, preview: null, overrunChecked: false, retryKey: rec.notFound ? "switch_step_move_not_found" : "switch_step_move_uncertain",
     fields: { poolItemId: rec.args.p_pool_item_id || "", orderNo: rec.orderNo, step: rec.step, processId: rec.processId, partNo: rec.args.p_expected_part_no, part: "", process: "",
@@ -19495,7 +19651,7 @@ function machtileReturnClaimGate(machine) {
   const startedLocally = Boolean(local && order) && String(local.orderNo || "") === String(order.id || "") && Number(local.step) === Number(order.stationStep);
   const todayRows = machtileCardState.todayStatus === "ok" && Array.isArray(machtileCardState.todayRows) ? machtileCardState.todayRows : [];
   return machtileReturnClaimCore.visibility({
-    enabled: machtileReturnClaimEnabled(), role: machtileActualRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
+    enabled: machtileReturnClaimEnabled(), role: machtileUiRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
     cardDetailsReady: machtileDeferredLoadState.get("card-details")?.status === "ready",
     isUnassignedBucket: machine?.isUnassignedBucket === true, machineCode: code, order,
     actualStartAt: order ? (machtileCardActivityOf(order)?.actualStartAt || order.actualStartAt || null) : null,
@@ -19688,7 +19844,7 @@ async function machtileReturnClaimOpen(code, returnFocus, switchStep = false) {
   let uuid;
   try { uuid = machtileStationCmdCore.newUuid(window.crypto); } catch { showToast(machtileTranslate("return_claim_old_tablet")); return; }
   const order = machine.order;
-  const role = machtileActualRole();
+  const role = machtileUiRole();
   const sheet = {
     code, uuid, role, phase: "confirm", loading: true, freshOk: false, freshKey: "", needsReason: gate.needsReason, reason: "", reasonError: "",
     returnFocus: returnFocus || null, args: null, messageKey: "", view: null,
@@ -19714,7 +19870,7 @@ function machtileReturnClaimOpenRetry(code, returnFocus) {
   const cardOrder = machtileStationCmdMachineByCode(code)?.order || null;
   if (!machtileReturnClaimCore.recordMatchesOrder(rec, cardOrder)) return;   // 卡片已經不是這張單：不給重送
   machtileReturnClaimNewSheet({
-    code, uuid: rec.commandUuid, role: machtileActualRole(), phase: "uncertain", loading: false, freshOk: true, freshKey: "", needsReason: false,
+    code, uuid: rec.commandUuid, role: machtileUiRole(), phase: "uncertain", loading: false, freshOk: true, freshKey: "", needsReason: false,
     reason: "", reasonError: "", returnFocus: returnFocus || null, args: rec.args, view: null,
     messageKey: rec.notFound ? "return_claim_not_found" : "return_claim_uncertain",
     fields: { poolItemId: rec.args.p_pool_item_id, orderNo: rec.orderNo, step: rec.step, processId: rec.processId || cardOrder.processId, partNo: rec.args.p_expected_part_no, part: "", process: "" },
@@ -21525,7 +21681,7 @@ function machtileCapacityHistoryHtml(order) {
 }
 
 function machtileCapacityTableHtml(machines) {
-  if (String(machtileAuthState.role || "").toLowerCase() !== "admin") return "";
+  if (String(machtileUiSignedRole() || "").toLowerCase() !== "admin") return "";
   const card = machtileCardEstimateCore();
   if (!card) return "";
   const rows = (machines || []).filter((m) => card.machineKind(m.machine) === "lathe")
@@ -22132,7 +22288,7 @@ async function machtileRenderTimeStats() {
 // session — every other session (incl. dev-nologin demo) sees a
 // byte-identical 管理 tab. The Edge Functions stay authoritative.
 function renderPlatformAdminSection() {
-  if (!machtileStrictMode() || !machtileSessionActive() || machtileAuthState.platformRole !== "super_admin") {
+  if (!machtileStrictMode() || !machtileSessionActive() || machtileUiPlatformRole() !== "super_admin") {
     return "";
   }
   return `
@@ -22156,7 +22312,7 @@ function renderPlatformAdminSection() {
 // 管理 tab. The RPC re-checks the role server-side.
 function machtileCanManageWorkOrders() {
   return machtileStrictMode() && machtileSessionActive()
-    && ["admin", "manager", "planner"].includes(machtileAuthState.role);
+    && ["admin", "manager", "planner"].includes(machtileUiSignedRole());
 }
 
 function renderWorkOrderAdminSection() {
@@ -23727,7 +23883,7 @@ function amResultErrorText(result) {
 }
 
 function amViewerRole() {
-  return String(machtileAuthState.role || "");
+  return String(machtileUiSignedRole() || "");
 }
 
 // options.quiet: a 401 is NOT treated as "session expired" (used by the read-only usage lookup,
@@ -23821,8 +23977,8 @@ async function amInitUsersModule() {
   // owner 2026-09-30：主管（manager）也可以進來，但只能管作業員（accountAdminCore.accountPermissions；
   // 伺服器 am-* 函式另外強制同一套規則）。
   const canManage = amAccountCore
-    ? amAccountCore.canManageAccounts(machtileAuthState.role)
-    : machtileAuthState.role === "admin";
+    ? amAccountCore.canManageAccounts(machtileUiSignedRole())
+    : machtileUiSignedRole() === "admin";
   if (!canManage) {
     root.innerHTML = `
       <section class="admin-side-note">
@@ -24486,7 +24642,7 @@ const amPlatformState = {
 };
 
 function renderPlatformModule() {
-  if (!machtileStrictMode() || machtileAuthState.platformRole !== "super_admin") {
+  if (!machtileStrictMode() || machtileUiPlatformRole() !== "super_admin") {
     return `
       <section class="admin-side-note">
         <strong>需要平台管理員</strong>
@@ -24767,7 +24923,7 @@ function renderVendorModule() {
 // 廠區名稱＝頁首品牌來源，存檔後品牌即時刷新。Dev 免登入維持 mock 示範。
 function machtileCanManageCompany() {
   return machtileStrictMode() && machtileSessionActive()
-    && ["admin", "manager"].includes(machtileAuthState.role);
+    && ["admin", "manager"].includes(machtileUiSignedRole());
 }
 
 function renderCompanyModule() {
@@ -25391,7 +25547,7 @@ const machtileCalibrationState = {
 
 function machtileCalibrationCanWrite() {
   return config.enableCalibrationGovernance === true && machtileStrictMode() && machtileSessionActive()
-    && state.source === "supabase" && ["admin", "manager"].includes(String(machtileAuthState.role || "").toLowerCase());
+    && state.source === "supabase" && ["admin", "manager"].includes(String(machtileUiSignedRole() || "").toLowerCase());
 }
 
 function machtileCalibrationEventId() {
@@ -25659,7 +25815,7 @@ function machtileFormalQuoteEnabled() {
 }
 
 function machtileFormalQuoteCanApprove() {
-  return ["admin", "manager"].includes(machtileAuthState.role);
+  return ["admin", "manager"].includes(machtileUiSignedRole());
 }
 
 function machtileFormalQuoteEventId(action) {
@@ -26567,9 +26723,7 @@ function renderMachineAdminDetail(machine) {
 }
 
 function renderAll() {
-  document.body.classList.toggle("operator-preview-active", machtileOperatorPreviewActive());
-  const previewBanner = document.getElementById("operatorPreviewBanner");
-  if (previewBanner) previewBanner.hidden = !machtileOperatorPreviewActive();
+  machtileSyncViewAsUi();
   deriveMachines();
   applyDashboardFilterParams();
   selectedOrder = state.workOrders.find((order) => order.id === selectedOrder?.id) || state.workOrders[0] || null;
@@ -27042,7 +27196,7 @@ function inspectionLabel(value) {
 function machtileWorkOrderCncMarkup(order, programs) {
   const core = globalThis.MachTileCncProgramUploadCore;
   const versions = core?.flattenVersions(programs) || [];
-  const canUpload = state.source === "supabase" && isUuid(order.workOrderId) && core?.canUpload(machtileAuthState.role);
+  const canUpload = state.source === "supabase" && isUuid(order.workOrderId) && core?.canUpload(machtileUiSignedRole());
   const rows = versions.map((version) => `
     <tr>
       <td><strong>${escapeHtml(version.version_no || "-")}</strong>${version.same_as_previous && versions[0]?.id === version.id ? "<small>同上版</small>" : ""}</td>
@@ -27077,7 +27231,7 @@ function machtileInitWorkOrderCncUpload(order, programs) {
   const drop = root?.querySelector("[data-cnc-work-order-drop]");
   const input = root?.querySelector("[data-cnc-work-order-file]");
   const status = root?.querySelector("[data-cnc-work-order-status]");
-  if (!core || !drop || !input || !core.canUpload(machtileAuthState.role)) return;
+  if (!core || !drop || !input || !core.canUpload(machtileUiSignedRole())) return;
   let busy = false;
   const handle = async (file) => {
     if (busy) return;
@@ -27549,6 +27703,16 @@ function submitAiSupportQuestion(question) {
 let machtileOutboxInstance = null;
 let machtileOutboxLoadPromise = null;
 let machtileOutboxDriverStarted = false;
+let machtileOutboxBusy = 0;   // 正在送的 flush 數（進預覽前要等它送完）
+
+// 預覽中 outbox 整個凍結：不送（不算離線失敗、不累計重試）、不新增、不重排；離開預覽後照常。
+function machtileViewAsGuardOutboxStore(store) {
+  const guard = (fn) => async (...args) => {
+    if (machtileViewAsActive()) throw new Error(machtileTranslate("viewas_blocked"));
+    return fn(...args);
+  };
+  return { ...store, put: guard(store.put), update: guard(store.update) };
+}
 // Attachment entries are captured at submit time (the DOM inputs are cleared
 // right after submit) and persisted to an IndexedDB file store keyed by
 // report_uuid — so an offline report's photos survive an app restart and get
@@ -27608,16 +27772,21 @@ async function machtileGetOutbox() {
       ]);
       const fileStore = fileStoreMod.createIdbFileStore();
       const outbox = outboxMod.createOutbox({
-        store: storeMod.createIdbStore(),
+        store: machtileViewAsGuardOutboxStore(storeMod.createIdbStore()),
         sender: senderMod.createSupabaseFieldReportSender({
           callRpc: senderMod.createPostgrestRpcCall({
             baseUrl: config.supabaseUrl,
             getHeaders: () => supabaseHeaders(),
           }),
         }),
-        online: () => navigator.onLine,
+        online: () => navigator.onLine && !machtileViewAsActive(),
         onSent: machtileOutboxHandleSent,
       });
+      const flushOutbox = outbox.flush;
+      outbox.flush = () => {
+        machtileOutboxBusy += 1;
+        return flushOutbox().finally(() => { machtileOutboxBusy -= 1; });
+      };
       const submitter = submitMod.createFieldReportSubmitter({ outbox, fileStore });
       machtileOutboxInstance = { outbox, submitter, fileStore };
       machtileOutboxStartDriver(outbox);
@@ -30125,7 +30294,7 @@ function machtileBatchCommandChoice(code, type = machtileBatchState.commandType)
   }
   const machine = machtileStationCmdMachineByCode(code);
   const gate = machtileStationCmdCore?.eligibility({
-    flag: machtileStationCmdFlag(), role: machtileActualRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
+    flag: machtileStationCmdFlag(), role: machtileUiRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
     availability: machtileStationCmd.availability, machineCode: code, order, isUnassignedBucket: machine?.isUnassignedBucket,
   });
   const reasons = { multi_station_unsupported: "batch_command_missing_manufacture", unavailable: "batch_command_service_unavailable", not_operator: "batch_command_not_operator", flag_off: "batch_command_machine_disabled" };
@@ -31439,6 +31608,15 @@ function bindEvents() {
       return;
     }
 
+    const opQuickButton = event.target.closest("[data-op-quick]");
+    if (opQuickButton) {
+      const key = opQuickButton.dataset.opQuick;
+      if (key === "guide") window.location.href = hmcGuideRouteUrl("B01", "day");
+      else if (key === "tv") machtileEnterTvFromMenu();
+      else if (key === "history" || key === "reports") switchView(key);
+      return;
+    }
+
     if (event.target.closest("[data-open-admin-drawer]")) {
       machtileToggleAdminDrawer(true);
       return;
@@ -31458,12 +31636,17 @@ function bindEvents() {
       machtileToggleAdminDrawer(false);
       return;
     }
-    if (event.target.closest("[data-exit-operator-preview]")) { machtileSetOperatorPreview(false); return; }
+    if (event.target.closest("[data-exit-operator-preview]")) { machtileExitViewAs(); return; }
+    if (event.target.closest("[data-machine-add]")) {
+      if (!machtileCanAddMachineCard()) return;
+      machtileMachineEditSeed = null;
+      openAdminModule("add");
+      return;
+    }
     const drawerItem = event.target.closest("[data-drawer-module]");
     if (drawerItem) {
       const key = drawerItem.dataset.drawerModule;
       machtileToggleAdminDrawer(false);
-      if (key === "__operatorPreview") { machtileSetOperatorPreview(!machtileOperatorPreviewActive()); return; }
       if (key === "__guide") {
         window.location.href = hmcGuideRouteUrl("B01", "day");
         return;
@@ -33104,7 +33287,7 @@ async function machtileTvFetchAll() {
   }
   if (Array.isArray(masters)) state.machineMasters = masters.map(normalizeMachineMaster)
     .filter(machine => !machtileStrictMode() || machtileDepartmentAccess?.all_departments
-      || machtileAvailableDepartments().includes(normalizedMachineDepartment(machine)));
+      || machtileMachinePermitted(machine));
   state.source = "supabase";
   await machtileLoadScheduleQueue();
   await machtileLoadAssignedCardProcesses();
