@@ -103,7 +103,7 @@ window.MACHTILE_CONFIG = {
   // 完工防呆（owner 2026-12-02「完工防呆照建議」；closeShortGuardCore.js）：按完工送出時實做＜工單量 →
   // 先問「還差 N 件，確定這台不再做這張單了嗎？還要做請按停工」（改按停工／確定完工）。預設關；關＝零差異。
   enableCloseShortGuard: true,
-  closeShortGuardMachines: ["A05"],
+  closeShortGuardMachines: ["A05", "B03", "B04", "B05", "B06"],
   // 標準完工下一步流程：預設關；待 cloud + Factory flags 都驗證後另行開啟。
   enableStandardFinishFlow: true,
   standardFinishFlowMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06"],
