@@ -163,15 +163,15 @@ eq("標題／確認鈕", [m.title, m.confirmLabel], ["確認開工", "確認開�
 eq("機台／工單號", [m.machine, m.workOrderNo], ["A04", "XX01202502050012"]);
 eq("料號＝重讀的 part_no（不是圖號 DRW-77）", [m.partNo, m.partNoDisplay, m.partName], ["HCG-06-01", "HCG-06-01", "HCG-06本體"]);
 eq("第幾道／工序（重讀）", [m.stepLabel, m.operationName], ["第 5 道", "CNC車床二序"]);
-eq("舊 MES 現況：畫面資料（legacy_snapshot_at 時分）顯示…，不寫肯定句", m.legacyLines, [
-  "畫面資料（09:35）顯示：舊 MES 這台掛的是這張單的第 5 道，工廠套用前會再核對",
-  "畫面資料（09:35）顯示：舊 MES 已報 良品 208、不良 2",
+eq("舊 MES 現況：最近一次同步（legacy_snapshot_at 時分）顯示…，不寫肯定句", m.legacyLines, [
+  "最近一次同步（09:35）顯示：舊 MES 這台掛的是這張單的第 5 道；按確認後工廠會再核對一次",
+  "最近一次同步（09:35）顯示：舊 MES 已報 良品 208、不良 2",
   "舊 MES 最後報工：2026-10-07 09:30",
-  "開工中／停工中：派工橋沒有同步，工廠會在套用前再核對",
+  "開工中／停工中的狀態還沒有同步過來；按確認後工廠會再核對一次",
 ]);
 eq("用 legacy_snapshot_at 不用 legacy_synced_at（09:59）", m.legacyLines.join("").includes("09:59"), false);
-eq("不同天 → 加月/日", c.legacyStateLines({ order, legacy: { ...legacy, legacy_snapshot_at: "2026-10-05T01:35:00Z" }, nowMs: now })[0].startsWith("畫面資料（10/5 09:35）"), true);
-eq("沒有舊 MES 列 → 時間不明", c.legacyStateLines({ order, legacy: null, nowMs: now })[0].startsWith("畫面資料（時間不明）顯示"), true);
+eq("不同天 → 加月/日", c.legacyStateLines({ order, legacy: { ...legacy, legacy_snapshot_at: "2026-10-05T01:35:00Z" }, nowMs: now })[0].startsWith("最近一次同步（10/5 09:35）"), true);
+eq("沒有舊 MES 列 → 時間不明", c.legacyStateLines({ order, legacy: null, nowMs: now })[0].startsWith("最近一次同步（時間不明）顯示"), true);
 eq("還掛別的單 → 提醒", m.otherOrders, "這台還掛 2 張別的單");
 eq("不是這張 → 找生管、不換單", m.notThisOrder.includes("請找生管") && m.notThisOrder.includes("不會幫你換單"), true);
 const noPart = c.confirmModel({ commandType: "stop", machineCode: "A04", order, fresh: { ...fr, partNo: null } });
@@ -253,7 +253,7 @@ eq("claimed → 工廠處理中", c.statusView({ status: "claimed" }, "start", 1
 eq("applied 開工", c.statusView({ status: "applied" }, "start"), { phase: "applied", terminal: true, tone: "ok", title: "已開工", text: "舊 MES 已開工。" });
 eq("applied 停工", c.statusView({ status: "applied" }, "stop").title, "已停工");
 const rej = c.statusView({ status: "rejected", reject_code: "ORDER_MISMATCH", reject_message: "Manufacture.OrderNO=XX01202509300001" }, "start");
-eq("rejected 工單不符 → 白話＋原因", [rej.phase, rej.terminal, rej.title, rej.text, rej.code, rej.detail], ["rejected", true, "沒有開工", c.REJECT_TEXT.ORDER_MISMATCH, "ORDER_MISMATCH", "Manufacture.OrderNO=XX01202509300001"]);
+eq("rejected 工單不符 → 白話＋原因", [rej.phase, rej.terminal, rej.title, rej.text, rej.code, rej.detail], ["rejected", true, "沒有開工", c.REJECT_TEXT.ORDER_MISMATCH, "ORDER_MISMATCH", ""]);
 const exp = c.statusView({ status: "expired", reject_code: "EXPIRED" }, "start");
 eq("expired（伺服器給的）→ 已過期", [exp.phase, exp.terminal, exp.title], ["expired", true, "已過期"]);
 const stale = c.statusView({ status: "rejected", reject_code: "STALE_COMMAND", reject_message: "not applied within 180s" }, "start");
@@ -272,7 +272,7 @@ const opNotSet = c.statusView({ status: "rejected", reject_code: "OPERATOR_NOT_S
 eq("P3-b OPERATOR_NOT_SET → 「這台還沒設定好作業員」，不說「你還沒掛在名單」", [opNotSet.title, opNotSet.text, /你還沒掛/.test(opNotSet.text)], ["沒有開工", "舊 MES 這台還沒設定好作業員，請找生管。", false]);
 const rv = (code) => c.statusView({ status: "rejected", reject_code: code, reject_message: "detail-" + code }, "start");
 const needPaused = rv("NEED_PAUSED");
-eq("#785 NEED_PAUSED（舊 MES 沒動）→ 沒有開工＋「這張單暫停中，請問生管」", [needPaused.title, needPaused.text, needPaused.tone, needPaused.detail], ["沒有開工", "這張單暫停中，請問生管", "bad", "detail-NEED_PAUSED"]);
+eq("#785 NEED_PAUSED（舊 MES 沒動）→ 沒有開工＋「這張單暫停中，請問生管」", [needPaused.title, needPaused.text, needPaused.tone, needPaused.detail], ["沒有開工", "這張單暫停中，請問生管", "bad", ""]);
 const tooLong = rv("OPERATOR_LIST_TOO_LONG");
 eq("#785 OPERATOR_LIST_TOO_LONG（舊 MES 沒動）→ 沒有開工＋白話", [tooLong.title, tooLong.text], ["沒有開工", "這台的作業員名單太長，請生管先整理名單"]);
 const partial = rv("LEGACY_PARTIAL_WRITE");
@@ -401,7 +401,7 @@ eq("今天的紀錄讀不到（error／idle）→ 不問", [ask({ todayStatus: "
 eq("沒有工序 id → 不問", ask({ processId: "" }), false);
 eq("角色大小寫／空白不影響", ask({ role: " Operator " }), true);
 eq("沒存到的提示", c.DAILY_START_FAILED_TEXT, "今日開工數量沒存到，請到報工→今日開工補填");
-eq("欄位名稱", c.DAILY_START_FIELD_LABEL, "機台目前加工數量（今日開工）");
+eq("欄位名稱", c.DAILY_START_FIELD_LABEL, "機台目前加工數量（填機台螢幕上的總數）");
 const WO = "00000000-0000-4000-8000-000000000104";
 const dsOk = { qty: 208, processId: PID, workOrderId: WO, tenantId: "t1", processStatus: "pending" };
 eq("暫存今日開工：正常", c.pendingDailyStart(dsOk), { qty: 208, processId: PID, workOrderId: WO, tenantId: "t1", processStatus: "pending", reportUuid: null });
@@ -562,3 +562,14 @@ eq("pendingRecord 沒有代號 → null（不自動關）", c.pendingRecord(rec)
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
+
+// 12/12 UI fix：被拒時不露出工程原文，改白話＋請通知生管；代碼另放小字（app.js 顯示 view.code）
+{
+  const eng = c.statusView({ status: "rejected", reject_code: "LEGACY_REJECTED", reject_message: "Manufacture.OrderNO 不存在 SQLSTATE 42000" }, "start", 0);
+  eq("工程原文不進 detail", eng.detail, "");
+  eq("改白話＋請通知生管", eng.text.endsWith("請通知生管。"), true);
+  eq("代碼保留給小字", eng.code, "LEGACY_REJECTED");
+  const plain = c.statusView({ status: "rejected", reject_code: "SOME_FUTURE_CODE", reject_message: "工廠新原因" }, "start", 0);
+  eq("中文原因照舊顯示", plain.detail, "工廠新原因");
+  eq("開工確認卡不再有工程用字", c.legacyStateLines({ order: { stationStep: 3 }, legacy: null, nowMs: Date.now() }).join("").includes("派工橋"), false);
+}

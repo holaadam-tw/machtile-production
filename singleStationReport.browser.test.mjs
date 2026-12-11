@@ -916,7 +916,7 @@ const holdConfirm = async (receiptPage) => {
 const flagOff = await openReceiptPage();
 const flagOffBefore = calls.commands.length;
 await flagOff.locator('[data-station-report-preview="A04"]').click();
-await flagOff.waitForFunction(() => document.querySelector("#singleStationReportPanel")?.textContent.includes("預覽遭 guard 阻擋"));
+await flagOff.waitForFunction(() => document.querySelector("#singleStationReportPanel")?.textContent.includes("預覽被擋下"));
 await flagOff.waitForTimeout(300);
 assert.equal(await flagOff.locator("#machtileOutsourceReceiptDialog").count(), 0, "flag off: real receipt preview never opens the dialog");
 assert.equal(calls.commands.length, flagOffBefore + 1, "flag off: exactly one preview, nothing re-sent");

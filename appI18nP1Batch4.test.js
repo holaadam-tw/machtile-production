@@ -57,7 +57,7 @@ test("Traditional Chinese remains exact and interpolation is preserved", () => {
   const i18n = embedded();
   i18n.setLanguage("zh-Hant");
   assert.equal(i18n.t("dispatch_command_pending_confirm"), "這台有一筆指令還在等確認，請先處理那筆。");
-  assert.equal(i18n.t("station_cmd_legacy_status"), "舊 MES 現況（派工橋同步的畫面資料）");
+  assert.equal(i18n.t("station_cmd_legacy_status"), "舊 MES 目前的狀況（僅供參考）");
   assert.equal(i18n.t("batch_command_confirm", { action: "批次開工", machines: "A01、A02" }), "批次開工：A01、A02");
   assert.equal(i18n.t("batch_legacy_progress", { good: 12, fail: 1 }), "舊 MES 12／1");
 });

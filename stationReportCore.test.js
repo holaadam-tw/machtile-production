@@ -267,7 +267,7 @@ check("previewed is terminal only for report_preview and never displays applied"
   const row = { command_uuid: UUID_PREVIEW, command_type: "report_preview", status: "previewed", preview_result: COMPLETE_PREVIEW };
   assert.equal(core.isTerminal(row), true);
   assert.equal(core.resultCard(row).kind, "previewed");
-  assert.match(core.resultCard(row).message, /尚未寫入/);
+  assert.match(core.resultCard(row).message, /按送出才會記錄/);
   assert.equal(core.resultCard(row).values.available, 208);
   assert.equal(core.isTerminal({ command_type: "report", status: "previewed" }), false);
   assert.equal(core.resultCard({ command_type: "report", status: "applied", good_qty: 90 }).kind, "applied");
@@ -558,6 +558,7 @@ check("confirmed preview receipt carries into the final; finalAfterFreshPreview 
 });
 
 check("operator message keys map guard codes to plain-language sentences", () => {
+  assert.equal(core.operatorMessageKey("PREV_OUTSOURCE_NOT_RECEIVED"), "simple_block_receipt");
   assert.equal(core.operatorMessageKey("QTY_EXCEEDS_AVAILABLE"), "simple_block_qty_exceeds");
   assert.equal(core.operatorMessageKey("STATION_NOT_STARTED"), "simple_block_not_started");
   assert.equal(core.operatorMessageKey("ORDER_MISMATCH"), "simple_block_changed");

@@ -263,7 +263,7 @@
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   }
 
-  // 「畫面資料（hh:mm）」：同一天只寫時分，不同天加月/日
+  // 「最近一次同步（hh:mm）」：同一天只寫時分，不同天加月/日
   function formatHm(value, nowMs) {
     if (!value) return "";
     const ms = Date.parse(value);
@@ -324,13 +324,13 @@
     };
   }
 
-  // 舊 MES 現況：一律寫成「畫面資料（時間）顯示…」，不寫肯定句（資料是派工橋 legacy_snapshot_at 那一刻讀的）。
+  // 舊 MES 現況：一律寫成「最近一次同步（時間）顯示…」，不寫肯定句（資料是派工橋 legacy_snapshot_at 那一刻讀的）。
   function legacyStateLines({ order, legacy, legacyError, nowMs } = {}) {
     const step = Number(order && order.stationStep);
     const at = legacy ? formatHm(legacy.legacy_snapshot_at, nowMs) : "";
-    const stamp = `畫面資料（${at || "時間不明"}）`;
+    const stamp = `最近一次同步（${at || "時間不明"}）`;
     const lines = [];
-    lines.push(`${stamp}顯示：舊 MES 這台掛的是這張單的第 ${Number.isInteger(step) && step > 0 ? step : "?"} 道，工廠套用前會再核對`);
+    lines.push(`${stamp}顯示：舊 MES 這台掛的是這張單的第 ${Number.isInteger(step) && step > 0 ? step : "?"} 道；按確認後工廠會再核對一次`);
     if (legacyError) {
       lines.push("舊 MES 報工數字暫時讀不到");
     } else if (legacy) {
@@ -338,9 +338,9 @@
       const settled = formatTime(legacy.legacy_updated_at);
       if (settled) lines.push(`舊 MES 最後報工：${settled}`);
     } else {
-      lines.push("畫面資料裡這一道還沒有舊 MES 報工數字");
+      lines.push("最近一次同步裡，這一道還沒有舊 MES 報工數字");
     }
-    lines.push("開工中／停工中：派工橋沒有同步，工廠會在套用前再核對");
+    lines.push("開工中／停工中的狀態還沒有同步過來；按確認後工廠會再核對一次");
     return lines;
   }
 
@@ -545,11 +545,17 @@
   const UNKNOWN_CODE_TEXT = "沒有完成，舊 MES 狀態請核對";
   const UNKNOWN_CODE_TITLE = "結果待核對";
 
+  const ENGINEERING_DETAIL_RE = /[A-Za-z_]+\.[A-Za-z_]+|\b[A-Z][A-Z0-9_]{3,}\b|Manufacture|OrderNO|Exception|SQLSTATE/;
+  const NOTIFY_PLANNER_SUFFIX = "請通知生管。";
   function rejectText(code, message) {
     const key = text(code).toUpperCase();
     const base = REJECT_TEXT[key] || (LEGACY_UNTOUCHED_CODES.includes(key) ? UNTOUCHED_FALLBACK_TEXT : UNKNOWN_CODE_TEXT);
-    const detail = text(message);
-    return { text: base, code: key, detail: detail && detail !== base ? detail : "" };
+    const raw = text(message);
+    // 工廠回的原文若是工程用字（Manufacture.OrderNO、全大寫代碼…）→ 不顯示原文，改白話＋請通知生管；代碼另放小字
+    const engineering = ENGINEERING_DETAIL_RE.test(raw);
+    const detail = engineering ? "" : raw;
+    const plain = engineering && !base.includes("生管") ? `${base}${/[。！？]$/.test(base) ? "" : "。"}${NOTIFY_PLANNER_SUFFIX}` : base;
+    return { text: plain, code: key, detail: detail && detail !== base ? detail : "" };
   }
 
   function legacySnapshot(row) {
@@ -821,7 +827,7 @@
   const DAILY_START_EMPTY_TEXT = "請填寫目前機台已加工數量。";
   const DAILY_START_INVALID_TEXT = "機台目前加工數量要填 0 或正整數。";
   const DAILY_START_FAILED_TEXT = "今日開工數量沒存到，請到報工→今日開工補填";
-  const DAILY_START_FIELD_LABEL = "機台目前加工數量（今日開工）";
+  const DAILY_START_FIELD_LABEL = "機台目前加工數量（填機台螢幕上的總數）";
   const DAILY_START_QUEUED_TEXT = "今日開工數量已排入待送，連線後會自動送出，請不要再補填";
   const DAILY_START_EXISTS_TEXT = "今天這道已經有今日開工紀錄，這次的數量沒有再記";
   // 送出結果不確定（例：伺服器回 201 但沒回那一列）：不叫他補填（可能已經寫進去），先查回來
@@ -983,7 +989,7 @@
     if (!machine || !order || !Number.isFinite(when) || !view || !["rejected", "expired"].includes(view.phase) || view.needsConfirmation) return null;
     return { machineCode: machine, orderNo: order, step: Number.isInteger(Number(step)) ? Number(step) : null,
       code: text(view.code).toUpperCase(), title: text(view.title), text: text(view.text),
-      detail: text(rejectMessage) && text(rejectMessage) !== text(view.text) ? text(rejectMessage) : "", at: when };
+      detail: text(rejectMessage) && text(rejectMessage) !== text(view.text) && !ENGINEERING_DETAIL_RE.test(text(rejectMessage)) ? text(rejectMessage) : "", at: when };
   }
   // 回傳 { key, params, detail } 或 null（不顯示）。key＝i18n 鍵；STATION_NOT_SET 有專用白話，其他用伺服器原因
   function startRejectNotice(record, { machineCode, orderNo, step, commandRows, now = new Date() } = {}) {

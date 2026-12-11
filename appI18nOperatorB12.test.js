@@ -63,7 +63,7 @@ test("core-produced sheet texts: zh unchanged, vi fully translated (no Chinese l
   assert.equal(display("第 2 道"), "Công đoạn 2");
   assert.equal(display("這台還掛 3 張別的單"), "Máy này còn gắn 3 lệnh khác");
   assert.match(display(core.dailyStartBlockedText(7)), /\(số lượng 7\)/);
-  assert.match(display("畫面資料（時間不明）顯示：舊 MES 已報 良品 5、不良 1"), /^Dữ liệu màn hình \(không rõ giờ\) hiển thị: MES cũ đã báo đạt 5, lỗi 1$/);
+  assert.match(display("最近一次同步（時間不明）顯示：舊 MES 已報 良品 5、不良 1"), /^Lần đồng bộ gần nhất \(không rõ giờ\) hiển thị: MES cũ đã báo đạt 5, lỗi 1$/);
   assert.equal(display("送出失敗：後端原文"), "Gửi thất bại: 後端原文");
   assert.equal(display("其他沒對照的中文"), "其他沒對照的中文");
   assert.equal(display("工廠已完成寫入"), "Nhà máy đã ghi xong");
@@ -73,7 +73,7 @@ test("core-produced sheet texts: zh unchanged, vi fully translated (no Chinese l
 test("source strings and matching logic untouched; only display sites translate", () => {
   const coreSrc = fs.readFileSync(path.join(root, "stationCommandCore.js"), "utf8");
   assert.ok(coreSrc.includes('title: type ? `確認${pauseAware(type, machineCode)}` : ""'));
-  assert.ok(coreSrc.includes('const DAILY_START_FIELD_LABEL = "機台目前加工數量（今日開工）";'));
+  assert.ok(coreSrc.includes('const DAILY_START_FIELD_LABEL = "機台目前加工數量（填機台螢幕上的總數）";'));
   assert.ok(app.includes('machtileSetStationReportBackgroundStatus("工廠已完成寫入"'));
   for (const site of [
     "escapeHtml(machtileDisplayText(model.title))",

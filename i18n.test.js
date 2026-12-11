@@ -98,3 +98,36 @@ test("locale files have matching keys and every Vietnamese entry is marked draft
     assert.ok(entry.value.length > 0);
   });
 });
+
+test("UI fix: preview-offline sentence exists in zh/vi and verdict wording has no engineer words", () => {
+  const i18n = freshI18n();
+  assert.equal(i18n.dictionaries["zh-Hant"].simple_report_preview_offline, "沒有網路，這筆還沒報進去，請再按一次。");
+  assert.ok(i18n.dictionaries.vi.simple_report_preview_offline.length > 10);
+  assert.doesNotMatch(i18n.dictionaries.vi.simple_report_preview_offline, /[一-鿿]/);
+  assert.ok(i18n.dictionaries["zh-Hant"].simple_block_receipt.includes("委外還沒收貨"));
+  const core = require("./stationReportCore.js");
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "stationReportCore.js"), "utf8");
+  assert.doesNotMatch(src.match(/const verdict = [^\n]*/)[0], /guard|舊 MES/);
+  assert.equal(core.operatorMessageKey("PREV_OUTSOURCE_NOT_RECEIVED"), "simple_block_receipt");
+});
+
+test("UI fix: offline banner and pool note have zh/vi and no engineering words", () => {
+  const i18n = freshI18n();
+  assert.equal(i18n.dictionaries["zh-Hant"].offline_banner, "網路斷線，畫面資料可能不是最新");
+  assert.doesNotMatch(i18n.dictionaries.vi.offline_banner, /[\u4e00-\u9fff]/);
+  for (const lang of ["zh-Hant", "vi"]) {
+    assert.doesNotMatch(i18n.dictionaries[lang].pool_note, /pilot|APS/);
+    assert.doesNotMatch(i18n.dictionaries[lang].station_cmd_legacy_status, /派工橋|cầu điều/);
+  }
+  assert.ok(i18n.dictionaries["zh-Hant"].op_notify_planner_suffix.includes("生管"));
+});
+
+test("UI fix: daily-start field says machine-screen total (no 今日) and has the one-line tip in zh/vi", () => {
+  const i18n = freshI18n();
+  assert.equal(i18n.dictionaries["zh-Hant"].op_daily_label, "機台目前加工數量（填機台螢幕上的總數）");
+  assert.doesNotMatch(i18n.dictionaries["zh-Hant"].op_daily_label, /今日/);
+  assert.doesNotMatch(i18n.dictionaries.vi.op_daily_label, /hôm nay/i);
+  assert.match(i18n.dictionaries["zh-Hant"].station_cmd_daily_tip, /這格只記錄，不會報工/);
+  assert.match(i18n.dictionaries.vi.station_cmd_daily_tip, /TỔNG/);
+  assert.doesNotMatch(i18n.dictionaries.vi.station_cmd_daily_tip, /[\u4e00-\u9fff]/);
+});

@@ -415,16 +415,16 @@
         !UUID_RE.test(String(id || "")) || !isPlainObject(result) || result.status !== "previewed" ||
         typeof result.allowed !== "boolean" || typeof result.hard !== "boolean" || !isPlainObject(legacy) || !isPlainObject(report) ||
         !isPlainObject(guard) || !isPlainObject(details) || !Number.isInteger(result.available)) {
-      throw new ContractError("PREVIEW_RESULT_INCOMPLETE", "預覽回傳的 guard 欄位不完整；已阻擋確認送出。");
+      throw new ContractError("PREVIEW_RESULT_INCOMPLETE", "預覽資料不完整；已擋下，沒有送出，請重新預覽。");
     }
     if (result.allowed !== (guard.code === "" || guard.code == null) ||
         (typeof guard.hard === "boolean" && guard.hard !== result.hard)) {
-      throw new ContractError("PREVIEW_RESULT_INCOMPLETE", "預覽 guard 判定不一致；已阻擋確認送出。");
+      throw new ContractError("PREVIEW_RESULT_INCOMPLETE", "預覽資料前後不一致；已擋下，沒有送出，請重新預覽。");
     }
     const guardCode = result.guard_code || guard.code || "";
     if (!result.allowed && (result.hard || !softRejectEnabled(guardCode, options))) {
       throw new ContractError(result.guard_code || guard.code || "PREVIEW_NOT_ALLOWED",
-        result.message || guard.message || "舊 MES guard 未允許此筆報工；已阻擋確認送出。");
+        result.message || guard.message || "這筆報工目前不能送出；已擋下，沒有送出。");
     }
     for (const key of valueFields) {
       const value = result[key];
@@ -436,10 +436,10 @@
         throw new ContractError("PREVIEW_RESULT_INCOMPLETE", `預覽 ${key} 格式不正確；已阻擋確認送出。`);
       }
       if (Object.prototype.hasOwnProperty.call(details, key) && details[key] !== value) {
-        throw new ContractError("PREVIEW_RESULT_MISMATCH", `預覽 ${key} 與舊 MES guard 明細不一致；已阻擋送出。`);
+        throw new ContractError("PREVIEW_RESULT_MISMATCH", `預覽 ${key} 與明細不一致；已擋下，沒有送出，請重新預覽。`);
       }
     }
-    if (!result.allowed && guardCode !== (guard.code || "")) throw new ContractError("PREVIEW_RESULT_MISMATCH", "預覽 guard code 不一致；已阻擋送出。");
+    if (!result.allowed && guardCode !== (guard.code || "")) throw new ContractError("PREVIEW_RESULT_MISMATCH", "預覽資料前後不一致；已擋下，沒有送出，請重新預覽。");
     return {
       source: "preview",
       preview_command_uuid: id,
@@ -460,15 +460,16 @@
         const result = row.preview_result;
         const guard = result?.legacy_snapshot?.report?.guard;
         if (!isPlainObject(result) || typeof result.allowed !== "boolean") {
-          return { kind: "preview-invalid", title: "預覽資料不完整", message: "缺少舊 MES guard verdict；已阻擋正式送出。" };
+          return { kind: "preview-invalid", title: "預覽資料不完整", message: "預覽資料不完整，無法確認數量能不能送；已擋下，沒有送出，請重新預覽。" };
         }
         const code = result.guard_code || guard?.code || "";
         const isPreviewSoft = result.allowed === false && result.hard === false && softRejectEnabled(code, options);
-        const verdict = result.allowed ? "舊 MES guard 允許目前數量繼續；尚未寫入舊 MES。" : "舊 MES guard 未允許目前數量；尚未寫入舊 MES。";
+        const verdict = result.allowed ? "數量可以送出，按送出才會記錄。" : "這個數量目前不能送出；尚未記錄。";
         return {
           kind: result.allowed ? "previewed" : isPreviewSoft ? "preview-soft" : "preview-blocked",
-          title: result.allowed ? "預覽完成・尚未報工" : isPreviewSoft ? "預覽需要明確確認" : "預覽遭 guard 阻擋",
+          title: result.allowed ? "預覽完成・尚未報工" : isPreviewSoft ? "預覽需要明確確認" : "預覽被擋下",
           message: [guardMessage(code, result.message || guard?.message, "報工條件需確認"), verdict].filter(Boolean).join(" "),
+          messageParts: [guardMessage(code, result.message || guard?.message, "報工條件需確認"), verdict].filter(Boolean),
           guardCode: code,
           guardLabel: GUARD_LABELS[code] || "報工條件需確認",
           previousIndex: Number(guard?.prev_index_sn) || null,
@@ -589,7 +590,7 @@
     const result = previewCommand?.preview_result;
     if (!isPlainObject(result) || result.allowed !== false || result.hard !== false ||
         (result.guard_code || result.legacy_snapshot?.report?.guard?.code) !== ack || !softRejectEnabled(ack, options)) {
-      throw new ContractError("INVALID_ACK", "只有預覽明確指出的軟性 guard 才能由使用者確認略過。");
+      throw new ContractError("INVALID_ACK", "只有預覽明確標示可以確認的提醒，才能由使用者確認略過。");
     }
     const snapshot = buildClientGuardSnapshot(previewCommand, options);
     const retry = retryWithAck({ ...previousArgs, p_report_note: reportNote || null, p_client_guard_snapshot: snapshot }, ack, nextCommandUuid, reportNote, options);
@@ -616,6 +617,7 @@
     REPORT_NOTE_REQUIRED: "simple_block_note_required",
     INVALID_REPORT_QTY: "simple_block_qty_invalid",
     REPORT_DISABLED: "simple_block_disabled",
+    PREV_OUTSOURCE_NOT_RECEIVED: "simple_block_receipt",
     PREV_OUTSOURCE_RECEIPT_REQUIRED: "simple_block_receipt",
     PREV_OUTSOURCE_RECEIPT_QTY_INVALID: "simple_block_receipt",
     PREV_OUTSOURCE_UNCONFIRMED: "simple_block_receipt",
