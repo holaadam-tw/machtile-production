@@ -232,6 +232,56 @@ const MACHTILE_DISPLAY_TEXT_KEYS = {
   "網路不穩，還不知道有沒有送到。按「重送」會用同一筆指令，不會重複開工／停工。": "op_cmd_net_uncertain",
   "登入已過期或沒有權限，請重新登入。": "op_cmd_login_expired",
   "送出失敗，請稍後再試或找生管。": "op_cmd_send_failed",
+  "這台還沒掛上工單，請找生管在 Factory 設定後再按開工。": "start_reject_station_not_set",
+  // B13：拒絕原因／標題（core 原字串不動，只在顯示點翻）
+  "只有管理員或經理可以改掛已停機工單。": "op_rej_replace_stopped_forbidden",
+  "機台必須先停機，才能改掛工單。": "op_rej_replace_stopped_not_stopped",
+  "這張單已有報工，請先處理。": "op_rej_replace_stopped_already_reported",
+  "舊 MES 這台現在不是這張工單（或不是這一道）。請找生管確認；App 不會幫你換單。": "op_rej_order_mismatch",
+  "舊 MES 這台還沒設定工單，請找生管。": "op_rej_station_not_set",
+  "舊 MES 這台還沒設定好作業員，請找生管。": "op_rej_operator_not_set",
+  "舊 MES 這台已經是開工中，不用再開工。": "op_rej_already_running",
+  "舊 MES 這台已經是停工中（或還沒開工），不用再停工。": "op_rej_already_stopped",
+  "工廠的機台服務沒有回應，請找生管確認舊 MES 狀態。": "op_rej_rms_unavailable",
+  "舊 MES 找不到這張單的排程資料，請找生管。": "op_rej_aps_sim_not_found",
+  "太久沒套用，舊 MES 沒動，請重按": "op_rej_stale_command",
+  "舊 MES 已經改了，但回報太晚；不要再按，請看機台電子紙或問生管核對": "op_rej_legacy_applied_late",
+  "這張單暫停中，請問生管": "op_rej_need_paused",
+  "這台的作業員名單太長，請生管先整理名單": "op_rej_operator_list_too_long",
+  "舊 MES 已經改了一部分，請看機台電子紙或問生管核對": "op_rej_legacy_partial_write",
+  "套用時機台上的單剛好被換了，舊 MES 已經改了，請問生管核對": "op_rej_order_changed_during_apply",
+  "主管已取消這筆；舊 MES 是否已改變不確定，請先看機台電子紙或問生管，再決定要不要重按": "op_rej_manual_released",
+  "超過 10 分鐘工廠都沒有接手，這次沒有生效（舊 MES 沒動）。要的話請重新按一次。": "op_rej_expired",
+  "舊 MES 有沒有改不確定，請先看機台電子紙或問生管核對，再決定要不要重按": "op_rej_outcome_unknown",
+  "工廠套用時出錯，舊 MES 有沒有改不確定，請先看機台電子紙或問生管核對，再決定要不要重按": "op_rej_internal_error",
+  "這一道還沒有報工數量，不能完工關站；請先報工": "op_rej_zero_reported",
+  "這次沒有關成（系統忙），可以再按一次": "op_rej_lock_timeout",
+  "這筆仍在生產中，沒有關站；請先停工再試。": "op_rej_still_running",
+  "這一道先前已經關站完成，不用再關。請重新整理畫面。": "op_rej_already_closed",
+  "管理員帳號還沒對應舊 MES 工號，請找 Claude 設定": "op_rej_admin_legacy_id_missing",
+  "管理員開工／停工尚未開放": "op_rej_admin_submit_disabled",
+  "管理員開工／暫停尚未開放": "op_rej_admin_submit_disabled_pause",
+  "舊 MES 這台已經是暫停中（或還沒開工），不用再暫停。": "op_rej_already_stopped_pause",
+  "這筆仍在生產中，沒有關站；請先暫停再試。": "op_rej_still_running_pause",
+  "已作廢": "op_rejt_stale_command",
+  "主管已取消": "op_rejt_manual_released",
+  "舊 MES 已改（回報太晚）": "op_rejt_legacy_applied_late",
+  "舊 MES 已改一部分": "op_rejt_legacy_partial_write",
+  "舊 MES 已改（單剛好被換）": "op_rejt_order_changed_during_apply",
+  "結果不確定": "op_rejt_outcome_unknown",
+  "先前已關站": "op_rejt_already_closed",
+  "舊 MES 沒有套用這次指令。": "op_rej_untouched",
+  "沒有完成，舊 MES 狀態請核對": "op_rej_unknown_text",
+  "結果待核對": "op_rejt_unknown",
+  "已過期": "op_rejt_expired",
+  "關站前請確認": "op_rejt_close_confirm",
+  "沒有開工": "op_rejt_no_start",
+  "沒有停工": "op_rejt_no_stop",
+  "沒有暫停": "op_rejt_no_pause",
+  "沒有關站": "op_rejt_no_close",
+  "沒有接下一道": "op_rejt_no_claim_next",
+  "已暫停": "op_cmd_done_pause",
+  "舊 MES 已暫停。": "op_cmd_old_pause",
 };
 // 帶數字／名字的句子：[正則, 字典鍵, 參數名們]
 const MACHTILE_DISPLAY_TEXT_PATTERNS = [
@@ -265,6 +315,10 @@ function machtileDisplayText(text) {
     return machtileTranslate(patternKey, params);
   }
   return value;
+}
+// 拒絕通知的參數（title／reason 是 core 的中文原句）逐個過字典
+function machtileDisplayParams(params) {
+  return Object.fromEntries(Object.entries(params || {}).map(([k, v]) => [k, typeof v === "string" ? machtileDisplayText(v) : v]));
 }
 document.getElementById("machtileLanguageSelect")?.addEventListener("change", (event) => {
   window.MachTileI18n?.setLanguage(event.currentTarget.value, { reload: true });
@@ -16973,7 +17027,7 @@ function machtileStationCmdParts(machine) {
     line = `<p class="station-cmd-status is-wait" data-station-cmd-status role="status">${escapeHtml(machtileStationCmdCore.pauseAware(pending.commandType, code) || machtileTranslate(machtileStopIsPause(code) ? "takeover_stop_title_pause" : "takeover_stop_title"))}：${escapeHtml(machtileDisplayText(view.title))}${view.late ? `　${escapeHtml(machtileDisplayText(view.text))}` : ""}${releaseNote ? `　（${escapeHtml(releaseNote.text)}）` : ""}</p>`;
   } else if (startReject && !(last && last.at > startReject.at)) {
     const notice = startReject.notice;
-    line = `<p class="station-cmd-status is-bad station-cmd-start-reject" data-station-cmd-status data-station-cmd-start-reject="${escapeHtml(notice.code || "")}" role="alert">${escapeHtml(notice.pendingClaimText || machtileTranslate(notice.key, notice.params))}${notice.detail ? `<small data-station-cmd-start-reject-detail>${escapeHtml(machtileTranslate("start_reject_detail", { detail: notice.detail }))}</small>` : ""}</p>`;
+    line = `<p class="station-cmd-status is-bad station-cmd-start-reject" data-station-cmd-status data-station-cmd-start-reject="${escapeHtml(notice.code || "")}" role="alert">${escapeHtml(notice.pendingClaimText || machtileTranslate(notice.key, machtileDisplayParams(notice.params)))}${notice.detail ? `<small data-station-cmd-start-reject-detail>${escapeHtml(machtileTranslate("start_reject_detail", { detail: notice.detail }))}</small>` : ""}</p>`;
   } else if (last) {
     line = `<p class="station-cmd-status is-${escapeHtml(last.view.tone)}" data-station-cmd-status role="status">${escapeHtml(machtileDisplayText(last.view.title))}${last.view.phase === "applied" ? "" : `：${escapeHtml(machtileDisplayText(last.view.text))}`}</p>`;
   }
