@@ -9185,7 +9185,52 @@ function machtileReportQtyJumpWarning(result = reportCounterCalculation(), order
   return quantity > remaining || quantity > estimate * 1.5 ? { quantity, remaining, estimate } : null;
 }
 
+// 打錯數字防護（方案甲）：員工自己按送出時，累計 > 工單量×1.5 且多 50 件以上才問一次。
+// 不依賴開工時間／工時；背景預覽、晚間收尾、切換視角（管理員預覽）不會走到這裡。
+function machtileQtySanityWarning(parts = {}, order = selectedOrder) {
+  if (config.enableQtySanityConfirm === false || machtileViewAsActive()) return null;
+  return window.MachTileReportCounterCore.qtySanity({ orderQty: order?.total, ...parts });
+}
+
+function machtileSingleQtySanityWarning(result = reportCounterCalculation(), order = selectedOrder) {
+  if (!["noon", "finish"].includes(activeReportType) || !result?.valid) return null;
+  if (reportTotalState.status !== "ready" || reportTotalState.processId !== String(order?.processId || "")) return null;
+  return machtileQtySanityWarning({
+    reported: reportTotalState.reported,
+    failReported: reportTotalState.failReported,
+    good: result.delta,
+    bad: $("#defectQty")?.value,
+  }, order);
+}
+
+function machtileConfirmQtySanity(warning) {
+  return window.confirm(machtileTranslate("report_qty_sanity_confirm", { total: warning.total, after: warning.after }));
+}
+
+// 員工在本地「離譜數量確認」按確定後，這次送出（預覽＋正式）預帶 EXCEEDS_ORDER_QTY，
+// 伺服器開了 ReportFirstStepOverrunSanityEnabled 也不會再問第二次。只記「這個工序＋這組良品／不良」，
+// 數字一改就不帶；沒跳確認（旗標關、沒離譜、切換視角）一律清掉。其他 ack 碼不受影響。
+const machtileQtySanityAcked = new Map();
+function machtileQtySanityRecord(order, good, bad, confirmed) {
+  const key = String(order?.processId || "");
+  if (!key) return;
+  if (confirmed) machtileQtySanityAcked.set(key, { good: Number(good), bad: Number(bad) || 0 });
+  else machtileQtySanityAcked.delete(key);
+}
+function machtileQtySanityAcks(order, good, bad) {
+  const entry = machtileQtySanityAcked.get(String(order?.processId || ""));
+  return entry && entry.good === Number(good) && entry.bad === (Number(bad) || 0) ? ["EXCEEDS_ORDER_QTY"] : [];
+}
+
 function machtileConfirmReportQtyJump(result = reportCounterCalculation()) {
+  // 離譜時只跳這一次（含「這次加很多件」也成立時只跳這個），不連跳兩次。
+  const sanity = machtileSingleQtySanityWarning(result);
+  if (sanity) {
+    const confirmed = machtileConfirmQtySanity(sanity);
+    machtileQtySanityRecord(selectedOrder, result.delta, $("#defectQty")?.value, confirmed);
+    return confirmed;
+  }
+  machtileQtySanityRecord(selectedOrder, 0, 0, false);
   const warning = machtileReportQtyJumpWarning(result);
   return !warning || window.confirm(machtileTranslate("report_qty_jump_confirm", { quantity: warning.quantity }));
 }
@@ -29706,7 +29751,7 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
       }
     }
     const form = { ...context, goodQty: row.good, failQty: row.bad, failReasonCode: row.failReasonCode || null,
-      reportNote: flow.singleReport?.reportNote ?? row.reportNote ?? null, acks: [], clientGuardSnapshot: null,
+      reportNote: flow.singleReport?.reportNote ?? row.reportNote ?? null, acks: machtileQtySanityAcks(order, row.good, row.bad), clientGuardSnapshot: null,
       outsourceReceiptDialogEnabled: machtileOutsourceReceiptDialogEnabled(),
       reportCounterMetaRpcEnabled: config.reportCounterMetaRpcEnabled === true,
       reportCounterMeta: flow.singleReport?.reportCounterMeta ?? null };
@@ -29942,7 +29987,7 @@ async function machtileStationReportSubmitFinal(code, options = {}) {
     const receiptEnabled = machtileOutsourceReceiptDialogEnabled();
     const receipt = receiptEnabled ? core.confirmedPreviewReceipt(flow.args, flow.preview) : null;
     args = core.buildSubmitArgs({ ...context, goodQty: row.good, failQty: row.bad, failReasonCode: row.failReasonCode || null,
-      reportNote: flow.singleReport?.reportNote ?? row.reportNote ?? null, acks: [], clientGuardSnapshot: snapshot,
+      reportNote: flow.singleReport?.reportNote ?? row.reportNote ?? null, acks: machtileQtySanityAcks(order, row.good, row.bad), clientGuardSnapshot: snapshot,
       outsourceReceiptDialogEnabled: receiptEnabled,
       previousOutsourceReceiptQty: receipt?.previousOutsourceReceiptQty ?? null,
       expectedDoc4Fingerprint: receipt?.expectedDoc4Fingerprint ?? null,
@@ -30969,6 +31014,20 @@ async function machtileSubmitBatchReport() {
       machtileBatchState.formError = machtileTranslate("report_total_unavailable");
       machtileRenderBatchReport();
       return;
+    }
+  }
+  if (mode !== "dailyStart") {
+    for (const { model, v } of toSend) {
+      const processId = String(model.order?.processId || "");
+      const sanity = machtileQtySanityWarning({
+        reported: machtileBatchState.freshReportedByProcess.get(processId),
+        failReported: machtileBatchState.freshFailReportedByProcess.get(processId),
+        good: v.good,
+        bad: v.bad,
+      }, model.order);
+      const confirmed = sanity ? machtileConfirmQtySanity(sanity) : false;
+      machtileQtySanityRecord(model.order, v.good, v.bad, confirmed);
+      if (sanity && !confirmed) return;
     }
   }
   const summary = toSend.map(({ model, v }) => {

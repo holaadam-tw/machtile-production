@@ -125,6 +125,8 @@ window.MACHTILE_CONFIG = {
   reportBackgroundPreviewEnabled: true,
   reportCounterMetaRpcEnabled: false,
   reportQtyJumpWarnEnabled: true,
+  // 打錯數字防護：累計 > 工單量×1.5 且多 50 件以上，送出前問一次；改 false 一行關閉。
+  enableQtySanityConfirm: true,
   homeOvertimeCardEnabled: true,
   overtimeStartCardEnabled: false,
   pickStartFlowMachines: ["A01", "A02", "A03", "A04", "A05"],

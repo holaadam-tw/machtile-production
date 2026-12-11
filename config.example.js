@@ -70,6 +70,8 @@ window.MACHTILE_CONFIG = {
   outsourceReceiptDialogEnabled: false,
   enableMissingDoc4DeferAck: false,
   reportQtyJumpWarnEnabled: false,
+  // 打錯數字防護：累計 > 工單量×1.5 且多 50 件以上，送出前問一次；改 false 一行關閉。
+  enableQtySanityConfirm: true,
   homeOvertimeCardEnabled: false,
   overtimeStartCardEnabled: false,
   // HMC 卡片六盤料號推算；關閉時不讀固定工件資料、不改卡片 DOM。
