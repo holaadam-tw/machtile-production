@@ -65,6 +65,8 @@ const config = {
   // 選工單／開工分開（owner 2026-10-26）：機台代號陣列；["*"]＝全部。預設全關＝卡片跟以前一樣。
   enablePickStartFlow: false,
   pickStartFlowMachines: [],
+  // 暫停接回（B03–B06）：只讓「雲端 paused」的工序在名單內機台留在卡片上、出「開工（接回）／完工」；不開選工單、不開接手。空陣列＝跟以前完全一樣。
+  pausedResumeMachines: [],
   // 派工池接單機台 allowlist。預設全關；首波核准值 ["A01", "A03"] 由部署旗標同步開啟。
   dispatchPoolMachines: [],
   // 多工站明確名單；machines view 尚無 Station_Type/station_mode，空陣列即全部按 single 處理。
@@ -11945,12 +11947,22 @@ function machtileAssignedCardProcess(row, existingOrders = null) {
 function machtilePickStartAnyEnabled() {
   return config.enablePickStartFlow === true && Array.isArray(config.pickStartFlowMachines) && config.pickStartFlowMachines.length > 0;
 }
+function machtilePausedResumeAnyEnabled() {
+  return Array.isArray(config.pausedResumeMachines) && config.pausedResumeMachines.length > 0;
+}
+function machtilePausedResumeEnabled(code) {
+  return Boolean((typeof window === "undefined" ? null : window.MachTileTakeoverCore)?.enabledForMachine(true, config.pausedResumeMachines, code));
+}
+// 雲端 paused 的工序要不要留在這台卡片上／freshCheck 要不要放行：選工單開工流程的機台，或暫停接回名單的機台。
+function machtileAllowPausedFor(code) {
+  return machtilePickStartEnabled(code) || machtilePausedResumeEnabled(code);
+}
 function machtileCardOpenProcessStatuses(machineCode) {
   const base = ["pending", "running", "abnormal", "waiting_inspection"];
-  return machtilePickStartEnabled(machineCode) ? [...base, "paused"] : base;
+  return machtileAllowPausedFor(machineCode) ? [...base, "paused"] : base;
 }
 function machtileCardProcessStatusFilter() {
-  return machtilePickStartAnyEnabled() ? "pending,running,abnormal,waiting_inspection,paused" : "pending,running,abnormal,waiting_inspection";
+  return (machtilePickStartAnyEnabled() || machtilePausedResumeAnyEnabled()) ? "pending,running,abnormal,waiting_inspection,paused" : "pending,running,abnormal,waiting_inspection";
 }
 
 // stage（選填）＝輕量更新的暫存物件（{ workOrders: 暫存新 workOrders, … }）：讀到 stage.assignedCardOrders／
@@ -16885,7 +16897,10 @@ function machtileStationCmdParts(machine) {
   if (instantStartTimedOut) delete machtileInstantStartPending[code];
   // 選工單／開工分開：旗標開＋站別指令閘門過（沒掛單也算）才改成依階段出按鈕
   const pickActive = Boolean(machtileTakeoverCore) && machtilePickStartEnabled(code) && (gate.ok || gate.reason === "no_order");
-  const pickPhase = pickActive ? machtilePickStartPhase(machine, gate.ok ? order : null) : "";
+  // 暫停接回（不開選工單／接手）：名單內機台、工序已是 paused（或本機剛停工 applied）才改成「開工＋完工」；其他狀態一律走原本按鈕
+  const pausedResumePhase = !pickActive && gate.ok && machtileTakeoverCore && machtilePausedResumeEnabled(code) && machtilePickStartPhase(machine, order) === "stopped"
+    && (String(order?.processStatus || "").toLowerCase() === "paused" || (machtilePickStartLocal[code]?.type === "stop" && String(machtilePickStartLocal[code].orderNo || "") === String(order?.id || "") && Number(machtilePickStartLocal[code].step) === Number(order?.stationStep))) ? "stopped" : "";
+  const pickPhase = pickActive ? machtilePickStartPhase(machine, gate.ok ? order : null) : pausedResumePhase;
   const poolClaim = machtilePoolClaimContext(code, order);
   // 有一筆在等（例：重新整理後、卡片換了單）也要顯示，按鈕才有理由鎖住
   if (!gate.ok && !pickActive && !(pending && machtileStationCmdActiveFor(code))) return none;
@@ -17106,7 +17121,7 @@ async function machtileStationCmdOpen(type, code, returnFocus) {
     (async () => {
       try {
         const rows = await supabaseFetch(`work_order_processes?select=id,process_order,process_name,status,off_station_at,qty_completed,work_orders!inner(work_order_no,part_no,part_name,status),machines!work_order_processes_machine_id_fkey(machine_code)&id=eq.${encodeURIComponent(order.processId)}`);
-        fresh = core.freshCheck({ order, machineCode: code, row: Array.isArray(rows) ? rows[0] : null, ...(machtilePickStartEnabled(code) ? { allowPaused: true } : {}) });
+        fresh = core.freshCheck({ order, machineCode: code, row: Array.isArray(rows) ? rows[0] : null, ...(machtileAllowPausedFor(code) ? { allowPaused: true } : {}) });
       } catch (error) {
         console.warn("station command: work_order_processes re-read failed", error);
         fresh = { ok: false, reason: "read_failed", text: "讀不到最新的工單資料，請重新整理畫面再按。" };
@@ -30384,7 +30399,7 @@ async function machtileBatchSendStationCommand(code, type, retryPending = null) 
     if (!choice.eligible) throw new Error(choice.reason);
   }
   const rows = await supabaseFetch(`work_order_processes?select=id,process_order,process_name,status,off_station_at,work_orders!inner(work_order_no,part_no,part_name,status),machines!work_order_processes_machine_id_fkey(machine_code)&id=eq.${encodeURIComponent(order.processId)}`);
-  const fresh = core.freshCheck({ order, machineCode: code, row: Array.isArray(rows) ? rows[0] : null, ...(machtilePickStartEnabled(code) ? { allowPaused: true } : {}) });
+  const fresh = core.freshCheck({ order, machineCode: code, row: Array.isArray(rows) ? rows[0] : null, ...(machtileAllowPausedFor(code) ? { allowPaused: true } : {}) });
   if (!fresh.ok) throw new Error(fresh.text);
   const uuid = retryPending ? retryPending.commandUuid : core.newUuid(window.crypto);
   const startedAt = retryPending ? retryPending.startedAt : Date.now();

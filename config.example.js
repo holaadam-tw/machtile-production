@@ -82,6 +82,8 @@ window.MACHTILE_CONFIG = {
   hmcNoOrderMergeMachines: ["B01", "B02"],
   hmcPalletMap: {},
   pickStartFlowMachines: [],
+  // 暫停接回（只收雲端 paused 的工序、出「開工／完工」；不開選工單／接手）。空陣列＝跟以前一樣。
+  pausedResumeMachines: [],
   finishClaimStartComboMachines: [],
   enableShortCompletion: false,
   enableOverPreviousReasonPrompt: false,
