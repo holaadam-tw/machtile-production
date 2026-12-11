@@ -1,5 +1,5 @@
 // 上方列「更新」鈕白字落在淡黃底（var(--primary) 沒定義→背景透明）：改深琥珀底後對比要 >= 4.5。
-// 只載入 index.html＋styles.css（對外請求全部攔截），不啟動 app 流程。旗標關（無 is-topbar）的卡片樣式不變。
+// 只載入 index.html＋styles.css（對外請求全部攔截），不啟動 app 流程。旗標關（無 is-topbar）的卡片按鈕用 --brand-blue。
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
@@ -35,10 +35,11 @@ for (const width of [768, 820]) {
   const page = await context.newPage();
   await page.goto(origin + "/", { waitUntil: "domcontentloaded" });
   const read = () => page.evaluate(() => { const b = document.querySelector("#appUpdateButton"); const c = getComputedStyle(b); return { bg: c.backgroundColor, color: c.color, pill: getComputedStyle(document.querySelector("#appUpdateCard")).backgroundColor }; });
-  // 旗標關：維持原樣（背景沒變、不在上方列）
+  // 旗標關：預設卡片按鈕（藍底白字）
   await page.evaluate(() => { document.querySelector("#appUpdateCard").hidden = false; });
   const off = await read();
-  assert.equal(off.bg, "rgba(0, 0, 0, 0)", `${width} 旗標關卡片按鈕樣式不變（沿用原本）`);
+  assert.equal(off.bg, "rgb(0, 103, 255)", `${width} 旗標關卡片按鈕改用 --brand-blue（原 --primary 未定義＝透明）`);
+  assert.ok(contrast(rgb(off.color), rgb(off.bg)) >= 4.5, `${width} 旗標關白字／藍底對比要 >= 4.5`);
   // 旗標開（上方列）：深底白字
   await page.evaluate(() => { const card = document.querySelector("#appUpdateCard"); card.classList.add("is-topbar"); document.querySelector(".topbar")?.append(card); });
   const on = await read();
