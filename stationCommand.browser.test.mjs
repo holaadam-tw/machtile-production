@@ -3601,6 +3601,80 @@ console.log("\n== 390px：Realtime 旗標開（fake）→ terminal 立即處理�
   await context.close();
 }
 
+console.log("\n== 390px：暫停接回（pausedResumeMachines＝B03）：B03 雲端 paused → 重新整理後卡片出「開工＋完工」，按開工接回；A01 不變 ==");
+{
+  const B03_WO = "XX01202606300001";
+  const cfg = 'stationCommandMachines: ["A01", "A04", "B03", "B04"], enableFinishButton: true, pausedResumeMachines: ["B03"],';
+  const be = makeBackend({ procStatus: { [B03_WO]: "paused", XX01202609020008: "paused" } });
+  const { context, page, errors } = await newPage(browser, "phone", { backend: be, configExtra: cfg });
+  const b03 = cardOf(page, "B03");
+  ok((be.listQueries || []).some((query) => query.includes("status=in.(pending,running,abnormal,waiting_inspection,paused)")), "名單非空 → 卡片工序查詢含 paused");
+  ok(await page.evaluate((wo) => machtileCardOrderForMachine("B03")?.id === wo, B03_WO), "B03 paused 的工序留在卡片上（沒有變成「無工單指派中」）");
+  ok(await b03.locator('[data-station-cmd="start"]').count() === 1 && !(await b03.locator('[data-station-cmd="start"]').isDisabled()), "B03 paused → 有「開工」（接回）");
+  ok(await b03.locator('[data-station-cmd="stop"], .machine-report-button, [data-pick-order-open], [data-card-select-open], [data-card-pool-open], .pool-replace-stopped-action').count() === 0, "B03 paused → 沒有暫停、報工、選工單、改掛、接手入口");
+  const fin = b03.locator(".machine-finish-button");
+  ok(await fin.count() === 1 && !(await fin.isDisabled()) && await fin.getAttribute("data-open-report-type") === "finish", "B03 paused → 有「完工」（原本的完工入口）");
+  await page.screenshot({ path: path.join(outDir, "phone-b03-paused-resume.png") });
+  // A01 不在名單、選工單旗標也沒開 → 跟以前一樣：paused 的卡不顯示（沒有開工／完工）
+  ok(await page.evaluate(() => machtileCardOrderForMachine("A01")?.id !== "XX01202609020008"), "A01（不在名單）paused 的工序仍不出現在卡片（行為不變）");
+  ok(await cardOf(page, "A01").locator('[data-station-cmd="start"], .machine-finish-button').count() === 0, "A01（不在名單）沒有開工／完工");
+  be.mode = "applied";
+  await b03.locator('[data-station-cmd="start"]').click();
+  await sheet(page).locator("[data-station-cmd-confirm]:not([disabled])").waitFor();
+  if (await sheet(page).locator("[data-station-cmd-daily-qty]").count()) await sheet(page).locator("[data-station-cmd-daily-qty]").fill("1");
+  await sheet(page).locator("[data-station-cmd-confirm]").click();
+  await sheet(page).locator('[data-station-cmd-result="applied"]').waitFor({ timeout: 15000 });
+  await sheet(page).locator("[data-station-cmd-close]").click();
+  const resume = { ...(be.submits.at(-1) || {}) };
+  ok(stationCore.isUuid(resume.p_command_uuid) && resume.p_command_type === "start" && resume.p_machine_code === "B03" && resume.p_expected_order_no === B03_WO
+    && resume.p_expected_index_sn === 3 && resume.p_manufacture_ii_id === "C011E0ZE2YZJ", "B03 按開工 → 送一般 start 指令（含 ManufactureII Id）", JSON.stringify(resume));
+  ok(await b03.locator('[data-station-cmd="stop"]').count() === 1 && await b03.locator(".machine-report-button").count() === 1,
+    "接回 applied → B03 回到 running 的原本按鈕（報工、開工、暫停、完工）");
+  ok(await b03.locator('[data-pick-order-open]').count() === 0, "接回後仍沒有選工單入口");
+  // 完工：paused 狀態重載後按完工 → 原本完工畫面
+  await page.evaluate(() => { machtilePickStartLocal.B03 = undefined; delete machtilePickStartLocal.B03; });
+  const be2 = makeBackend({ procStatus: { [B03_WO]: "paused" } });
+  const second = await newPage(browser, "phone", { backend: be2, configExtra: cfg });
+  await cardOf(second.page, "B03").locator(".machine-finish-button").click();
+  await second.page.locator("#finishSheet").waitFor({ state: "visible", timeout: 10000 });
+  ok(await second.page.locator("#finishSheet").isVisible() && be2.submits.length === 0, "B03 paused 按完工 → 打開原本完工畫面（還沒送任何指令）");
+  ok(realErrors(second.errors).length === 0, "B03 paused 完工路徑沒有 JS 錯誤", realErrors(second.errors).join(" | "));
+  await second.context.close();
+  // B03 running（雲端）→ 名單開了也跟以前一樣：報工｜暫停｜完工
+  const be3 = makeBackend({ procStatus: { [B03_WO]: "running" } });
+  const third = await newPage(browser, "phone", { backend: be3, configExtra: cfg });
+  const t03 = cardOf(third.page, "B03");
+  ok(await t03.locator('[data-station-cmd="stop"]').count() === 1 && await t03.locator('[data-pick-order-open]').count() === 0, "B03 running → 仍是暫停鈕、沒有選工單");
+  await third.context.close();
+  ok(realErrors(errors).length === 0, "暫停接回沒有 JS 錯誤", realErrors(errors).join(" | "));
+  await context.close();
+}
+
+console.log("\n== 1440px：暫停接回名單為空 → 查詢與卡片跟 origin/main 一字不差（B03 雲端 paused） ==");
+{
+  const cfg = 'stationCommandMachines: ["A01", "A04", "B03"], enableFinishButton: true, pausedResumeMachines: [],';
+  const procStatus = { XX01202606300001: "paused" };
+  let baseline = null;
+  if (baselineAvailable) {
+    const bbe = makeBackend({ procStatus });
+    const b = await newPage(browser, "desktop", { backend: bbe, baseline: true, configExtra: cfg });
+    baseline = { grid: await gridHtml(b.page), actions: await b.page.locator("#workOrderGrid .machine-tile-actions").evaluateAll((xs) => xs.map((x) => x.innerHTML.replace(/\s+/g, " ").split("/__baseline/").join("/"))), queries: bbe.listQueries || [] };
+    await b.context.close();
+  }
+  const be = makeBackend({ procStatus });
+  const { context, page, errors } = await newPage(browser, "desktop", { backend: be, configExtra: cfg });
+  ok((be.listQueries || []).length > 0 && be.listQueries.every((query) => query.includes("status=in.(pending,running,abnormal,waiting_inspection)&")), "名單空 → 卡片工序查詢不含 paused（跟以前同一串）", (be.listQueries || [])[0]);
+  if (baseline) {
+    const g = await gridHtml(page);
+    ok(g === baseline.grid, "名單空＋paused → 卡片 HTML 跟 origin/main 一字不差", firstDiff(g, baseline.grid));
+    const actions = await page.locator("#workOrderGrid .machine-tile-actions").evaluateAll((xs) => xs.map((x) => x.innerHTML.replace(/\s+/g, " ")));
+    ok(JSON.stringify(actions) === JSON.stringify(baseline.actions), "名單空＋paused → 底部按鈕列跟 origin/main 一字不差", firstDiff(JSON.stringify(actions), JSON.stringify(baseline.actions)));
+  } else { skip += 2; console.log("  SKIP 讀不到 origin/main，略過一字不差比對"); }
+  ok(await cardOf(page, "B03").locator('[data-station-cmd="start"]').count() === 0, "名單空 → B03 paused 沒有開工鍵（維持現況）");
+  ok(realErrors(errors).length === 0, "名單空沒有 JS 錯誤", realErrors(errors).join(" | "));
+  await context.close();
+}
+
 await browser.close();
 server.close();
 

@@ -128,6 +128,8 @@ window.MACHTILE_CONFIG = {
   homeOvertimeCardEnabled: true,
   overtimeStartCardEnabled: false,
   pickStartFlowMachines: ["A01", "A02", "A03", "A04", "A05"],
+  // 暫停接回（只收雲端 paused 的工序、出「開工／完工」；不開選工單／接手）。空陣列＝跟以前一樣。
+  pausedResumeMachines: ["B03", "B04", "B05", "B06"],
   inspectionLinkBaseUrl: "https://holaadam-tw.github.io/I-Reporter/",
   // Stage-2 智慧報工獨立開關；預設關，關時批次報工沿用既有流程且不讀雲端防呆設定。
   enableStationReport: true,

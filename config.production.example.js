@@ -34,6 +34,8 @@ window.MACHTILE_CONFIG = {
   homeOvertimeCardEnabled: false,
   overtimeStartCardEnabled: false,
   pickStartFlowMachines: [],
+  // 暫停接回（只收雲端 paused 的工序、出「開工／完工」；不開選工單／接手）。空陣列＝跟以前一樣。
+  pausedResumeMachines: [],
   // Strict mode: app-level login gate before any route; planner/supervisor/
   // station accounts per Gate P P_AUTH_MODEL=AllAuthenticated.
   authMode: "strict",
