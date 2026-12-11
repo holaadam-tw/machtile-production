@@ -198,6 +198,7 @@ const MACHTILE_DISPLAY_TEXT_KEYS = {
   "確認停工": "op_cmd_confirm_stop",
   "確認暫停": "op_cmd_confirm_pause",
   "確認關站": "op_cmd_confirm_close",
+  "機台數字比系統少，請確認是這張單的數字": "takeover_stop_total_below_baseline",
   "確認接下一道": "op_cmd_confirm_claim_next",
   "現在做的不是這張？請找生管在舊 MES 換單。App 第一階段不會幫你換單。": "op_cmd_not_this_order",
   "你不在機台旁，請先確認現場狀況": "op_cmd_admin_line2",
@@ -355,6 +356,19 @@ function machtileApplyReportFormTranslations() {
   text("#reportCounterPreview", "report_form_counter_initial");
   machtileSetReportFormDirectText('label[for="reportCounterManualBaseline"]', "report_form_manual_baseline");
   text("#defectQtyLabelText", "report_form_defect_qty");
+  // 開工頁殘留中文（必填／選填／分／秒／相機）：中文模式字面不變
+  text('label[for="workTotalQty"] small', "required");
+  text('label[for="cycleMinutes"] small', "required");
+  text('label[for="programUpload"] small', "optional");
+  text('label[for="startPhoto"] small', "required");
+  machtileSetReportFormDirectText('label[for="startPhoto"]', "op_start_photo_label");
+  const cycleSpans = document.querySelectorAll(".cycle-inputs > span");
+  if (cycleSpans[0]) cycleSpans[0].textContent = machtileTranslate("op_unit_minute");
+  if (cycleSpans[1]) cycleSpans[1].textContent = machtileTranslate("op_unit_second_per_piece");
+  const cycleMin = document.getElementById("cycleMinutes");
+  if (cycleMin) { cycleMin.placeholder = machtileTranslate("op_unit_minute"); cycleMin.setAttribute("aria-label", `Cycle time ${machtileTranslate("op_unit_minute")}`); }
+  const cycleSec = document.getElementById("cycleSeconds");
+  if (cycleSec) { cycleSec.placeholder = machtileTranslate("op_unit_second"); cycleSec.setAttribute("aria-label", `Cycle time ${machtileTranslate("op_unit_second")}`); }
   // 4:30 檢查（舊流程）區塊：中文字面不變，只在越文模式換字
   machtileSetReportFormDirectText('[data-report-section="afternoonCheck"] .checklist-card strong', "op_afternoon_checklist");
   machtileSetReportFormDirectText('label:has(#pmToolCheck)', "op_pm_tool_ok");
@@ -9192,7 +9206,7 @@ function updateReportCounterPreview() {
     if (reportTotalState.status !== "ready") { preview.textContent = machtileTranslate("report_total_unavailable"); preview.classList.add("is-error"); return; }
     preview.textContent = result.valid
       ? machtileTranslate(Number(result.backfill) > 0 ? "report_total_preview" : "report_total_preview_plain", { reported: result.baseline, total: result.total, add: result.added, good: result.delta, fail: result.fail, backfill: result.backfill })
-      : result.message;
+      : machtileDisplayText(result.message);
     preview.classList.toggle("is-error", !result.valid);
     machtileRenderSingleStationReport();
     return;
@@ -9296,7 +9310,7 @@ function updateNoonAdvice() {
   const profile = getProgramProfile(selectedOrder);
   const noonTarget = reportDailyCapacity(profile?.pureCycleSec, 210);
   if (!noonTarget) {
-    advice.textContent = "尚未建立 cycle time 基準，主管需用人工判斷是否加班。";
+    advice.textContent = machtileTranslate("op_noon_no_cycle_baseline");
     return;
   }
   const delta = completed - noonTarget;
@@ -9460,7 +9474,7 @@ function validateReportForm(type) {
     if (type !== "finish" && reportCounterBaselineState.status === "loading") return machtileTranslate("report_validation_baseline_loading");
     if (type !== "finish" && reportCounterBaselineState.status === "error") return machtileTranslate("report_validation_baseline_unavailable");
     const result = reportCounterCalculation();
-    if (!result.valid) return result.message;
+    if (!result.valid) return machtileDisplayText(result.message);
     if (config.reportTotalSemanticsEnabled === true && type === "noon" && result.delta === 0 && !(Number(result.fail) > 0)) return machtileTranslate("counter_zero_report");
   }
   if (type === "afternoonCheck" && machtileUsesLegacyAfternoonCheck(selectedOrder)) {
@@ -29005,7 +29019,7 @@ function machtileApplySimpleReportChrome() {
   if (String(rawTotal).trim() === "" || counter?.code === "CURRENT_REQUIRED") {
     hintHtml = `<span class="simple-report-hint-wait">${escapeHtml(machtileTranslate("simple_report_hint_waiting"))}</span>`;
   } else if (!counter?.valid) {
-    const message = counter?.message || (counter?.code === "BASELINE_REQUIRED" ? machtileTranslate("counter_baseline_required") : machtileTranslate("simple_report_hint_invalid"));
+    const message = machtileDisplayText(counter?.message) || (counter?.code === "BASELINE_REQUIRED" ? machtileTranslate("counter_baseline_required") : machtileTranslate("simple_report_hint_invalid"));
     hintHtml = `<span class="simple-report-hint-error">${escapeHtml(message)}</span>`;
   } else {
     const good = machtileSimpleReportNumber(counter.good, counter.goodQty, counter.delta);
@@ -29629,7 +29643,7 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
       const counterResult = config.reportTotalSemanticsEnabled === true ? reportCounterCalculation() : null;
       if (counterResult) {
         // 剛重讀的已報良品／不良可能跟上次畫面不同：照最新值重算一次，送出的良品必須就是這次算出的 delta
-        if (!counterResult.valid) { block(counterResult.message); return; }
+        if (!counterResult.valid) { block(machtileDisplayText(counterResult.message)); return; }
         const freshValidation = validateReportForm(activeReportType);
         if (freshValidation) { block(freshValidation); return; }
         machtileSyncSingleStationReportRow();
@@ -30655,7 +30669,7 @@ function machtileBatchPreviewText(simple, model, translated) {
   if (simple.empty) return machtileTranslate("batch_added_waiting");
   if (simple.belowReported) return machtileTranslate("batch_total_below_reported", { reported: simple.reported });
   if (config.reportTotalSemanticsEnabled === true && model?.counter) {
-    if (!model.counter.valid) return model.counter.message;
+    if (!model.counter.valid) return machtileDisplayText(model.counter.message);
     return machtileTranslate("batch_added_split", { good: model.counter.delta, fail: model.counter.fail });
   }
   return machtileTranslate("batch_added_qty", { quantity: simple.added ?? "—" });

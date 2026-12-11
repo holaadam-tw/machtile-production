@@ -1069,6 +1069,12 @@
       op_cmd_send_failed_prefix: "送出失敗：",
       op_pm_abnormal_note_ph: "例如：刀具磨耗偏快，已通知主管確認",
       op_report_type_aria: "回報類型",
+      op_report_abnormal_btn: "回報異常",
+      op_noon_no_cycle_baseline: "尚未建立 cycle time 基準，主管需用人工判斷是否加班。",
+      op_start_photo_label: "開啟相機拍開工照片",
+      op_unit_minute: "分",
+      op_unit_second: "秒",
+      op_unit_second_per_piece: "秒 / 件",
       op_rej_replace_stopped_forbidden: "只有管理員或經理可以改掛已停機工單。",
       op_rej_replace_stopped_not_stopped: "機台必須先停機，才能改掛工單。",
       op_rej_replace_stopped_already_reported: "這張單已有報工，請先處理。",
@@ -2222,6 +2228,12 @@
       op_rejt_no_claim_next: "Không nhận được công đoạn tiếp theo", // _draft
       op_cmd_done_pause: "Đã tạm dừng", // _draft
       op_cmd_old_pause: "MES cũ đã tạm dừng.", // _draft
+      op_report_abnormal_btn: "Báo bất thường", // _draft
+      op_noon_no_cycle_baseline: "Chưa có mốc cycle time; quản lý cần tự đánh giá có tăng ca hay không.", // _draft
+      op_start_photo_label: "Mở camera chụp ảnh bắt đầu", // _draft
+      op_unit_minute: "phút", // _draft
+      op_unit_second: "giây", // _draft
+      op_unit_second_per_piece: "giây / cái", // _draft
     }
   };
 
