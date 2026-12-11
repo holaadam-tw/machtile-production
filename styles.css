@@ -9876,8 +9876,10 @@ body.report-work-route-mode .machtile-route-brand-bar {
   .ai-support-fab {
     right: 0;
     bottom: 132px;
-    min-height: 32px;
-    padding: 0 10px 0 12px;
+    min-height: 28px;
+    padding: 0 6px 0 8px;
+    font-size: 11px;
+    opacity: 0.6;
   }
 
   .ai-support-panel {
@@ -13545,6 +13547,7 @@ body.finish-sheet-mode #reportForm .submit-report::first-line { font-weight: 900
 /* 2026-10-08 owner「按開工時順便填計數器數字」：作業員、今天這道還沒記今日開工時，確認卡多一格必填數量 */
 .station-cmd-daily { display: grid; gap: 6px; margin-top: 12px; padding: 12px; border: 2px solid var(--green-strong); border-radius: var(--radius); background: var(--green-soft); }
 .station-cmd-daily label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 18px; font-weight: 800; }
+@media (max-width: 480px) { .station-cmd-daily label { font-size: 16px; text-wrap: balance; } }
 .station-cmd-daily label small { padding: 1px 8px; border-radius: 999px; background: #b42318; color: #fff; font-size: 12px; font-weight: 800; }
 .station-cmd-daily input { width: 100%; min-height: 56px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; color: #111; font-size: 28px; font-weight: 800; }
 .station-cmd-daily input[aria-invalid="true"] { border-color: #b42318; outline: 2px solid #b42318; }
