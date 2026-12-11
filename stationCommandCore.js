@@ -191,7 +191,7 @@
     return requestedType === "dailyStart" && !dailyStartReportVisible(flag, machineCode) ? "noon" : requestedType;
   }
 
-  // 舊 MES 多工站（ManufactureII，B01–B06）。第 1 階段派工橋還沒把 ManufactureII.Id 同步上來，
+  // 舊 MES 多工站（ManufactureII，B01–B07）。第 1 階段派工橋還沒把 ManufactureII.Id 同步上來，
   // 沒有這個 id 的多工站不顯示按鈕（工廠端必須用 Id 才知道是哪一筆）。
   function isMultiStation(machineCode) {
     return /^B\d/.test(normCode(machineCode));
