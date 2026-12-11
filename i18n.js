@@ -1018,7 +1018,57 @@
       op_dismiss: "知道了",
       op_result_ok_prefix: "成功：",
       op_result_fail_prefix: "失敗：",
-      op_unknown_error: "未知錯誤"
+      op_unknown_error: "未知錯誤",
+      op_cmd_confirm_start: "確認開工",
+      op_cmd_confirm_stop: "確認停工",
+      op_cmd_confirm_pause: "確認暫停",
+      op_cmd_confirm_close: "確認關站",
+      op_cmd_confirm_claim_next: "確認接下一道",
+      op_cmd_not_this_order: "現在做的不是這張？請找生管在舊 MES 換單。App 第一階段不會幫你換單。",
+      op_cmd_admin_line2: "你不在機台旁，請先確認現場狀況",
+      op_cmd_admin_self: "你是管理員，這筆會記成你按的",
+      op_cmd_admin_named: "你是管理員 {{name}}，這筆會記成你按的",
+      op_cmd_step_n: "第 {{n}} 道",
+      op_cmd_other_orders_n: "這台還掛 {{n}} 張別的單",
+      op_daily_label: "機台目前加工數量（今日開工）",
+      op_daily_empty: "請填寫目前機台已加工數量。",
+      op_daily_invalid: "機台目前加工數量要填 0 或正整數。",
+      op_daily_failed: "今日開工數量沒存到，請到報工→今日開工補填",
+      op_daily_queued: "今日開工數量已排入待送，連線後會自動送出，請不要再補填",
+      op_daily_exists: "今天這道已經有今日開工紀錄，這次的數量沒有再記",
+      op_daily_unconfirmed: "今日開工可能已送出，請稍等卡片底部更新；若 2 分鐘後仍顯示未開工再補填",
+      op_daily_absent: "查過了，伺服器沒有這筆今日開工。按「重送今日開工」會用同一筆送出，不會重複",
+      op_daily_retry: "暫時查不到伺服器，今日開工數量先存在這台平板，會自動再試；請不要補填",
+      op_daily_already: "今天已有今日開工紀錄",
+      op_daily_unreadable: "暫時查不到伺服器今天的紀錄，請稍後再送",
+      op_daily_blocked_qty: "今日開工已排入待送（數量 {{qty}}），不用再填",
+      op_cmd_stale: "畫面上的工單資料已經過時（這一道不在這台、道次變了或已結束），請重新整理畫面再按。",
+      op_cmd_legacy_no_number: "舊 MES 報工數字暫時讀不到",
+      op_cmd_legacy_none: "畫面資料裡這一道還沒有舊 MES 報工數字",
+      op_cmd_legacy_bridge: "開工中／停工中：派工橋沒有同步，工廠會在套用前再核對",
+      op_cmd_legacy_step: "{{stamp}}顯示：舊 MES 這台掛的是這張單的第 {{step}} 道，工廠套用前會再核對",
+      op_cmd_legacy_output: "{{stamp}}顯示：舊 MES 已報 良品 {{good}}、不良 {{bad}}",
+      op_cmd_legacy_last: "舊 MES 最後報工：{{time}}",
+      op_cmd_stamp: "畫面資料（{{at}}）",
+      op_cmd_time_unknown: "時間不明",
+      op_cmd_pending_title: "工廠處理中…",
+      op_cmd_waiting_title: "等待工廠套用…",
+      op_cmd_pending_text: "工廠已收到，正在核對舊 MES。請稍等，不要重按。",
+      op_cmd_waiting_text: "已送出，等工廠接手。請稍等，不要重按。",
+      op_cmd_done_start: "已開工",
+      op_cmd_done_stop: "已停工",
+      op_cmd_done_close: "已關站",
+      op_cmd_done_claim_next: "已接下一道",
+      op_cmd_done_other: "已套用",
+      op_cmd_old_start: "舊 MES 已開工。",
+      op_cmd_old_stop: "舊 MES 已停工。",
+      op_cmd_old_close: "舊 MES 已關站。",
+      op_cmd_net_uncertain: "網路不穩，還不知道有沒有送到。按「重送」會用同一筆指令，不會重複開工／停工。",
+      op_cmd_login_expired: "登入已過期或沒有權限，請重新登入。",
+      op_cmd_send_failed: "送出失敗，請稍後再試或找生管。",
+      op_cmd_send_failed_prefix: "送出失敗：",
+      op_pm_abnormal_note_ph: "例如：刀具磨耗偏快，已通知主管確認",
+      op_report_type_aria: "回報類型"
     },
     vi: {
       // _draft
@@ -2026,6 +2076,56 @@
       op_result_ok_prefix: "Thành công: ", // _draft
       op_result_fail_prefix: "Thất bại: ", // _draft
       op_unknown_error: "Lỗi không xác định", // _draft
+      op_cmd_confirm_start: "Xác nhận bắt đầu", // _draft
+      op_cmd_confirm_stop: "Xác nhận dừng", // _draft
+      op_cmd_confirm_pause: "Xác nhận tạm dừng", // _draft
+      op_cmd_confirm_close: "Xác nhận đóng công đoạn", // _draft
+      op_cmd_confirm_claim_next: "Xác nhận nhận công đoạn tiếp theo", // _draft
+      op_cmd_not_this_order: "Đang làm không phải lệnh này? Hãy nhờ quản lý sản xuất đổi lệnh trong MES cũ. Giai đoạn một của App không đổi lệnh giúp bạn.", // _draft
+      op_cmd_admin_line2: "Bạn không đứng cạnh máy, hãy xác nhận tình hình hiện trường trước", // _draft
+      op_cmd_admin_self: "Bạn là quản trị viên, thao tác này sẽ được ghi là do bạn bấm", // _draft
+      op_cmd_admin_named: "Bạn là quản trị viên {{name}}, thao tác này sẽ được ghi là do bạn bấm", // _draft
+      op_cmd_step_n: "Công đoạn {{n}}", // _draft
+      op_cmd_other_orders_n: "Máy này còn gắn {{n}} lệnh khác", // _draft
+      op_daily_label: "Số lượng máy đã gia công hiện tại (bắt đầu hôm nay)", // _draft
+      op_daily_empty: "Vui lòng nhập số lượng máy đã gia công hiện tại.", // _draft
+      op_daily_invalid: "Số lượng gia công hiện tại của máy phải là 0 hoặc số nguyên dương.", // _draft
+      op_daily_failed: "Số lượng bắt đầu hôm nay chưa được lưu, vui lòng vào Báo công → Bắt đầu hôm nay để nhập bổ sung", // _draft
+      op_daily_queued: "Số lượng bắt đầu hôm nay đã xếp hàng chờ gửi, sẽ tự gửi khi có mạng, vui lòng không nhập lại", // _draft
+      op_daily_exists: "Công đoạn này hôm nay đã có ghi nhận bắt đầu, số lượng lần này không ghi thêm", // _draft
+      op_daily_unconfirmed: "Bắt đầu hôm nay có thể đã được gửi, vui lòng đợi phần cuối thẻ cập nhật; nếu sau 2 phút vẫn hiện chưa bắt đầu thì nhập bổ sung", // _draft
+      op_daily_absent: "Đã kiểm tra, máy chủ chưa có bản ghi bắt đầu hôm nay. Bấm \"Gửi lại bắt đầu hôm nay\" sẽ gửi cùng một bản ghi, không bị trùng", // _draft
+      op_daily_retry: "Tạm thời không kiểm tra được máy chủ, số lượng bắt đầu hôm nay được lưu trên máy tính bảng này và sẽ tự thử lại; vui lòng không nhập lại", // _draft
+      op_daily_already: "Hôm nay đã có ghi nhận bắt đầu", // _draft
+      op_daily_unreadable: "Tạm thời không đọc được bản ghi hôm nay trên máy chủ, vui lòng gửi lại sau", // _draft
+      op_daily_blocked_qty: "Bắt đầu hôm nay đã xếp hàng chờ gửi (số lượng {{qty}}), không cần nhập lại", // _draft
+      op_cmd_stale: "Dữ liệu lệnh trên màn hình đã cũ (công đoạn này không còn ở máy này, đã đổi công đoạn hoặc đã kết thúc), vui lòng tải lại màn hình rồi bấm lại.", // _draft
+      op_cmd_legacy_no_number: "Tạm thời không đọc được số báo công của MES cũ", // _draft
+      op_cmd_legacy_none: "Trong dữ liệu màn hình, công đoạn này chưa có số báo công của MES cũ", // _draft
+      op_cmd_legacy_bridge: "Đang chạy / đang dừng: cầu điều phối chưa đồng bộ, nhà máy sẽ đối chiếu lại trước khi áp dụng", // _draft
+      op_cmd_legacy_step: "{{stamp}} hiển thị: MES cũ gắn máy này với công đoạn {{step}} của lệnh này, nhà máy sẽ đối chiếu lại trước khi áp dụng", // _draft
+      op_cmd_legacy_output: "{{stamp}} hiển thị: MES cũ đã báo đạt {{good}}, lỗi {{bad}}", // _draft
+      op_cmd_legacy_last: "Báo công cuối của MES cũ: {{time}}", // _draft
+      op_cmd_stamp: "Dữ liệu màn hình ({{at}})", // _draft
+      op_cmd_time_unknown: "không rõ giờ", // _draft
+      op_cmd_pending_title: "Nhà máy đang xử lý…", // _draft
+      op_cmd_waiting_title: "Đang chờ nhà máy áp dụng…", // _draft
+      op_cmd_pending_text: "Nhà máy đã nhận, đang đối chiếu MES cũ. Vui lòng đợi, đừng bấm lại.", // _draft
+      op_cmd_waiting_text: "Đã gửi, đang chờ nhà máy tiếp nhận. Vui lòng đợi, đừng bấm lại.", // _draft
+      op_cmd_done_start: "Đã bắt đầu", // _draft
+      op_cmd_done_stop: "Đã dừng", // _draft
+      op_cmd_done_close: "Đã đóng công đoạn", // _draft
+      op_cmd_done_claim_next: "Đã nhận công đoạn tiếp theo", // _draft
+      op_cmd_done_other: "Đã áp dụng", // _draft
+      op_cmd_old_start: "MES cũ đã bắt đầu.", // _draft
+      op_cmd_old_stop: "MES cũ đã dừng.", // _draft
+      op_cmd_old_close: "MES cũ đã đóng công đoạn.", // _draft
+      op_cmd_net_uncertain: "Mạng không ổn định, chưa biết đã gửi tới chưa. Bấm \"Gửi lại\" sẽ dùng cùng một lệnh, không bắt đầu / dừng trùng.", // _draft
+      op_cmd_login_expired: "Đăng nhập đã hết hạn hoặc không có quyền, vui lòng đăng nhập lại.", // _draft
+      op_cmd_send_failed: "Gửi thất bại, vui lòng thử lại sau hoặc tìm quản lý sản xuất.", // _draft
+      op_cmd_send_failed_prefix: "Gửi thất bại: ", // _draft
+      op_pm_abnormal_note_ph: "Ví dụ: dao cụ mòn nhanh, đã báo quản lý xác nhận", // _draft
+      op_report_type_aria: "Loại báo cáo", // _draft
     }
   };
 

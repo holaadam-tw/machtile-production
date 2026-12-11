@@ -194,13 +194,75 @@ const MACHTILE_DISPLAY_TEXT_KEYS = {
   "工廠寫入失敗，請勿重複報工並通知主管。": "op_factory_write_failed",
   "讀不到最新的工單資料，請重新整理畫面再按。": "op_fresh_read_failed",
   "未知錯誤": "op_unknown_error",
+  "確認開工": "op_cmd_confirm_start",
+  "確認停工": "op_cmd_confirm_stop",
+  "確認暫停": "op_cmd_confirm_pause",
+  "確認關站": "op_cmd_confirm_close",
+  "確認接下一道": "op_cmd_confirm_claim_next",
+  "現在做的不是這張？請找生管在舊 MES 換單。App 第一階段不會幫你換單。": "op_cmd_not_this_order",
+  "你不在機台旁，請先確認現場狀況": "op_cmd_admin_line2",
+  "你是管理員，這筆會記成你按的": "op_cmd_admin_self",
+  "機台目前加工數量（今日開工）": "op_daily_label",
+  "請填寫目前機台已加工數量。": "op_daily_empty",
+  "機台目前加工數量要填 0 或正整數。": "op_daily_invalid",
+  "今日開工數量沒存到，請到報工→今日開工補填": "op_daily_failed",
+  "今日開工數量已排入待送，連線後會自動送出，請不要再補填": "op_daily_queued",
+  "今天這道已經有今日開工紀錄，這次的數量沒有再記": "op_daily_exists",
+  "今日開工可能已送出，請稍等卡片底部更新；若 2 分鐘後仍顯示未開工再補填": "op_daily_unconfirmed",
+  "查過了，伺服器沒有這筆今日開工。按「重送今日開工」會用同一筆送出，不會重複": "op_daily_absent",
+  "暫時查不到伺服器，今日開工數量先存在這台平板，會自動再試；請不要補填": "op_daily_retry",
+  "今天已有今日開工紀錄": "op_daily_already",
+  "暫時查不到伺服器今天的紀錄，請稍後再送": "op_daily_unreadable",
+  "畫面上的工單資料已經過時（這一道不在這台、道次變了或已結束），請重新整理畫面再按。": "op_cmd_stale",
+  "舊 MES 報工數字暫時讀不到": "op_cmd_legacy_no_number",
+  "畫面資料裡這一道還沒有舊 MES 報工數字": "op_cmd_legacy_none",
+  "開工中／停工中：派工橋沒有同步，工廠會在套用前再核對": "op_cmd_legacy_bridge",
+  "工廠處理中…": "op_cmd_pending_title",
+  "等待工廠套用…": "op_cmd_waiting_title",
+  "工廠已收到，正在核對舊 MES。請稍等，不要重按。": "op_cmd_pending_text",
+  "已送出，等工廠接手。請稍等，不要重按。": "op_cmd_waiting_text",
+  "已開工": "op_cmd_done_start",
+  "已停工": "op_cmd_done_stop",
+  "已關站": "op_cmd_done_close",
+  "已接下一道": "op_cmd_done_claim_next",
+  "已套用": "op_cmd_done_other",
+  "舊 MES 已開工。": "op_cmd_old_start",
+  "舊 MES 已停工。": "op_cmd_old_stop",
+  "舊 MES 已關站。": "op_cmd_old_close",
+  "網路不穩，還不知道有沒有送到。按「重送」會用同一筆指令，不會重複開工／停工。": "op_cmd_net_uncertain",
+  "登入已過期或沒有權限，請重新登入。": "op_cmd_login_expired",
+  "送出失敗，請稍後再試或找生管。": "op_cmd_send_failed",
 };
+// 帶數字／名字的句子：[正則, 字典鍵, 參數名們]
+const MACHTILE_DISPLAY_TEXT_PATTERNS = [
+  [/^你是管理員 (.+)，這筆會記成你按的$/, "op_cmd_admin_named", ["name"]],
+  [/^第 (\d+) 道$/, "op_cmd_step_n", ["n"]],
+  [/^這台還掛 (\d+) 張別的單$/, "op_cmd_other_orders_n", ["n"]],
+  [/^今日開工已排入待送（數量 (.+)），不用再填$/, "op_daily_blocked_qty", ["qty"]],
+  [/^(畫面資料（.+?）)顯示：舊 MES 這台掛的是這張單的第 (.+?) 道，工廠套用前會再核對$/, "op_cmd_legacy_step", ["stamp", "step"]],
+  [/^(畫面資料（.+?）)顯示：舊 MES 已報 良品 (\d+)、不良 (\d+)$/, "op_cmd_legacy_output", ["stamp", "good", "bad"]],
+  [/^舊 MES 最後報工：(.+)$/, "op_cmd_legacy_last", ["time"]],
+];
+// 「畫面資料（時間）」只翻外框，時間照原樣（「時間不明」另翻）
+function machtileDisplayStamp(stamp) {
+  const m = String(stamp).match(/^畫面資料（(.*)）$/);
+  if (!m) return stamp;
+  return machtileTranslate("op_cmd_stamp", { at: m[1] === "時間不明" ? machtileTranslate("op_cmd_time_unknown") : m[1] });
+}
 function machtileDisplayText(text) {
   const value = String(text ?? "");
   const key = MACHTILE_DISPLAY_TEXT_KEYS[value];
   if (key) return machtileTranslate(key);
   for (const [prefix, prefixKey] of [["成功：", "op_result_ok_prefix"], ["失敗：", "op_result_fail_prefix"]]) {
     if (value.startsWith(prefix)) return machtileTranslate(prefixKey) + machtileDisplayText(value.slice(prefix.length));
+  }
+  if (value.startsWith("送出失敗：")) return machtileTranslate("op_cmd_send_failed_prefix") + machtileDisplayText(value.slice("送出失敗：".length));
+  for (const [re, patternKey, names] of MACHTILE_DISPLAY_TEXT_PATTERNS) {
+    const m = value.match(re);
+    if (!m) continue;
+    const params = {};
+    names.forEach((name, i) => { params[name] = name === "stamp" ? machtileDisplayStamp(m[i + 1]) : m[i + 1]; });
+    return machtileTranslate(patternKey, params);
   }
   return value;
 }
@@ -250,6 +312,11 @@ function machtileApplyReportFormTranslations() {
   machtileSetReportFormDirectText('label[for="pmAbnormalNote"]', "op_pm_abnormal_note");
   text('label[for="pmAbnormalNote"] em', "op_pm_abnormal_note_hint");
   machtileSetReportFormDirectText('label[for="overtimePlan"]', "op_overtime_plan");
+  text('[data-report-section="afternoonCheck"] .checklist-card strong small', "required");
+  text('[data-report-section="afternoonCheck"] .radio-card .field-label small', "required");
+  const pmNote = document.getElementById("pmAbnormalNote");
+  if (pmNote) pmNote.placeholder = machtileTranslate("op_pm_abnormal_note_ph");
+  document.querySelector(".report-type-tabs")?.setAttribute("aria-label", machtileTranslate("op_report_type_aria"));
   document.querySelectorAll("[data-camera-status-for]").forEach((node) => {
     if (node.textContent.trim() === "尚未拍照") node.textContent = machtileTranslate("no_photo");
   });
@@ -16903,12 +16970,12 @@ function machtileStationCmdParts(machine) {
     retry = pending.commandType === "stop_report" ? "" : `<button type="button" class="station-cmd-retry" data-station-cmd-retry="${escapeHtml(code)}">${escapeHtml(machtileTranslate("feedback_resend_same"))}</button>`;
   } else if (pending) {
     const view = pending.view || machtileStationCmdCore.statusView({ status: "pending" }, pending.commandType, null, code);
-    line = `<p class="station-cmd-status is-wait" data-station-cmd-status role="status">${escapeHtml(machtileStationCmdCore.pauseAware(pending.commandType, code) || machtileTranslate(machtileStopIsPause(code) ? "takeover_stop_title_pause" : "takeover_stop_title"))}：${escapeHtml(view.title)}${view.late ? `　${escapeHtml(view.text)}` : ""}${releaseNote ? `　（${escapeHtml(releaseNote.text)}）` : ""}</p>`;
+    line = `<p class="station-cmd-status is-wait" data-station-cmd-status role="status">${escapeHtml(machtileStationCmdCore.pauseAware(pending.commandType, code) || machtileTranslate(machtileStopIsPause(code) ? "takeover_stop_title_pause" : "takeover_stop_title"))}：${escapeHtml(machtileDisplayText(view.title))}${view.late ? `　${escapeHtml(machtileDisplayText(view.text))}` : ""}${releaseNote ? `　（${escapeHtml(releaseNote.text)}）` : ""}</p>`;
   } else if (startReject && !(last && last.at > startReject.at)) {
     const notice = startReject.notice;
     line = `<p class="station-cmd-status is-bad station-cmd-start-reject" data-station-cmd-status data-station-cmd-start-reject="${escapeHtml(notice.code || "")}" role="alert">${escapeHtml(notice.pendingClaimText || machtileTranslate(notice.key, notice.params))}${notice.detail ? `<small data-station-cmd-start-reject-detail>${escapeHtml(machtileTranslate("start_reject_detail", { detail: notice.detail }))}</small>` : ""}</p>`;
   } else if (last) {
-    line = `<p class="station-cmd-status is-${escapeHtml(last.view.tone)}" data-station-cmd-status role="status">${escapeHtml(last.view.title)}${last.view.phase === "applied" ? "" : `：${escapeHtml(last.view.text)}`}</p>`;
+    line = `<p class="station-cmd-status is-${escapeHtml(last.view.tone)}" data-station-cmd-status role="status">${escapeHtml(machtileDisplayText(last.view.title))}${last.view.phase === "applied" ? "" : `：${escapeHtml(machtileDisplayText(last.view.text))}`}</p>`;
   }
   const takenLine = taken ? `<div class="takeover-taken-notice" role="status">${escapeHtml(machtileTranslate("takeover_taken_notice", { order: order.id, machine: taken.taken_by_machine || "—", who: taken.taken_by_name || "—", time: formatDateTime(taken.taken_at) }))}</div>` : "";
   const startState = machtileStationCmdCore.startButtonState({
@@ -16999,7 +17066,7 @@ function machtileStationCmdRenderSheet(focus) {
   let body = "";
   let actions = "";
   if (sheet.phase === "notThis") {
-    body = `<p class="station-cmd-notice is-warn" data-station-cmd-notthis>${escapeHtml(model.notThisOrder)}</p>`;
+    body = `<p class="station-cmd-notice is-warn" data-station-cmd-notthis>${escapeHtml(machtileDisplayText(model.notThisOrder))}</p>`;
     actions = `<button type="button" class="station-cmd-secondary" data-station-cmd-close>${escapeHtml(machtileTranslate("op_dismiss"))}</button>`;
   } else if (sheet.phase === "confirm" || sheet.phase === "sending" || sheet.phase === "sendError") {
     const sending = sheet.phase === "sending";
@@ -17007,26 +17074,26 @@ function machtileStationCmdRenderSheet(focus) {
     const canSend = !sending && !sheet.loading && !freshBad && (sheet.phase !== "sendError" || sheet.canRetry);
     const adminLines = Array.isArray(model.adminLines) ? model.adminLines : [];
     body = `
-      ${adminLines.length ? `<div class="station-cmd-notice is-warn" role="note" data-station-cmd-admin>${adminLines.map((line, i) => `<p style="margin:${i ? "4px" : "0"} 0 0" data-station-cmd-admin-line="${i}">${i === 0 ? `<strong>${escapeHtml(line)}</strong>` : escapeHtml(line)}</p>`).join("")}</div>` : ""}
+      ${adminLines.length ? `<div class="station-cmd-notice is-warn" role="note" data-station-cmd-admin>${adminLines.map((line, i) => `<p style="margin:${i ? "4px" : "0"} 0 0" data-station-cmd-admin-line="${i}">${i === 0 ? `<strong>${escapeHtml(machtileDisplayText(line))}</strong>` : escapeHtml(machtileDisplayText(line))}</p>`).join("")}</div>` : ""}
       <div class="station-cmd-fields">
         ${field(machtileTranslate("station_cmd_machine"), model.machine, "data-station-cmd-field=\"machine\"")}
         ${field(machtileTranslate("station_cmd_order_no"), model.workOrderNo, "data-station-cmd-field=\"order\"")}
         ${field(machtileTranslate("station_cmd_part"), sheet.loading ? machtileTranslate("loading") : [model.partNoDisplay, model.partName].filter(Boolean).join("　"), "data-station-cmd-field=\"part\"")}
-        ${field(machtileTranslate("station_cmd_step_process"), [model.stepLabel, model.operationName].filter(Boolean).join("　"), "data-station-cmd-field=\"step\"")}
+        ${field(machtileTranslate("station_cmd_step_process"), [machtileDisplayText(model.stepLabel), model.operationName].filter(Boolean).join("　"), "data-station-cmd-field=\"step\"")}
       </div>
       ${machtileStationCmdDailyStartHtml(sheet)}
       ${sheet.isRetry ? "" : `<section class="station-cmd-legacy" data-station-cmd-legacy>
         <h3>${escapeHtml(machtileTranslate("station_cmd_legacy_status"))}</h3>
-        ${sheet.loading ? `<p>${escapeHtml(machtileTranslate("loading"))}</p>` : `<ul>${model.legacyLines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`}
+        ${sheet.loading ? `<p>${escapeHtml(machtileTranslate("loading"))}</p>` : `<ul>${model.legacyLines.map((line) => `<li>${escapeHtml(machtileDisplayText(line))}</li>`).join("")}</ul>`}
       </section>`}
       ${freshBad ? `<p class="station-cmd-notice is-bad" role="alert" data-station-cmd-stale>${escapeHtml(machtileDisplayText(sheet.fresh.text))}</p>` : ""}
-      ${model.otherOrders && !sheet.isRetry ? `<p class="station-cmd-notice is-warn" data-station-cmd-others>${escapeHtml(model.otherOrders)}${escapeHtml(machtileTranslate("station_cmd_other_orders_confirm"))}</p>` : ""}
-      ${sheet.phase === "sendError" ? `<p class="station-cmd-notice is-bad" role="alert" data-station-cmd-error>${escapeHtml(sheet.errorText)}</p>` : ""}`;
+      ${model.otherOrders && !sheet.isRetry ? `<p class="station-cmd-notice is-warn" data-station-cmd-others>${escapeHtml(machtileDisplayText(model.otherOrders))}${escapeHtml(machtileTranslate("station_cmd_other_orders_confirm"))}</p>` : ""}
+      ${sheet.phase === "sendError" ? `<p class="station-cmd-notice is-bad" role="alert" data-station-cmd-error>${escapeHtml(machtileDisplayText(sheet.errorText))}</p>` : ""}`;
     const requiredBackfill = config.startBackfillEnabled === true && sheet.dailyStart?.reportedVerified === true && sheet.dailyStart?.gap;
     actions = requiredBackfill ? `
       <button type="button" class="station-cmd-confirm is-${escapeHtml(sheet.type)}" data-station-cmd-confirm ${canSend ? "" : "disabled"}>${sending ? escapeHtml(machtileTranslate("feedback_sending")) : escapeHtml(machtileTranslate("start_backfill_button", sheet.dailyStart.gap))}</button>
       <button type="button" class="station-cmd-secondary" data-station-cmd-backfill-edit ${sending ? "disabled" : ""}>${escapeHtml(machtileTranslate("start_backfill_edit"))}</button>` : `
-      <button type="button" class="station-cmd-confirm is-${escapeHtml(sheet.type)}" data-station-cmd-confirm ${canSend ? "" : "disabled"}>${sending ? escapeHtml(machtileTranslate("feedback_sending")) : sheet.phase === "sendError" && sheet.canRetry ? escapeHtml(machtileTranslate("feedback_resend")) : escapeHtml(model.confirmLabel)}</button>
+      <button type="button" class="station-cmd-confirm is-${escapeHtml(sheet.type)}" data-station-cmd-confirm ${canSend ? "" : "disabled"}>${sending ? escapeHtml(machtileTranslate("feedback_sending")) : sheet.phase === "sendError" && sheet.canRetry ? escapeHtml(machtileTranslate("feedback_resend")) : escapeHtml(machtileDisplayText(model.confirmLabel))}</button>
       ${sheet.isRetry ? "" : `<button type="button" class="station-cmd-secondary" data-station-cmd-notthis-open ${sending ? "disabled" : ""}>${escapeHtml(machtileTranslate("feedback_not_this_order"))}</button>`}
       <button type="button" class="station-cmd-secondary" data-station-cmd-close ${sending ? "disabled" : ""}>${escapeHtml(machtileTranslate("cancel"))}</button>`;
   } else {
@@ -17035,11 +17102,11 @@ function machtileStationCmdRenderSheet(focus) {
       <div class="station-cmd-fields is-compact">
         ${field(machtileTranslate("station_cmd_machine"), model.machine, "")}
         ${field(machtileTranslate("station_cmd_order_no"), model.workOrderNo, "")}
-        ${field(machtileTranslate("station_cmd_step"), model.stepLabel, "")}
+        ${field(machtileTranslate("station_cmd_step"), machtileDisplayText(model.stepLabel), "")}
       </div>
       <section class="station-cmd-result is-${escapeHtml(view.tone)}" data-station-cmd-result="${escapeHtml(view.phase)}"${view.late ? " data-station-cmd-late" : ""} role="status">
-        <strong>${escapeHtml(view.title)}</strong>
-        <p>${escapeHtml(view.text)}</p>
+        <strong>${escapeHtml(machtileDisplayText(view.title))}</strong>
+        <p>${escapeHtml(machtileDisplayText(view.text))}</p>
         ${view.detail ? `<small>${escapeHtml(machtileTranslate("station_cmd_factory_detail"))}${escapeHtml(view.detail)}</small>` : ""}
         ${view.code && view.phase === "rejected" ? `<small>${escapeHtml(machtileTranslate("station_cmd_code"))} ${escapeHtml(view.code)}</small>` : ""}
       </section>
@@ -17051,7 +17118,7 @@ function machtileStationCmdRenderSheet(focus) {
   const qtyHadFocus = Boolean(document.activeElement?.matches?.("[data-station-cmd-daily-qty]"));
   holder.innerHTML = `
     <section class="station-cmd-panel is-${escapeHtml(sheet.type)}" role="dialog" aria-modal="true" aria-labelledby="stationCmdTitle">
-      <header><h2 id="stationCmdTitle">${escapeHtml(model.title)}</h2></header>
+      <header><h2 id="stationCmdTitle">${escapeHtml(machtileDisplayText(model.title))}</h2></header>
       ${body}
       <footer class="station-cmd-actions">${actions}</footer>
     </section>`;
@@ -17243,23 +17310,23 @@ function machtileStationCmdDailyStartHtml(sheet) {
   if (ds.state === "ask") {
     if (!["confirm", "sendError"].includes(sheet.phase)) return "";
     return `<section class="station-cmd-daily" data-station-cmd-daily>
-        <label for="stationCmdDailyQty">${escapeHtml(core.DAILY_START_FIELD_LABEL)} <small>必填</small></label>
+        <label for="stationCmdDailyQty">${escapeHtml(machtileDisplayText(core.DAILY_START_FIELD_LABEL))} <small>${escapeHtml(machtileTranslate("required"))}</small></label>
         <input id="stationCmdDailyQty" type="number" inputmode="numeric" min="0" step="1" required aria-required="true"${ds.error ? ' aria-invalid="true" aria-describedby="stationCmdDailyErr"' : ""} data-report-quantity data-station-cmd-daily-qty value="${escapeHtml(ds.value)}" autocomplete="off">
         ${machtileStationCmdDailyStartReportHidden(sheet.code) ? "" : `<p>${escapeHtml(machtileTranslate("station_cmd_daily_start_intro"))}</p>`}
         ${ds.gap ? `<div class="station-cmd-notice is-warn${config.startBackfillEnabled === true ? " station-cmd-start-backfill" : ""}" role="status" data-station-cmd-start-gap>${escapeHtml(machtileTranslate(config.startBackfillEnabled === true ? "start_backfill_confirm" : "start_qty_gap_warning", ds.gap))}</div>` : ""}
         ${config.startBackfillEnabled === true && ds.less ? `<p class="station-cmd-notice is-warn" role="status" data-station-cmd-start-less>${escapeHtml(machtileTranslate("start_qty_less_warning"))}</p>` : ""}
         ${config.startBackfillEnabled === true && ds.reportedVerified !== true ? `<p class="station-cmd-notice is-warn" role="status" data-station-cmd-start-unavailable>${escapeHtml(machtileTranslate("start_backfill_unavailable"))}</p>` : ""}
-        ${ds.error ? `<p class="station-cmd-notice" id="stationCmdDailyErr" role="alert" data-station-cmd-daily-error>${escapeHtml(ds.error)}</p>` : ""}
+        ${ds.error ? `<p class="station-cmd-notice" id="stationCmdDailyErr" role="alert" data-station-cmd-daily-error>${escapeHtml(machtileDisplayText(ds.error))}</p>` : ""}
       </section>`;
   }
-  if (ds.state === "failed") return `<p class="station-cmd-notice is-bad" role="alert" data-station-cmd-daily-state="failed">${escapeHtml(core.DAILY_START_FAILED_TEXT)}</p>`;
-  if (ds.state === "queued") return `<p class="station-cmd-daily-line is-wait" role="status" data-station-cmd-daily-state="queued">${escapeHtml(core.DAILY_START_QUEUED_TEXT)}</p>`;
-  if (ds.state === "exists") return `<p class="station-cmd-daily-line is-wait" role="status" data-station-cmd-daily-state="exists">${escapeHtml(core.DAILY_START_EXISTS_TEXT)}</p>`;
-  if (ds.state === "retrying") return `<p class="station-cmd-daily-line is-wait" role="status" data-station-cmd-daily-state="retrying">${escapeHtml(core.DAILY_START_RETRY_TEXT)}</p>`;
-  if (ds.state === "unconfirmed") return `<p class="station-cmd-daily-line is-wait" role="status" data-station-cmd-daily-state="unconfirmed">${escapeHtml(core.DAILY_START_UNCONFIRMED_TEXT)}</p>`;
+  if (ds.state === "failed") return `<p class="station-cmd-notice is-bad" role="alert" data-station-cmd-daily-state="failed">${escapeHtml(machtileDisplayText(core.DAILY_START_FAILED_TEXT))}</p>`;
+  if (ds.state === "queued") return `<p class="station-cmd-daily-line is-wait" role="status" data-station-cmd-daily-state="queued">${escapeHtml(machtileDisplayText(core.DAILY_START_QUEUED_TEXT))}</p>`;
+  if (ds.state === "exists") return `<p class="station-cmd-daily-line is-wait" role="status" data-station-cmd-daily-state="exists">${escapeHtml(machtileDisplayText(core.DAILY_START_EXISTS_TEXT))}</p>`;
+  if (ds.state === "retrying") return `<p class="station-cmd-daily-line is-wait" role="status" data-station-cmd-daily-state="retrying">${escapeHtml(machtileDisplayText(core.DAILY_START_RETRY_TEXT))}</p>`;
+  if (ds.state === "unconfirmed") return `<p class="station-cmd-daily-line is-wait" role="status" data-station-cmd-daily-state="unconfirmed">${escapeHtml(machtileDisplayText(core.DAILY_START_UNCONFIRMED_TEXT))}</p>`;
   if (ds.state === "absent") {
     return `<div class="station-cmd-notice is-warn" role="alert" data-station-cmd-daily-state="absent">
-        <p style="margin:0">${escapeHtml(core.DAILY_START_ABSENT_TEXT)}</p>
+        <p style="margin:0">${escapeHtml(machtileDisplayText(core.DAILY_START_ABSENT_TEXT))}</p>
         <button type="button" class="station-cmd-secondary" style="margin-top:8px;min-height:48px;width:100%" data-station-cmd-daily-resend>${escapeHtml(machtileTranslate("station_cmd_daily_resend", { quantity: ds.qty }))}</button>
       </div>`;
   }
@@ -17369,7 +17436,7 @@ function machtileDailyStartShow(key, state, qty) {
     retrying: core.DAILY_START_RETRY_TEXT }[state];
   if (toast && machtileDailyStartRun.notified[key] !== state) {
     machtileDailyStartRun.notified[key] = state;
-    showToast(toast);
+    showToast(machtileDisplayText(toast));
   }
 }
 
@@ -17684,11 +17751,11 @@ function machtileStationCmdDailyStartAfterSubmit(sheet, accepted, row) {
   if (!machtileStationCmdRowIsThis(row, sheet.uuid)) {
     // 回應裡不是這筆指令：不能確定開工有被接受 → 不寫（沒有任何今日開工被送出，補填不會重複）
     ds.state = "failed";
-    showToast(machtileStationCmdCore.DAILY_START_FAILED_TEXT);
+    showToast(machtileDisplayText(machtileStationCmdCore.DAILY_START_FAILED_TEXT));
     return;
   }
   const snap = machtileStationCmdDailyStartSnapshot(sheet.order, ds.qty, sheet.uuid, sheet.code);
-  if (!snap) { ds.state = "failed"; showToast(machtileStationCmdCore.DAILY_START_FAILED_TEXT); return; }
+  if (!snap) { ds.state = "failed"; showToast(machtileDisplayText(machtileStationCmdCore.DAILY_START_FAILED_TEXT)); return; }
   ds.state = "saving";   // 同步改掉：之後再按、重送開工指令都不會再送今日開工
   ds.snap = snap;
   machtileDailyStartEnqueue(sheet.uuid, sheet.code, snap, { sheet, ds });
@@ -17804,7 +17871,7 @@ function machtileStationCmdUpdateBackfillUi() {
   const required = ds.reportedVerified === true && ds.gap;
   actions.innerHTML = required
     ? `<button type="button" class="station-cmd-confirm is-${escapeHtml(sheet.type)}" data-station-cmd-confirm ${canSend ? "" : "disabled"}>${escapeHtml(machtileTranslate("start_backfill_button", ds.gap))}</button><button type="button" class="station-cmd-secondary" data-station-cmd-backfill-edit>${escapeHtml(machtileTranslate("start_backfill_edit"))}</button>`
-    : `<button type="button" class="station-cmd-confirm is-${escapeHtml(sheet.type)}" data-station-cmd-confirm ${canSend ? "" : "disabled"}>${sheet.phase === "sendError" && sheet.canRetry ? "重送" : escapeHtml(sheet.model.confirmLabel)}</button>${sheet.isRetry ? "" : `<button type="button" class="station-cmd-secondary" data-station-cmd-notthis-open>不是這張單</button>`}<button type="button" class="station-cmd-secondary" data-station-cmd-close>取消</button>`;
+    : `<button type="button" class="station-cmd-confirm is-${escapeHtml(sheet.type)}" data-station-cmd-confirm ${canSend ? "" : "disabled"}>${sheet.phase === "sendError" && sheet.canRetry ? escapeHtml(machtileTranslate("feedback_resend")) : escapeHtml(machtileDisplayText(sheet.model.confirmLabel))}</button>${sheet.isRetry ? "" : `<button type="button" class="station-cmd-secondary" data-station-cmd-notthis-open>${escapeHtml(machtileTranslate("feedback_not_this_order"))}</button>`}<button type="button" class="station-cmd-secondary" data-station-cmd-close>${escapeHtml(machtileTranslate("cancel"))}</button>`;
 }
 
 function machtileOvertimeAnswer() {
