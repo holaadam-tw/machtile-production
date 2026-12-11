@@ -277,7 +277,7 @@ window.MACHTILE_CONFIG = {
   switchStepMoveMachines: ["A05"],
   // 上方「重新整理＋最後更新時間＋自動更新」＋新版本提示搬上方列（owner 2026-12-04「重新整理和更新提示一起做」）。
   // 預設關：關＝DOM、計時器、網路請求與現在一字不差（純邏輯在 dataRefreshCore.js）。
-  enableDataRefreshControls: false,
+  enableDataRefreshControls: true,
   // 自動更新間隔（毫秒）。owner 2026-12-04 第二輪定案：平時不主動更新，只在「畫面開著有人看」時每 2 分鐘
   // 更新一次（背景分頁不跑）——預設 120000。0＝只留手動「重新整理」鈕，不自動跑；回到可見 ≥30 秒的補跑也一併停。
   // 自動更新走「輕量更新」（machtileLightRefreshCards：主卡片 5 個讀取＋卡片已報數量，約 6 個請求），
