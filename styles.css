@@ -3896,7 +3896,7 @@ textarea {
   align-items: center;
   gap: 14px;
   padding: 12px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
@@ -3909,7 +3909,7 @@ textarea {
   border: 0;
   border-radius: 8px;
   padding: 8px 12px;
-  background: var(--primary);
+  background: var(--brand-blue);
   color: #fff;
   font: inherit;
   font-weight: 700;
@@ -8566,7 +8566,7 @@ body.report-work-route-mode .machtile-route-brand-bar {
 }
 
 .hmc-setup-active-warning.is-conflict {
-  border-color: var(--danger);
+  border-color: #b42318;
   background: #fff1f2;
 }
 
@@ -10316,7 +10316,7 @@ body.report-work-route-mode .machtile-route-brand-bar {
 }
 
 .machtile-login-error {
-  color: var(--danger);
+  color: #b42318;
   font-weight: 700;
 }
 
