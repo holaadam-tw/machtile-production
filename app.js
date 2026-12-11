@@ -216,6 +216,20 @@ function machtileApplyReportFormTranslations() {
   text("#reportCounterPreview", "report_form_counter_initial");
   machtileSetReportFormDirectText('label[for="reportCounterManualBaseline"]', "report_form_manual_baseline");
   text("#defectQtyLabelText", "report_form_defect_qty");
+  // 4:30 檢查（舊流程）區塊：中文字面不變，只在越文模式換字
+  machtileSetReportFormDirectText('[data-report-section="afternoonCheck"] .checklist-card strong', "op_afternoon_checklist");
+  machtileSetReportFormDirectText('label:has(#pmToolCheck)', "op_pm_tool_ok");
+  machtileSetReportFormDirectText('label:has(#pmDimensionCheck)', "op_pm_dimension_ok");
+  machtileSetReportFormDirectText('label:has(#pmScheduleCheck)', "op_pm_schedule_reported");
+  machtileSetReportFormDirectText('[data-report-section="afternoonCheck"] .radio-card .field-label', "op_pm_abnormal_question");
+  machtileSetReportFormDirectText('label:has(input[name="pmAbnormal"][value="no"])', "op_pm_no_abnormal");
+  machtileSetReportFormDirectText('label:has(input[name="pmAbnormal"][value="yes"])', "op_pm_has_abnormal");
+  machtileSetReportFormDirectText('label[for="pmAbnormalNote"]', "op_pm_abnormal_note");
+  text('label[for="pmAbnormalNote"] em', "op_pm_abnormal_note_hint");
+  machtileSetReportFormDirectText('label[for="overtimePlan"]', "op_overtime_plan");
+  document.querySelectorAll("[data-camera-status-for]").forEach((node) => {
+    if (node.textContent.trim() === "尚未拍照") node.textContent = machtileTranslate("no_photo");
+  });
 }
 
 const MACHTILE_PAGE_VERSION = document.querySelector('meta[name="machtile-version"]')?.content?.trim() || "";
@@ -793,39 +807,51 @@ const reportTypeMeta = {
     label: "首次開工",
     needsQty: false,
     submitLabel: "建立首次開工基準",
+    submitKey: "op_submit_first_start",
     quantityMode: "none",
   },
   dailyStart: {
     label: "今日開工",
     needsQty: true,
     submitLabel: "送出今日開工",
+    submitKey: "op_submit_daily_start",
     quantityMode: "cumulative",
   },
   noon: {
     label: "報工",
     needsQty: true,
     submitLabel: "送出報工",
+    submitKey: "op_submit_report",
     quantityMode: "cumulative",
   },
   afternoonCheck: {
     label: "下午 4:30 檢查",
     needsQty: false,
     submitLabel: "送出下午檢查",
+    submitKey: "op_submit_afternoon",
     quantityMode: "none",
   },
   finish: {
     label: "完工",
     needsQty: true,
     submitLabel: "送出完工回報",
+    submitKey: "op_submit_finish",
     quantityMode: "cumulative",
   },
   abnormal: {
     label: "異常回報",
     needsQty: false,
     submitLabel: "送出異常通報",
+    submitKey: "op_submit_abnormal",
     quantityMode: "none",
   },
 };
+
+// 只給提示訊息用的顯示名稱；meta.label 本身（會寫進備註）維持中文
+function machtileReportTypeToastLabel(type, meta) {
+  const key = { workStart: "work_start_first", dailyStart: "batch_daily_start", noon: "report", afternoonCheck: "op_afternoon_title", finish: "finish_work", abnormal: "abnormal_report" }[type];
+  return key ? machtileTranslate(key) : meta.label;
+}
 
 let activeDepartmentFilter = "全部";
 let machtileDepartmentAccess = null;
@@ -9204,7 +9230,7 @@ function setReportType(type) {
     label.classList.toggle("opt", optional);
   });
   const submitButton = $(".submit-report");
-  if (submitButton) submitButton.textContent = meta.submitLabel;
+  if (submitButton) submitButton.textContent = machtileTranslate(meta.submitKey);
   if (activeReportType === "noon") updateNoonAdvice();
   const completedLabel = $("#completedQtyLabel");
   if (completedLabel) completedLabel.textContent = machtileTranslate(machtileCompletedQtyLabelKey());
@@ -9415,7 +9441,7 @@ function updateCameraStatus(inputId) {
   const status = document.querySelector(`[data-camera-status-for="${inputId}"]`);
   if (!status) return;
   const file = fileForInput(inputId);
-  status.textContent = file ? `已拍照：${file.name}` : "尚未拍照";
+  status.textContent = file ? machtileTranslate("op_camera_taken", { name: file.name }) : machtileTranslate("no_photo");
 }
 
 function setCameraCaptureReady(isReady) {
@@ -9423,7 +9449,7 @@ function setCameraCaptureReady(isReady) {
   const button = document.querySelector("[data-camera-capture]");
   if (!button) return;
   button.disabled = !isReady;
-  button.textContent = isReady ? "拍照使用" : "相機啟動中";
+  button.textContent = machtileTranslate(isReady ? "op_camera_use" : "op_camera_starting");
 }
 
 function stopCameraStream() {
@@ -32075,12 +32101,13 @@ function bindEvents() {
       if (!result.wroteCloud) handleLocalReport(meta.needsQty ? completed : 0, defects, meta);
       closeReport();
       renderAll();
+      const toastLabel = machtileReportTypeToastLabel(activeReportType, meta);
       const qtyText = meta.needsQty ? machtileTranslate("report_result_quantity", { good: completed, bad: defects }) : "";
       const fileText = result.uploaded ? machtileTranslate("report_result_attachment", { count: result.uploaded }) : result.uploadFailed ? machtileTranslate("report_result_attachment_pending") : "";
       showToast(
-        !result.wroteCloud ? machtileTranslate("report_demo_sent", { label: meta.label, quantity: qtyText })
-          : result.queuedOffline ? machtileTranslate("report_queued", { label: meta.label, quantity: qtyText })
-          : machtileTranslate("report_written", { label: meta.label, quantity: qtyText, file: fileText })
+        !result.wroteCloud ? machtileTranslate("report_demo_sent", { label: toastLabel, quantity: qtyText })
+          : result.queuedOffline ? machtileTranslate("report_queued", { label: toastLabel, quantity: qtyText })
+          : machtileTranslate("report_written", { label: toastLabel, quantity: qtyText, file: fileText })
       );
       // Suggestion only (owner 2026-09-24): who should look at this, how urgent. Runs after
       // the report is safely written; a failure here changes nothing about the report.

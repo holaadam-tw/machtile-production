@@ -974,7 +974,33 @@
       asm_err_operator_list_member_inactive: "勾選的報工人裡有人帳號已停用，請拿掉他或找主管。",
       asm_err_operator_list_member_legacy_missing: "勾選的報工人裡有人沒有對照舊 MES 工號，請找主管設定。",
       asm_err_operator_list_member_legacy_invalid: "勾選的報工人裡有人的舊 MES 工號格式不對，請找主管修正。",
-      asm_err_operator_legacy_invalid: "你自己的舊 MES 工號格式不對，不能多人報工，請找主管修正。"
+      asm_err_operator_legacy_invalid: "你自己的舊 MES 工號格式不對，不能多人報工，請找主管修正。",
+      op_afternoon_tab: "4:30 檢查",
+      op_afternoon_title: "下午 4:30 檢查",
+      op_afternoon_desc: "舊流程：不填數量，只確認異常與加班需求",
+      op_afternoon_checklist: "下午檢查表",
+      op_pm_tool_ok: "刀具狀態正常",
+      op_pm_dimension_ok: "抽檢尺寸正常",
+      op_pm_schedule_reported: "進度已回報主管",
+      op_pm_abnormal_question: "是否異常",
+      op_pm_no_abnormal: "無異常",
+      op_pm_has_abnormal: "有異常",
+      op_pm_abnormal_note: "異常備註",
+      op_pm_abnormal_note_hint: "有異常才填",
+      op_overtime_plan: "加班安排確認",
+      op_overtime_undecided: "尚未決定",
+      op_overtime_none: "不加班",
+      op_overtime_1730: "加班到 17:30",
+      op_overtime_2030: "加班到 20:30",
+      op_submit_first_start: "建立首次開工基準",
+      op_submit_daily_start: "送出今日開工",
+      op_submit_report: "送出報工",
+      op_submit_afternoon: "送出下午檢查",
+      op_submit_finish: "送出完工回報",
+      op_submit_abnormal: "送出異常通報",
+      op_camera_taken: "已拍照：{{name}}",
+      op_camera_use: "拍照使用",
+      op_camera_starting: "相機啟動中",
     },
     vi: {
       // _draft
@@ -1937,7 +1963,33 @@
       asm_err_operator_list_member_inactive: "Có người được chọn đã bị khóa tài khoản; hãy bỏ chọn hoặc báo quản lý.",
       asm_err_operator_list_member_legacy_missing: "Có người được chọn chưa có mã nhân viên MES cũ; hãy báo quản lý cài đặt.",
       asm_err_operator_list_member_legacy_invalid: "Có người được chọn có mã nhân viên MES cũ sai định dạng; hãy báo quản lý sửa.",
-      asm_err_operator_legacy_invalid: "Mã nhân viên MES cũ của bạn sai định dạng nên không báo công nhiều người được; hãy báo quản lý sửa."
+      asm_err_operator_legacy_invalid: "Mã nhân viên MES cũ của bạn sai định dạng nên không báo công nhiều người được; hãy báo quản lý sửa.",
+      op_afternoon_tab: "Kiểm tra 4:30", // _draft
+      op_afternoon_title: "Kiểm tra 4:30 chiều", // _draft
+      op_afternoon_desc: "Quy trình cũ: không nhập số lượng, chỉ xác nhận bất thường và nhu cầu tăng ca", // _draft
+      op_afternoon_checklist: "Bảng kiểm tra buổi chiều", // _draft
+      op_pm_tool_ok: "Tình trạng dao cụ bình thường", // _draft
+      op_pm_dimension_ok: "Kích thước kiểm tra mẫu bình thường", // _draft
+      op_pm_schedule_reported: "Đã báo tiến độ cho quản lý", // _draft
+      op_pm_abnormal_question: "Có bất thường không", // _draft
+      op_pm_no_abnormal: "Không bất thường", // _draft
+      op_pm_has_abnormal: "Có bất thường", // _draft
+      op_pm_abnormal_note: "Ghi chú bất thường", // _draft
+      op_pm_abnormal_note_hint: "Chỉ điền khi có bất thường", // _draft
+      op_overtime_plan: "Xác nhận kế hoạch tăng ca", // _draft
+      op_overtime_undecided: "Chưa quyết định", // _draft
+      op_overtime_none: "Không tăng ca", // _draft
+      op_overtime_1730: "Tăng ca đến 17:30", // _draft
+      op_overtime_2030: "Tăng ca đến 20:30", // _draft
+      op_submit_first_start: "Tạo mốc bắt đầu lần đầu", // _draft
+      op_submit_daily_start: "Gửi bắt đầu hôm nay", // _draft
+      op_submit_report: "Gửi báo công", // _draft
+      op_submit_afternoon: "Gửi kiểm tra buổi chiều", // _draft
+      op_submit_finish: "Gửi báo hoàn thành", // _draft
+      op_submit_abnormal: "Gửi báo bất thường", // _draft
+      op_camera_taken: "Đã chụp ảnh: {{name}}", // _draft
+      op_camera_use: "Dùng ảnh này", // _draft
+      op_camera_starting: "Đang bật camera", // _draft
     }
   };
 

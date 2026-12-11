@@ -374,7 +374,7 @@
           <div class="report-type-tabs" aria-label="回報類型">
             <button class="report-type-tab active" type="button" data-report-type="workStart" data-i18n="work_start_first">首次開工</button>
             <button class="report-type-tab" type="button" data-report-type="noon" data-i18n="report">報工</button>
-            <button class="report-type-tab" type="button" data-report-type="afternoonCheck" data-legacy-afternoon-check hidden>4:30 檢查</button>
+            <button class="report-type-tab" type="button" data-report-type="afternoonCheck" data-legacy-afternoon-check hidden data-i18n="op_afternoon_tab">4:30 檢查</button>
             <button class="report-type-tab" type="button" data-report-type="abnormal" data-i18n="abnormal_report">異常回報</button>
           </div>
 
@@ -401,7 +401,7 @@
               <label class="field-label" for="startPhoto">開啟相機拍開工照片 <small>必填</small></label>
               <div class="camera-capture-field">
                 <input id="startPhoto" class="upload-input camera-input camera-input-hidden" type="file" accept="image/*" capture="environment">
-                <button class="camera-open-button" type="button" data-camera-for="startPhoto" data-camera-label="開工照片">開啟相機拍照</button>
+                <button class="camera-open-button" type="button" data-camera-for="startPhoto" data-camera-label="開工照片" data-i18n="open_camera">開啟相機拍照</button>
                 <span class="camera-file-status" data-camera-status-for="startPhoto">尚未拍照</span>
               </div>
             </div>
@@ -426,8 +426,8 @@
 
           <section class="report-section is-hidden" data-report-section="afternoonCheck" data-legacy-afternoon-check hidden>
             <div class="report-section-head">
-              <strong>下午 4:30 檢查</strong>
-              <span>舊流程：不填數量，只確認異常與加班需求</span>
+              <strong data-i18n="op_afternoon_title">下午 4:30 檢查</strong>
+              <span data-i18n="op_afternoon_desc">舊流程：不填數量，只確認異常與加班需求</span>
             </div>
             <div class="checklist-card">
               <strong>下午檢查表 <small>必填</small></strong>
@@ -444,10 +444,10 @@
             <textarea id="pmAbnormalNote" rows="2" placeholder="例如：刀具磨耗偏快，已通知主管確認"></textarea>
             <label class="field-label" for="overtimePlan">加班安排確認 <small class="opt">選填</small></label>
             <select id="overtimePlan" class="report-input">
-              <option value="">尚未決定</option>
-              <option value="none">不加班</option>
-              <option value="1730">加班到 17:30</option>
-              <option value="2030">加班到 20:30</option>
+              <option value="" data-i18n="op_overtime_undecided">尚未決定</option>
+              <option value="none" data-i18n="op_overtime_none">不加班</option>
+              <option value="1730" data-i18n="op_overtime_1730">加班到 17:30</option>
+              <option value="2030" data-i18n="op_overtime_2030">加班到 20:30</option>
             </select>
           </section>
 
@@ -459,7 +459,7 @@
             <label class="field-label" for="finishPhoto">開啟相機拍完工照片 <small class="opt">選填</small></label>
             <div class="camera-capture-field">
               <input id="finishPhoto" class="upload-input camera-input camera-input-hidden" type="file" accept="image/*" capture="environment">
-              <button class="camera-open-button" type="button" data-camera-for="finishPhoto" data-camera-label="完工照片">開啟相機拍照</button>
+              <button class="camera-open-button" type="button" data-camera-for="finishPhoto" data-camera-label="完工照片" data-i18n="open_camera">開啟相機拍照</button>
               <span class="camera-file-status" data-camera-status-for="finishPhoto">尚未拍照</span>
             </div>
             <div class="radio-card" hidden aria-hidden="true">
@@ -486,7 +486,7 @@
             <label class="field-label" for="abnormalPhoto">開啟相機拍異常照片 <small class="opt">選填</small></label>
             <div class="camera-capture-field">
               <input id="abnormalPhoto" class="upload-input camera-input camera-input-hidden" type="file" accept="image/*" capture="environment">
-              <button class="camera-open-button" type="button" data-camera-for="abnormalPhoto" data-camera-label="異常照片">開啟相機拍照</button>
+              <button class="camera-open-button" type="button" data-camera-for="abnormalPhoto" data-camera-label="異常照片" data-i18n="open_camera">開啟相機拍照</button>
               <span class="camera-file-status" data-camera-status-for="abnormalPhoto">尚未拍照</span>
             </div>
           </section>
@@ -579,7 +579,7 @@
       </div>
       <div class="camera-actions">
         <button class="secondary-action" type="button" data-close-camera>取消</button>
-        <button class="submit-report" type="button" data-camera-capture>拍照使用</button>
+        <button class="submit-report" type="button" data-camera-capture data-i18n="op_camera_use">拍照使用</button>
       </div>
       <p class="camera-hint">若瀏覽器沒有相機權限，系統會退回手機內建拍照。</p>
     </section>
