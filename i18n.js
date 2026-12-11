@@ -974,7 +974,51 @@
       asm_err_operator_list_member_inactive: "勾選的報工人裡有人帳號已停用，請拿掉他或找主管。",
       asm_err_operator_list_member_legacy_missing: "勾選的報工人裡有人沒有對照舊 MES 工號，請找主管設定。",
       asm_err_operator_list_member_legacy_invalid: "勾選的報工人裡有人的舊 MES 工號格式不對，請找主管修正。",
-      asm_err_operator_legacy_invalid: "你自己的舊 MES 工號格式不對，不能多人報工，請找主管修正。"
+      asm_err_operator_legacy_invalid: "你自己的舊 MES 工號格式不對，不能多人報工，請找主管修正。",
+      op_afternoon_tab: "4:30 檢查",
+      op_afternoon_title: "下午 4:30 檢查",
+      op_afternoon_desc: "舊流程：不填數量，只確認異常與加班需求",
+      op_afternoon_checklist: "下午檢查表",
+      op_pm_tool_ok: "刀具狀態正常",
+      op_pm_dimension_ok: "抽檢尺寸正常",
+      op_pm_schedule_reported: "進度已回報主管",
+      op_pm_abnormal_question: "是否異常",
+      op_pm_no_abnormal: "無異常",
+      op_pm_has_abnormal: "有異常",
+      op_pm_abnormal_note: "異常備註",
+      op_pm_abnormal_note_hint: "有異常才填",
+      op_overtime_plan: "加班安排確認",
+      op_overtime_undecided: "尚未決定",
+      op_overtime_none: "不加班",
+      op_overtime_1730: "加班到 17:30",
+      op_overtime_2030: "加班到 20:30",
+      op_submit_first_start: "建立首次開工基準",
+      op_submit_daily_start: "送出今日開工",
+      op_submit_report: "送出報工",
+      op_submit_afternoon: "送出下午檢查",
+      op_submit_finish: "送出完工回報",
+      op_submit_abnormal: "送出異常通報",
+      op_camera_taken: "已拍照：{{name}}",
+      op_camera_use: "拍照使用",
+      op_camera_starting: "相機啟動中",
+      op_operator_title: "操作人員",
+      op_operator_unmapped: "（未對照工號）",
+      op_operator_none_mapped: "還沒有任何人員對照到 SoftNet 工號，請管理者先補上工號對照。",
+      op_operator_confirm: "請確認實際操作的人員；可複選。",
+      op_operator_station_login: "此裝置以站別帳號登入，請勾選實際操作的人員（至少一位）才能送出。",
+      op_operator_pick_one: "請勾選實際操作的人員（至少一位）。",
+      op_operator_none_mapped_block: "勾選的人員都還沒對照到 SoftNet 工號，產值會歸不到人。請改選已對照的人員，或請管理者先補上工號對照。",
+      op_block_process_incomplete: "工序識別資料不完整；已阻擋正式送出。",
+      op_block_smart_not_loaded: "智慧報工尚未載入，請重新整理後再試。",
+      op_block_smart_no_legacy: "智慧報工缺少舊 MES 對照資料，本次未送出；請重新整理或通知主管。",
+      op_block_smart_backend: "智慧報工後端尚未同步；未建立正式報工。",
+      op_factory_written: "工廠已完成寫入",
+      op_factory_write_failed: "工廠寫入失敗，請勿重複報工並通知主管。",
+      op_fresh_read_failed: "讀不到最新的工單資料，請重新整理畫面再按。",
+      op_dismiss: "知道了",
+      op_result_ok_prefix: "成功：",
+      op_result_fail_prefix: "失敗：",
+      op_unknown_error: "未知錯誤"
     },
     vi: {
       // _draft
@@ -1937,7 +1981,51 @@
       asm_err_operator_list_member_inactive: "Có người được chọn đã bị khóa tài khoản; hãy bỏ chọn hoặc báo quản lý.",
       asm_err_operator_list_member_legacy_missing: "Có người được chọn chưa có mã nhân viên MES cũ; hãy báo quản lý cài đặt.",
       asm_err_operator_list_member_legacy_invalid: "Có người được chọn có mã nhân viên MES cũ sai định dạng; hãy báo quản lý sửa.",
-      asm_err_operator_legacy_invalid: "Mã nhân viên MES cũ của bạn sai định dạng nên không báo công nhiều người được; hãy báo quản lý sửa."
+      asm_err_operator_legacy_invalid: "Mã nhân viên MES cũ của bạn sai định dạng nên không báo công nhiều người được; hãy báo quản lý sửa.",
+      op_afternoon_tab: "Kiểm tra 4:30", // _draft
+      op_afternoon_title: "Kiểm tra 4:30 chiều", // _draft
+      op_afternoon_desc: "Quy trình cũ: không nhập số lượng, chỉ xác nhận bất thường và nhu cầu tăng ca", // _draft
+      op_afternoon_checklist: "Bảng kiểm tra buổi chiều", // _draft
+      op_pm_tool_ok: "Tình trạng dao cụ bình thường", // _draft
+      op_pm_dimension_ok: "Kích thước kiểm tra mẫu bình thường", // _draft
+      op_pm_schedule_reported: "Đã báo tiến độ cho quản lý", // _draft
+      op_pm_abnormal_question: "Có bất thường không", // _draft
+      op_pm_no_abnormal: "Không bất thường", // _draft
+      op_pm_has_abnormal: "Có bất thường", // _draft
+      op_pm_abnormal_note: "Ghi chú bất thường", // _draft
+      op_pm_abnormal_note_hint: "Chỉ điền khi có bất thường", // _draft
+      op_overtime_plan: "Xác nhận kế hoạch tăng ca", // _draft
+      op_overtime_undecided: "Chưa quyết định", // _draft
+      op_overtime_none: "Không tăng ca", // _draft
+      op_overtime_1730: "Tăng ca đến 17:30", // _draft
+      op_overtime_2030: "Tăng ca đến 20:30", // _draft
+      op_submit_first_start: "Tạo mốc bắt đầu lần đầu", // _draft
+      op_submit_daily_start: "Gửi bắt đầu hôm nay", // _draft
+      op_submit_report: "Gửi báo công", // _draft
+      op_submit_afternoon: "Gửi kiểm tra buổi chiều", // _draft
+      op_submit_finish: "Gửi báo hoàn thành", // _draft
+      op_submit_abnormal: "Gửi báo bất thường", // _draft
+      op_camera_taken: "Đã chụp ảnh: {{name}}", // _draft
+      op_camera_use: "Dùng ảnh này", // _draft
+      op_camera_starting: "Đang bật camera", // _draft
+      op_operator_title: "Người thao tác", // _draft
+      op_operator_unmapped: "(chưa đối chiếu mã nhân viên)", // _draft
+      op_operator_none_mapped: "Chưa có ai được đối chiếu với mã nhân viên SoftNet; hãy nhờ quản lý bổ sung đối chiếu mã.", // _draft
+      op_operator_confirm: "Vui lòng xác nhận người thực tế thao tác; có thể chọn nhiều người.", // _draft
+      op_operator_station_login: "Thiết bị này đăng nhập bằng tài khoản trạm; hãy chọn người thực tế thao tác (ít nhất một người) mới gửi được.", // _draft
+      op_operator_pick_one: "Vui lòng chọn người thực tế thao tác (ít nhất một người).", // _draft
+      op_operator_none_mapped_block: "Những người đã chọn đều chưa được đối chiếu với mã nhân viên SoftNet, nên giá trị sản lượng sẽ không tính cho ai. Hãy chọn người đã đối chiếu, hoặc nhờ quản lý bổ sung đối chiếu mã.", // _draft
+      op_block_process_incomplete: "Dữ liệu nhận dạng công đoạn chưa đầy đủ; đã chặn việc gửi chính thức.", // _draft
+      op_block_smart_not_loaded: "Báo công thông minh chưa tải xong, vui lòng tải lại trang rồi thử lại.", // _draft
+      op_block_smart_no_legacy: "Báo công thông minh thiếu dữ liệu đối chiếu MES cũ, lần này chưa gửi; vui lòng tải lại trang hoặc báo quản lý.", // _draft
+      op_block_smart_backend: "Hệ thống phía sau của báo công thông minh chưa đồng bộ; chưa tạo báo công chính thức.", // _draft
+      op_factory_written: "Nhà máy đã ghi xong", // _draft
+      op_factory_write_failed: "Nhà máy ghi dữ liệu thất bại, đừng báo công lại và hãy báo quản lý.", // _draft
+      op_fresh_read_failed: "Không đọc được dữ liệu lệnh sản xuất mới nhất, vui lòng tải lại màn hình rồi bấm lại.", // _draft
+      op_dismiss: "Đã hiểu", // _draft
+      op_result_ok_prefix: "Thành công: ", // _draft
+      op_result_fail_prefix: "Thất bại: ", // _draft
+      op_unknown_error: "Lỗi không xác định", // _draft
     }
   };
 

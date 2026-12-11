@@ -32,7 +32,10 @@ function currentClassifier(i18n) {
   const start = app.indexOf("function machtileSimpleReportPlainError(");
   const end = app.indexOf("\n}\n", start) + 3;
   assert.ok(start >= 0 && end > start, "classifier source must be extractable");
-  return vm.runInNewContext(`${app.slice(start, end)}\nmachtileSimpleReportPlainError`, {
+  const displayStart = app.indexOf("const MACHTILE_DISPLAY_TEXT_KEYS");
+  const displayEnd = app.indexOf("document.getElementById(\"machtileLanguageSelect\")", displayStart);
+  assert.ok(displayStart >= 0 && displayEnd > displayStart, "display-text source must be extractable");
+  return vm.runInNewContext(`${app.slice(displayStart, displayEnd)}\n${app.slice(start, end)}\nmachtileSimpleReportPlainError`, {
     machtileTranslate: (key, params) => i18n.t(key, params),
   });
 }
