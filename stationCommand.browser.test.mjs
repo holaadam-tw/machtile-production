@@ -3696,6 +3696,26 @@ console.log("\n== 暫停接回：工序 running＋機台 rawStatus paused／stop
   }
 }
 
+console.log("\n== 暫停接回：本機剛停工例外要同單號＋道次（工序 running＋機台 raw paused）==");
+{
+  const cfg = 'stationCommandMachines: ["A01", "A04", "B03"], enableFinishButton: true, pausedResumeMachines: ["B03"],';
+  for (const same of [false, true]) {
+    const be = makeBackend({ procStatus: { XX01202606300001: "running" }, machineStatus: { B03: "paused" } });
+    const { context, page, errors } = await newPage(browser, "desktop", { backend: be, configExtra: cfg });
+    await page.evaluate((same) => {
+      const o = machtileCardOrderForMachine("B03");
+      machtilePickStartLocal.B03 = { type: "stop", orderNo: same ? o.id : "XX99999999999999", step: Number(o.stationStep), at: Date.now() + 600000 };
+      renderWorkOrders();
+    }, same);
+    const c = cardOf(page, "B03");
+    const n = JSON.stringify([await c.locator('[data-station-cmd="start"]').count(), await c.locator('[data-station-cmd="stop"]').count(), await c.locator(".machine-report-button").count()]);
+    // 接回鈕＝開工＋完工，會把原本的暫停／報工換掉；不是接回則維持 [開工,暫停,報工]＝[1,1,1]
+    ok(n === (same ? "[1,0,0]" : "[1,1,1]"), same ? "本機剛停工的是同一張單 → 出接回鈕（暫停／報工被換掉）" : "本機剛停工的是另一張單 → 這張卡不出接回鈕（暫停／報工保留）", "開工/暫停/報工=" + n);
+    ok(realErrors(errors).length === 0, "沒有 JS 錯誤", realErrors(errors).join(" | "));
+    await context.close();
+  }
+}
+
 await browser.close();
 server.close();
 
