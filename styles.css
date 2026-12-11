@@ -13897,3 +13897,19 @@ body.hide-admin-menu .mobile-tabs { grid-auto-flow: column; grid-auto-columns: 1
 
 /* 「更新」鈕顏色由上方 .is-topbar 規則處理（深琥珀底白字）；這裡只防 390 寬被折成兩行 */
 .app-update-card.is-topbar button { white-space: nowrap; }
+
+/* 手機版面小修（#268 之上）：
+   1) 登入頁密碼眼睛鈕被 .machtile-login-form button（藍底 42px）蓋掉 .pw-toggle → 變成蓋住輸入框右端的藍色空圓鈕；改回 26px 透明小鈕。
+   2) 報工分頁（<=430 寬）：.report-form 沒指定欄寬、.stepper 的 1fr 吃輸入框本身寬度，報工頁籤／數量欄超出視窗右緣；欄寬改 minmax(0,1fr)。 */
+.machtile-login-form .pw-toggle {
+  min-height: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.report-form { grid-template-columns: minmax(0, 1fr); }
+.stepper { grid-template-columns: 52px minmax(0, 1fr) 52px; }
+.stepper input { min-width: 0; width: 100%; box-sizing: border-box; }
