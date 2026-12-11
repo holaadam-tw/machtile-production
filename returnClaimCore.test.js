@@ -394,6 +394,7 @@ function harness(options = {}) {
     machtileBatchState: batchState,
     machtileRenderBatchReport: () => { calls.batchRenders = (calls.batchRenders || 0) + 1; },
     machtileActualRole: () => options.role || "operator",
+    machtileUiRole: () => options.role || "operator",
     machtileCardActivityOf: () => null,
     machtileStationCmdMachineCode: (m) => String(m?.code || m?.name || "").trim().toUpperCase(),
     machtileStationCmdMachineByCode: (code) => (code === "A01" ? machine : null),
@@ -1187,6 +1188,7 @@ test("LOW-A: machtile_held_pool_claims is on the read-only RPC list — strict m
       machtileDepartmentGeneration: 3,
       machtileDepartmentAccess: { all_departments: false, department_codes: ["LATHE"] },
       machtileStrictMode: () => options.strict !== false,
+      machtileViewAsActive: () => false,
       machtileDepartmentUnrestricted: () => options.unrestricted === true,
       machtileLoadDepartmentAccess: async () => {
         seen.departmentLoads += 1;

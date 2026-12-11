@@ -4017,6 +4017,111 @@ textarea {
   }
 }
 
+/* 平板（721-1100px）上方列放得下：旗標開（有 #machtileDataRefreshBtn）或管理員的切換視角選單（.view-as-switcher，#261）存在才生效，其他情況（旗標關、一般帳號）畫面不變。
+   優先保留 重新整理、語言、管理選單；藏純顯示的使用者名、沒功能的通知鈕、「語言」字樣；
+   觸控鈕至少 40px；最後的保險＝actions 放不下就換行（列變高），不會再有東西跑出視窗。
+   錯誤／斷線警告（#dataSourceLabel.is-error、is-stale、is-auto-failed、新版本提示）一律不藏。 */
+@media (min-width: 721px) and (max-width: 1150px) {
+  .topbar:is(:has(#machtileDataRefreshBtn), :has(.view-as-switcher)) {
+    gap: 12px;
+  }
+
+  .topbar:is(:has(#machtileDataRefreshBtn), :has(.view-as-switcher)) .brand {
+    min-width: 0;
+  }
+
+  .topbar:is(:has(#machtileDataRefreshBtn), :has(.view-as-switcher)) .topbar-actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .topbar:is(:has(#machtileDataRefreshBtn), :has(.view-as-switcher)) .topbar-actions > .icon-button.has-dot,
+  .topbar:is(:has(#machtileDataRefreshBtn), :has(.view-as-switcher)) .topbar-actions > .user-chip,
+  .topbar:is(:has(#machtileDataRefreshBtn), :has(.view-as-switcher)) .topbar-actions .language-switcher > span {
+    display: none;
+  }
+
+  .topbar:is(:has(#machtileDataRefreshBtn), :has(.view-as-switcher)) .topbar-actions .icon-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .topbar:is(:has(#machtileDataRefreshBtn), :has(.view-as-switcher)) .topbar-refresh,
+  .topbar:is(:has(#machtileDataRefreshBtn), :has(.view-as-switcher)) .app-update-card.is-topbar button,
+  .topbar:is(:has(#machtileDataRefreshBtn), :has(.view-as-switcher)) .language-switcher select {
+    min-height: 40px;
+  }
+
+  .topbar:is(:has(#machtileDataRefreshBtn), :has(.view-as-switcher)) .topbar-refreshed-at {
+    font-size: 11px;
+  }
+}
+
+/* 窄桌機（1151-1300px）：管理員切換視角選單（#261）＋重新整理＋新版本提示同列時，管理選單會超出；
+   只在旗標開時，actions 放不下就換行（不藏任何東西）。 */
+@media (min-width: 1151px) and (max-width: 1300px) {
+  .topbar:has(#machtileDataRefreshBtn) .brand {
+    min-width: 0;
+  }
+
+  .topbar:has(#machtileDataRefreshBtn) .topbar-actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+}
+
+/* 手機（≤720px）：只有旗標開（有 #machtileDataRefreshBtn）才生效，旗標關畫面不變。
+   問題：重新整理鈕＋時間＋（新版本提示）＋語言＋管理選單排一列，語言／管理被推出視窗，
+   且右上圓形登入徽章（absolute，right:112px、40px 寬）蓋住重新整理鈕。
+   做法：品牌自成第一列（右側留給徽章），actions 掉到第二列並可換行、靠右；
+   藏沒功能的通知鈕與「語言」字樣；觸控鈕 40px。錯誤／斷線警告、新版本提示一律不藏。 */
+@media (max-width: 720px) {
+  .topbar:has(#machtileDataRefreshBtn) {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .topbar:has(#machtileDataRefreshBtn) .brand {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 52px;
+    max-width: calc(100% - 170px);
+  }
+
+  .topbar:has(#machtileDataRefreshBtn) .topbar-actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .topbar:has(#machtileDataRefreshBtn) .topbar-actions > .icon-button.has-dot,
+  .topbar:has(#machtileDataRefreshBtn) .topbar-actions .language-switcher > span {
+    display: none;
+  }
+
+  .topbar:has(#machtileDataRefreshBtn) .topbar-actions .icon-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .topbar:has(#machtileDataRefreshBtn) .topbar-refresh,
+  .topbar:has(#machtileDataRefreshBtn) .app-update-card.is-topbar button,
+  .topbar:has(#machtileDataRefreshBtn) .language-switcher select {
+    min-height: 40px;
+  }
+
+  .topbar:has(#machtileDataRefreshBtn) .topbar-refreshed-at {
+    font-size: 11px;
+  }
+}
+
 body.station-select-route-mode {
   background: var(--surface-warm);
 }
@@ -13556,9 +13661,26 @@ body.finish-sheet-mode #reportForm .submit-report::first-line { font-weight: 900
 .order-detail-report-table th,
 .order-detail-report-table td { padding: 10px 12px; border-bottom: 1px solid var(--line, #d8dee8); text-align: left; vertical-align: top; }
 .order-detail-report-table th { color: var(--muted, #526170); font-size: .85rem; }
-.operator-preview-banner { position: sticky; top: 0; z-index: 1200; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 9px 16px; background: #7c3aed; color: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / 18%); }
+.operator-preview-banner { position: sticky; top: 0; z-index: 1200; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 9px 16px; background: #facc15; color: #1f2937; box-shadow: 0 2px 8px rgb(0 0 0 / 18%); }
 .operator-preview-banner[hidden] { display: none; }
-.operator-preview-banner button { border: 1px solid rgb(255 255 255 / 70%); border-radius: 999px; padding: 4px 12px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.operator-preview-banner button { border: 1px solid rgb(31 41 55 / 70%); border-radius: 999px; padding: 4px 12px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+body.hide-admin-menu #adminDrawerBtn,
+body.hide-admin-menu [data-open-admin-drawer] { display: none; }
+.operator-quick-nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 20px; border-bottom: 1px solid var(--border); background: #f8fafc; }
+.operator-quick-nav[hidden] { display: none; }
+.operator-quick-nav button { min-height: 44px; border: 1px solid var(--border); border-radius: 10px; padding: 0 14px; background: #fff; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+body.hide-admin-menu .desktop-tool-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body.hide-admin-menu .mobile-tabs { grid-auto-flow: column; grid-auto-columns: 1fr; grid-template-columns: none; }
+@media (max-width: 720px) {
+  .operator-quick-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px 14px; }
+  .operator-quick-nav[hidden] { display: none; }
+}
+@media (max-width: 720px) {
+  .topbar:has(.view-as-switcher) { flex-wrap: wrap; }
+  .topbar:has(.view-as-switcher) .topbar-actions { flex-wrap: wrap; }
+  body.operator-preview-active .machtile-session-badge { display: none; }
+}
+.machine-add-card { min-height: 160px; border: 2px dashed var(--border); border-radius: var(--radius-lg); background: transparent; color: var(--muted); font: inherit; font-size: 1.1rem; font-weight: 800; cursor: pointer; }
 .order-detail-report-filters { margin: 0 0 12px; }
 .order-detail-report-table tr[hidden] { display: none; }
 

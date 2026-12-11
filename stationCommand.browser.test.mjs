@@ -433,7 +433,7 @@ const realErrors = (errors) => errors.filter((e) => !e.includes("CATALOG_ENDPOIN
 // 卡片裡的報工／完整單連結會帶頁面網址（對照組在 /__baseline/ 底下）→ 比較前把那段拿掉
 const gridHtml = (page) => page.evaluate(() => {
   const grid = document.getElementById("workOrderGrid").cloneNode(true);
-  grid.querySelectorAll(".program-strip, .machine-program-details, .machine-tile-actions, .machine-open-link[data-hmc-machine-detail], .job-part-number").forEach((el) => el.remove());
+  grid.querySelectorAll(".program-strip, .machine-program-details, .machine-tile-actions, .machine-open-link[data-hmc-machine-detail], .job-part-number, [data-machine-add]").forEach((el) => el.remove());
   return grid.innerHTML.replace(/\s+/g, " ").split("/__baseline/").join("/");
 });
 const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `@${i}: …${a.slice(Math.max(0, i - 80), i + 80)}… vs …${b.slice(Math.max(0, i - 80), i + 80)}…`; };

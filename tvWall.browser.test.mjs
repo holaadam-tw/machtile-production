@@ -378,11 +378,10 @@ console.log("== 選單入口 ==");
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await settle(page, () => document.getElementById("dataSourceLabel")?.textContent.includes("Supabase") && document.querySelectorAll("#workOrderGrid .machine-tile-card").length > 0, "dashboard");
   const readsBefore = be.cardReads;
-  await page.locator("#adminDrawerBtn").click();
-  const item = page.locator('[data-drawer-module="__tv"]');
-  ok(await item.isVisible() && (await item.innerText()).includes("現場電視"), "管理抽屜有「現場電視」");
-  const group = await page.evaluate(() => { const el = document.querySelector('[data-drawer-module="__tv"]'); let p = el.previousElementSibling; while (p && !p.classList.contains("admin-drawer-group-title")) p = p.previousElementSibling; return p?.textContent.trim(); });
-  ok(group === "更多功能", `在「更多功能」群組（${group}）`);
+  // owner 2026-12-10：電視帳號是 operator，看不到「管理」；「現場電視」改放外面的常用工具列
+  ok(!(await page.locator("#adminDrawerBtn").isVisible()), "作業員（電視帳號）沒有管理抽屜鈕");
+  const item = page.locator('#operatorQuickNav [data-op-quick="tv"]');
+  ok(await item.isVisible() && (await item.innerText()).includes("現場電視"), "常用工具列有「現場電視」");
   await item.click();
   await settle(page, () => document.getElementById("tvWall")?.dataset.tvState === "ok", "tv from menu");
   ok(new URL(page.url()).searchParams.get("view") === "tv", `網址變成 ?view=tv（${page.url()}）`);

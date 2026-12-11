@@ -122,12 +122,12 @@ try {
     machtileAuthState.role = "admin";
     machtileDepartmentAccess = { role: "admin", is_bridge: false };
     machtileFlowVisibilityState.byRole = { admin: "full", operator: "adjacent" };
-    machtileSetOperatorPreview(true);
+    return machtileEnterViewAs("lathe");
   });
   ok(await enabled.page.locator("#operatorPreviewBanner").isVisible(), "管理者可進入作業員畫面預覽並顯示固定提示");
-  ok(await enabled.page.evaluate(() => machtileActualRole() === "admin" && machtileUiRole() === "operator" && sessionStorage.getItem("machtile.operatorPreview") === "1"), "預覽只改 UI role，實際管理者身分不變且 per-tab 保存");
+  ok(await enabled.page.evaluate(() => machtileActualRole() === "admin" && machtileUiRole() === "operator" && sessionStorage.getItem("machtile.operatorPreview") === null), "預覽只改 UI role，實際管理者身分不變且不記住（重新整理回管理員）");
   await enabled.page.locator("[data-exit-operator-preview]").click();
-  ok(await enabled.page.evaluate(() => machtileActualRole() === "admin" && machtileUiRole() === "admin" && sessionStorage.getItem("machtile.operatorPreview") === "0"), "退出預覽恢復管理者 UI role");
+  ok(await enabled.page.evaluate(() => machtileActualRole() === "admin" && machtileUiRole() === "admin" && !machtileViewAsActive()), "退出預覽恢復管理者 UI role");
 
   await enabled.page.evaluate(() => {
     const order = state.workOrders[0];

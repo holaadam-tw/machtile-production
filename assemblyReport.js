@@ -7,7 +7,7 @@
 // 舊 MES 那邊同一站一次只能有一筆指令在處理（雲端 uq_station_commands_inflight_machine），所以整站一個鎖。
 /* global config, state, supabaseFetch, escapeHtml, machtileTranslate, showToast, machtileMachineCardOrders,
    machtileLoadAssignedCardProcesses, machtileResolveAppUserId, machtileHasPendingReport, machtileAskOutsourceReceipt,
-   MACHTILE_OUTSOURCE_RECEIPT_SUPERSEDED, machtileOutsourceReceiptDialogEnabled, submitReport, machtileActualRole,
+   MACHTILE_OUTSOURCE_RECEIPT_SUPERSEDED, machtileOutsourceReceiptDialogEnabled, submitReport, machtileUiRole,
    machtileDepartmentAccess, machtileFactoryDateIso, isUuid */
 "use strict";
 
@@ -54,13 +54,20 @@ const machtileAsmDelay = (ms) => new Promise((resolve) => setTimeout(resolve, ms
 
 function machtileAsmRoot() { return document.querySelector("[data-assembly-root]"); }
 
+// 車床課／銑床課作業員不顯示入口（畫面而已）；沒課別資料＝照舊顯示。
+function machtileAsmEntryAllowed() {
+  const access = typeof machtileDepartmentAccess !== "undefined" ? machtileDepartmentAccess : null;
+  const role = typeof machtileUiRole === "function" ? machtileUiRole() : "";
+  return machtileAsmCore()?.entryVisibleForAccess(access, role) !== false;
+}
+
 function machtileAsmSyncEntry() {
   const stations = machtileAsmStations();
   // 登入／換帳號後才知道租戶：開了就插入入口與畫面；關了（含登出、換到別的客戶）就整個拿掉。
   if (stations.length) machtileAsmEnsureDom();
   else machtileAsmRemoveDom();
   document.querySelectorAll("[data-assembly-entry]").forEach((button) => {
-    button.hidden = stations.length === 0;
+    button.hidden = stations.length === 0 || !machtileAsmEntryAllowed();
     if (stations.length) button.textContent = machtileAsmT("asm_entry", { stations: stations.join("・") });
   });
 }
@@ -315,7 +322,7 @@ function machtileAsmRender() {
   const demo = state.source !== "supabase";
   const hasLines = core.stationHasLines(config, machtileAsm.station);
   const orders = machtileAsmVisibleOrders();
-  const role = typeof machtileActualRole === "function" ? machtileActualRole() : "";
+  const role = typeof machtileUiRole === "function" ? machtileUiRole() : "";
   const roleNote = !demo && role && role !== "operator" ? `<p class="asm-notice is-warn" role="note">${escapeHtml(machtileAsmT("asm_role_note"))}</p>` : "";
   root.innerHTML = `
     <div class="asm-toolbar">
