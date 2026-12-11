@@ -1068,7 +1068,55 @@
       op_cmd_send_failed: "送出失敗，請稍後再試或找生管。",
       op_cmd_send_failed_prefix: "送出失敗：",
       op_pm_abnormal_note_ph: "例如：刀具磨耗偏快，已通知主管確認",
-      op_report_type_aria: "回報類型"
+      op_report_type_aria: "回報類型",
+      op_rej_replace_stopped_forbidden: "只有管理員或經理可以改掛已停機工單。",
+      op_rej_replace_stopped_not_stopped: "機台必須先停機，才能改掛工單。",
+      op_rej_replace_stopped_already_reported: "這張單已有報工，請先處理。",
+      op_rej_order_mismatch: "舊 MES 這台現在不是這張工單（或不是這一道）。請找生管確認；App 不會幫你換單。",
+      op_rej_station_not_set: "舊 MES 這台還沒設定工單，請找生管。",
+      op_rej_operator_not_set: "舊 MES 這台還沒設定好作業員，請找生管。",
+      op_rej_already_running: "舊 MES 這台已經是開工中，不用再開工。",
+      op_rej_already_stopped: "舊 MES 這台已經是停工中（或還沒開工），不用再停工。",
+      op_rej_rms_unavailable: "工廠的機台服務沒有回應，請找生管確認舊 MES 狀態。",
+      op_rej_aps_sim_not_found: "舊 MES 找不到這張單的排程資料，請找生管。",
+      op_rej_stale_command: "太久沒套用，舊 MES 沒動，請重按",
+      op_rej_legacy_applied_late: "舊 MES 已經改了，但回報太晚；不要再按，請看機台電子紙或問生管核對",
+      op_rej_need_paused: "這張單暫停中，請問生管",
+      op_rej_operator_list_too_long: "這台的作業員名單太長，請生管先整理名單",
+      op_rej_legacy_partial_write: "舊 MES 已經改了一部分，請看機台電子紙或問生管核對",
+      op_rej_order_changed_during_apply: "套用時機台上的單剛好被換了，舊 MES 已經改了，請問生管核對",
+      op_rej_manual_released: "主管已取消這筆；舊 MES 是否已改變不確定，請先看機台電子紙或問生管，再決定要不要重按",
+      op_rej_expired: "超過 10 分鐘工廠都沒有接手，這次沒有生效（舊 MES 沒動）。要的話請重新按一次。",
+      op_rej_outcome_unknown: "舊 MES 有沒有改不確定，請先看機台電子紙或問生管核對，再決定要不要重按",
+      op_rej_internal_error: "工廠套用時出錯，舊 MES 有沒有改不確定，請先看機台電子紙或問生管核對，再決定要不要重按",
+      op_rej_zero_reported: "這一道還沒有報工數量，不能完工關站；請先報工",
+      op_rej_lock_timeout: "這次沒有關成（系統忙），可以再按一次",
+      op_rej_still_running: "這筆仍在生產中，沒有關站；請先停工再試。",
+      op_rej_already_closed: "這一道先前已經關站完成，不用再關。請重新整理畫面。",
+      op_rej_admin_legacy_id_missing: "管理員帳號還沒對應舊 MES 工號，請找 Claude 設定",
+      op_rej_admin_submit_disabled: "管理員開工／停工尚未開放",
+      op_rej_admin_submit_disabled_pause: "管理員開工／暫停尚未開放",
+      op_rej_already_stopped_pause: "舊 MES 這台已經是暫停中（或還沒開工），不用再暫停。",
+      op_rej_still_running_pause: "這筆仍在生產中，沒有關站；請先暫停再試。",
+      op_rejt_stale_command: "已作廢",
+      op_rejt_manual_released: "主管已取消",
+      op_rejt_legacy_applied_late: "舊 MES 已改（回報太晚）",
+      op_rejt_legacy_partial_write: "舊 MES 已改一部分",
+      op_rejt_order_changed_during_apply: "舊 MES 已改（單剛好被換）",
+      op_rejt_outcome_unknown: "結果不確定",
+      op_rejt_already_closed: "先前已關站",
+      op_rej_untouched: "舊 MES 沒有套用這次指令。",
+      op_rej_unknown_text: "沒有完成，舊 MES 狀態請核對",
+      op_rejt_unknown: "結果待核對",
+      op_rejt_expired: "已過期",
+      op_rejt_close_confirm: "關站前請確認",
+      op_rejt_no_start: "沒有開工",
+      op_rejt_no_stop: "沒有停工",
+      op_rejt_no_pause: "沒有暫停",
+      op_rejt_no_close: "沒有關站",
+      op_rejt_no_claim_next: "沒有接下一道",
+      op_cmd_done_pause: "已暫停",
+      op_cmd_old_pause: "舊 MES 已暫停。"
     },
     vi: {
       // _draft
@@ -2126,6 +2174,54 @@
       op_cmd_send_failed_prefix: "Gửi thất bại: ", // _draft
       op_pm_abnormal_note_ph: "Ví dụ: dao cụ mòn nhanh, đã báo quản lý xác nhận", // _draft
       op_report_type_aria: "Loại báo cáo", // _draft
+      op_rej_replace_stopped_forbidden: "Chỉ quản trị viên hoặc quản lý mới được đổi lệnh cho máy đã dừng.", // _draft
+      op_rej_replace_stopped_not_stopped: "Máy phải dừng trước thì mới đổi lệnh được.", // _draft
+      op_rej_replace_stopped_already_reported: "Lệnh này đã có báo công, vui lòng xử lý trước.", // _draft
+      op_rej_order_mismatch: "MES cũ hiện không gắn máy này với lệnh này (hoặc không phải công đoạn này). Vui lòng tìm quản lý sản xuất xác nhận; App sẽ không tự đổi lệnh cho bạn.", // _draft
+      op_rej_station_not_set: "MES cũ chưa cài lệnh cho máy này, vui lòng tìm quản lý sản xuất.", // _draft
+      op_rej_operator_not_set: "MES cũ chưa cài xong người vận hành cho máy này, vui lòng tìm quản lý sản xuất.", // _draft
+      op_rej_already_running: "MES cũ cho thấy máy này đang chạy rồi, không cần bắt đầu lại.", // _draft
+      op_rej_already_stopped: "MES cũ cho thấy máy này đang dừng (hoặc chưa bắt đầu), không cần dừng nữa.", // _draft
+      op_rej_rms_unavailable: "Dịch vụ máy của nhà máy không phản hồi, vui lòng tìm quản lý sản xuất kiểm tra trạng thái MES cũ.", // _draft
+      op_rej_aps_sim_not_found: "MES cũ không tìm thấy dữ liệu lịch sản xuất của lệnh này, vui lòng tìm quản lý sản xuất.", // _draft
+      op_rej_stale_command: "Quá lâu không được áp dụng, MES cũ không thay đổi, vui lòng bấm lại.", // _draft
+      op_rej_legacy_applied_late: "MES cũ ĐÃ thay đổi nhưng báo về quá muộn; ĐỪNG bấm lại, hãy xem bảng điện tử trên máy hoặc hỏi quản lý sản xuất để đối chiếu.", // _draft
+      op_rej_need_paused: "Lệnh này đang tạm dừng, vui lòng hỏi quản lý sản xuất.", // _draft
+      op_rej_operator_list_too_long: "Danh sách người vận hành của máy này quá dài, nhờ quản lý sản xuất sắp xếp lại danh sách trước.", // _draft
+      op_rej_legacy_partial_write: "MES cũ ĐÃ thay đổi một phần, vui lòng xem bảng điện tử trên máy hoặc hỏi quản lý sản xuất để đối chiếu.", // _draft
+      op_rej_order_changed_during_apply: "Khi áp dụng, lệnh trên máy vừa bị đổi và MES cũ ĐÃ thay đổi, vui lòng hỏi quản lý sản xuất để đối chiếu.", // _draft
+      op_rej_manual_released: "Quản lý đã hủy lệnh này; KHÔNG chắc MES cũ đã thay đổi hay chưa. Vui lòng xem bảng điện tử trên máy hoặc hỏi quản lý sản xuất trước, rồi mới quyết định có bấm lại hay không.", // _draft
+      op_rej_expired: "Quá 10 phút nhà máy không tiếp nhận, lần này không có hiệu lực (MES cũ không thay đổi). Nếu cần, vui lòng bấm lại một lần.", // _draft
+      op_rej_outcome_unknown: "KHÔNG chắc MES cũ đã thay đổi hay chưa. Vui lòng xem bảng điện tử trên máy hoặc hỏi quản lý sản xuất để đối chiếu trước, rồi mới quyết định có bấm lại hay không.", // _draft
+      op_rej_internal_error: "Nhà máy gặp lỗi khi áp dụng, KHÔNG chắc MES cũ đã thay đổi hay chưa. Vui lòng xem bảng điện tử trên máy hoặc hỏi quản lý sản xuất để đối chiếu trước, rồi mới quyết định có bấm lại hay không.", // _draft
+      op_rej_zero_reported: "Công đoạn này chưa có số lượng báo công, không thể hoàn thành và đóng công đoạn; vui lòng báo công trước.", // _draft
+      op_rej_lock_timeout: "Lần này chưa đóng được (hệ thống đang bận), có thể bấm lại một lần.", // _draft
+      op_rej_still_running: "Lệnh này vẫn đang sản xuất, chưa đóng công đoạn; vui lòng dừng trước rồi thử lại.", // _draft
+      op_rej_already_closed: "Công đoạn này trước đó đã đóng xong, không cần đóng nữa. Vui lòng tải lại màn hình.", // _draft
+      op_rej_admin_legacy_id_missing: "Tài khoản quản trị chưa được gán mã nhân viên MES cũ, vui lòng tìm Claude để cài đặt.", // _draft
+      op_rej_admin_submit_disabled: "Chức năng bắt đầu / dừng cho quản trị viên chưa được mở.", // _draft
+      op_rej_admin_submit_disabled_pause: "Chức năng bắt đầu / tạm dừng cho quản trị viên chưa được mở.", // _draft
+      op_rej_already_stopped_pause: "MES cũ cho thấy máy này đang tạm dừng (hoặc chưa bắt đầu), không cần tạm dừng nữa.", // _draft
+      op_rej_still_running_pause: "Lệnh này vẫn đang sản xuất, chưa đóng công đoạn; vui lòng tạm dừng trước rồi thử lại.", // _draft
+      op_rejt_stale_command: "Đã hủy bỏ", // _draft
+      op_rejt_manual_released: "Quản lý đã hủy", // _draft
+      op_rejt_legacy_applied_late: "MES cũ đã thay đổi (báo về quá muộn)", // _draft
+      op_rejt_legacy_partial_write: "MES cũ đã thay đổi một phần", // _draft
+      op_rejt_order_changed_during_apply: "MES cũ đã thay đổi (lệnh vừa bị đổi)", // _draft
+      op_rejt_outcome_unknown: "Kết quả không chắc chắn", // _draft
+      op_rejt_already_closed: "Trước đó đã đóng công đoạn", // _draft
+      op_rej_untouched: "MES cũ không áp dụng lệnh lần này.", // _draft
+      op_rej_unknown_text: "Chưa hoàn thành, vui lòng đối chiếu trạng thái MES cũ.", // _draft
+      op_rejt_unknown: "Kết quả cần đối chiếu", // _draft
+      op_rejt_expired: "Đã hết hạn", // _draft
+      op_rejt_close_confirm: "Xác nhận trước khi đóng công đoạn", // _draft
+      op_rejt_no_start: "Không bắt đầu được", // _draft
+      op_rejt_no_stop: "Không dừng được", // _draft
+      op_rejt_no_pause: "Không tạm dừng được", // _draft
+      op_rejt_no_close: "Không đóng được công đoạn", // _draft
+      op_rejt_no_claim_next: "Không nhận được công đoạn tiếp theo", // _draft
+      op_cmd_done_pause: "Đã tạm dừng", // _draft
+      op_cmd_old_pause: "MES cũ đã tạm dừng.", // _draft
     }
   };
 
