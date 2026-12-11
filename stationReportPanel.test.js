@@ -32,6 +32,7 @@ const context = {
   ] } },
   machtileBatchMachineLabel: () => "A04",
   escapeHtml: htmlEscape,
+  machtileDisplayText: (text) => String(text ?? ""),
   machtileTranslate: (key, params = {}) => i18n.t(key, params),
   workOrderDetailUrl: (id) => `/orders/${id}`,
   // 「上一道擋住」（旗標預設關＝回 ""；prevStepNotifyCore.test.js 測真的內容）

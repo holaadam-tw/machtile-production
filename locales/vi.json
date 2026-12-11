@@ -335,8 +335,8 @@
   "station_report_previous_step": { "value": "Xem tuyến công đoạn và báo công đoạn {{step}} trước", "_draft": true },
   "station_report_hold_confirm": { "value": "Nhấn giữ 0,8 giây để xác nhận báo công", "_draft": true },
   "station_report_edit_repreview": { "value": "Sửa số lượng và xem trước lại", "_draft": true },
-  "station_report_preview_guard_incomplete": { "value": "Trường guard trả về từ bản xem trước không đầy đủ; đã chặn gửi chính thức.", "_draft": true },
-  "station_report_soft_preview_incomplete": { "value": "Dữ liệu xem trước guard mềm không đầy đủ; đã chặn gửi.", "_draft": true },
+  "station_report_preview_guard_incomplete": { "value": "Dữ liệu xem trước không đầy đủ; đã chặn, chưa gửi. Hãy xem trước lại.", "_draft": true },
+  "station_report_soft_preview_incomplete": { "value": "Dữ liệu xem trước không đầy đủ; đã chặn, chưa gửi. Hãy xem trước lại.", "_draft": true },
   "station_report_preview_invalid": { "value": "Dữ liệu xem trước không đầy đủ; đã chặn gửi chính thức.", "_draft": true },
   "station_report_confirmation_blocked": { "value": "Đã chặn gửi xác nhận; có thể sửa số lượng rồi xem trước lại.", "_draft": true },
   "station_report_next_clear": { "value": "Mục tiếp theo (xóa số lượng)", "_draft": true },
@@ -605,7 +605,7 @@
     "_draft": true
   },
   "pool_note": {
-    "value": "Các công đoạn do điều độ đưa vào danh sách nhưng chưa giao máy được sắp theo mức khẩn cấp → hạn giao → thời gian APS dự kiến bắt đầu; chỉ máy đang rảnh, đủ điều kiện và đã bật pilot mới có thể nhận việc.",
+    "value": "Các công đoạn do điều độ đưa vào danh sách nhưng chưa giao máy được sắp theo mức khẩn cấp → hạn giao → thời gian bắt đầu dự kiến của hệ thống; chỉ máy đang rảnh, đủ điều kiện và đã được mở nhận việc mới có thể nhận việc.",
     "_draft": true
   },
   "data_time": {
@@ -1201,7 +1201,7 @@
   "station_cmd_part": { "value": "Mã hàng / tên hàng", "_draft": true },
   "station_cmd_step_process": { "value": "Công đoạn / quy trình", "_draft": true },
   "station_cmd_step": { "value": "Công đoạn", "_draft": true },
-  "station_cmd_legacy_status": { "value": "Trạng thái MES cũ (dữ liệu màn hình đồng bộ từ cầu điều độ)", "_draft": true },
+  "station_cmd_legacy_status": { "value": "Tình trạng MES cũ hiện tại (chỉ để tham khảo)", "_draft": true },
   "station_cmd_other_orders_confirm": { "value": "; hãy xác nhận bạn đang làm đúng phiếu ở trên.", "_draft": true },
   "station_cmd_factory_detail": { "value": "Nhà máy ghi chú: ", "_draft": true },
   "station_cmd_code": { "value": "Mã", "_draft": true },
@@ -1311,7 +1311,7 @@
   "batch_pending_qty": { "value": "Chờ ghi về {{output}}／{{fail}}", "_draft": true },
   "batch_pending_stale_suffix": { "value": "(quá 2 giờ, hãy báo quản lý)", "_draft": true },
   "batch_work_time_from": { "value": "Thời gian làm việc tính từ {{time}} ({{source}})", "_draft": true },
-  "batch_guard_not_enabled": { "value": "Máy này chưa có trong danh sách báo công ReportPilotStations.", "_draft": true },
+  "batch_guard_not_enabled": { "value": "Máy này chưa được mở báo công thông minh.", "_draft": true },
   "batch_needs_confirmation": { "value": "Cần xác nhận", "_draft": true },
   "batch_daily_intro": { "value": "Chọn các máy cần ghi <strong>bắt đầu hôm nay</strong>; gửi một lần sẽ ghi một bản bắt đầu cho mỗi máy.", "_draft": true },
   "batch_report_type_daily": { "value": "Bắt đầu hôm nay", "_draft": true },

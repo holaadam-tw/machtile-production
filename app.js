@@ -184,6 +184,95 @@ const machtileTranslate = (key, params) => window.MachTileI18n?.t(key, params) |
 // 顯示時才翻譯：來源字串（比對、判斷、寫入用）一律維持中文，只有畫面文字走這裡。
 // 中文模式回傳值與原字串完全相同。
 const MACHTILE_DISPLAY_TEXT_KEYS = {
+  "舊 MES 尚無資料": "wall_x_nodata",
+  "總機台": "wall_t001",
+  "加工中": "wall_t002",
+  "空閒": "wall_t003",
+  "暫停": "wall_t004",
+  "維修／停用": "wall_t005",
+  "今日未開工": "wall_t006",
+  "今日未報工": "wall_t007",
+  "未收工（可能加班）": "wall_t008",
+  "有工單、今天沒開工": "wall_t009",
+  "08:30 起計算": "wall_t010",
+  "缺中午或收工報工": "wall_t011",
+  "缺中午報工": "wall_t012",
+  "13:00 起計算": "wall_t013",
+  "17:15–20:45 還沒收工": "wall_t014",
+  "只在 17:15–20:45 計算": "wall_t015",
+  "讀不到今日報工": "wall_t016",
+  "篩選中・再點一次恢復": "wall_t017",
+  "全部狀態": "wall_t018",
+  "可能延誤": "wall_t019",
+  "已延誤": "wall_t020",
+  "異常": "wall_t021",
+  "待品檢": "wall_t022",
+  "今日到期": "wall_t023",
+  "未排機": "wall_t024",
+  "未回報": "wall_t025",
+  "正常": "wall_t026",
+  "維修": "wall_t027",
+  "停用": "wall_t028",
+  "全部": "wall_t029",
+  "車床課": "wall_t030",
+  "銑床課": "wall_t031",
+  "未設定課別": "wall_t032",
+  "全部銑床": "wall_t033",
+  "單盤單工件": "wall_t034",
+  "多盤多工件": "wall_t035",
+  "車床": "wall_t036",
+  "銑床": "wall_t037",
+  "五軸": "wall_t038",
+  "鋸料": "wall_t039",
+  "機台": "wall_t040",
+  "臥式加工中心": "wall_t041",
+  "車床報工（A01–A05）": "wall_t042",
+  "銑床報工（B03–B06）": "wall_t043",
+  "監控": "wall_t044",
+  "排程": "wall_t045",
+  "待處理": "wall_t046",
+  "分析": "wall_t047",
+  "報工": "wall_t048",
+  "估價": "wall_t049",
+  "更多": "wall_t050",
+  "估時／估價": "wall_t051",
+  "G-code 與 3D": "wall_t052",
+  "工單": "wall_t053",
+  "建立與維護": "wall_t054",
+  "品檢": "wall_t055",
+  "待檢與判定": "wall_t056",
+  "管理": "wall_t057",
+  "更多設定": "wall_t058",
+  "未指定客戶": "wall_t059",
+  "製程路線尚未驗證": "wall_t060",
+  "待上傳": "wall_t061",
+  "同上版": "wall_t062",
+  "已上傳": "wall_t063",
+  "機台加工時間": "wall_t064",
+  "未填": "wall_t065",
+  "點這裡填": "wall_t066",
+  "點這裡修改": "wall_t067",
+  "基準差異": "wall_t068",
+  "還沒有比較": "wall_t069",
+  "以前填不到 2 次": "wall_t070",
+  "和以前一樣": "wall_t071",
+  "今日": "wall_t072",
+  "今日尚未開工": "wall_t073",
+  "含舊 MES": "wall_t074",
+  "每日達成": "wall_t075",
+  "每日估算": "wall_t076",
+  "尚未回報": "wall_t077",
+  "數量可以送出，按送出才會記錄。": "op_sr_verdict_ok",
+  "這個數量目前不能送出；尚未記錄。": "op_sr_verdict_no",
+  "預覽完成・尚未報工": "op_sr_title_ok",
+  "預覽需要明確確認": "op_sr_title_soft",
+  "預覽被擋下": "op_sr_title_blocked",
+  "預覽資料不完整": "op_sr_title_invalid",
+  "預覽資料不完整，無法確認數量能不能送；已擋下，沒有送出，請重新預覽。": "op_sr_msg_invalid",
+  "報工條件需確認": "op_sr_cond",
+  "預覽未通過": "op_sr_title_rejected",
+  "預覽已過期": "op_sr_title_expired",
+  "請重新預覽後再送。": "op_sr_msg_reopen",
   "請勾選實際操作的人員（至少一位）。": "op_operator_pick_one",
   "勾選的人員都還沒對照到 SoftNet 工號，產值會歸不到人。請改選已對照的人員，或請管理者先補上工號對照。": "op_operator_none_mapped_block",
   "工序識別資料不完整；已阻擋正式送出。": "op_block_process_incomplete",
@@ -203,7 +292,7 @@ const MACHTILE_DISPLAY_TEXT_KEYS = {
   "現在做的不是這張？請找生管在舊 MES 換單。App 第一階段不會幫你換單。": "op_cmd_not_this_order",
   "你不在機台旁，請先確認現場狀況": "op_cmd_admin_line2",
   "你是管理員，這筆會記成你按的": "op_cmd_admin_self",
-  "機台目前加工數量（今日開工）": "op_daily_label",
+  "機台目前加工數量（填機台螢幕上的總數）": "op_daily_label",
   "請填寫目前機台已加工數量。": "op_daily_empty",
   "機台目前加工數量要填 0 或正整數。": "op_daily_invalid",
   "今日開工數量沒存到，請到報工→今日開工補填": "op_daily_failed",
@@ -216,8 +305,8 @@ const MACHTILE_DISPLAY_TEXT_KEYS = {
   "暫時查不到伺服器今天的紀錄，請稍後再送": "op_daily_unreadable",
   "畫面上的工單資料已經過時（這一道不在這台、道次變了或已結束），請重新整理畫面再按。": "op_cmd_stale",
   "舊 MES 報工數字暫時讀不到": "op_cmd_legacy_no_number",
-  "畫面資料裡這一道還沒有舊 MES 報工數字": "op_cmd_legacy_none",
-  "開工中／停工中：派工橋沒有同步，工廠會在套用前再核對": "op_cmd_legacy_bridge",
+  "最近一次同步裡，這一道還沒有舊 MES 報工數字": "op_cmd_legacy_none",
+  "開工中／停工中的狀態還沒有同步過來；按確認後工廠會再核對一次": "op_cmd_legacy_bridge",
   "工廠處理中…": "op_cmd_pending_title",
   "等待工廠套用…": "op_cmd_waiting_title",
   "工廠已收到，正在核對舊 MES。請稍等，不要重按。": "op_cmd_pending_text",
@@ -286,22 +375,38 @@ const MACHTILE_DISPLAY_TEXT_KEYS = {
 };
 // 帶數字／名字的句子：[正則, 字典鍵, 參數名們]
 const MACHTILE_DISPLAY_TEXT_PATTERNS = [
+  [/^已上傳 (.+)$/, "wall_p01", ["v"]],
+  [/^⚠ 慢 (\d+)%$/, "wall_p02", ["n"]],
+  [/^慢 (\d+)%$/, "wall_p03", ["n"]],
+  [/^快 (\d+)%$/, "wall_p04", ["n"]],
+  [/^以前 (.+)／件$/, "wall_p05", ["v"]],
+  [/^逾期 \+(\d+)$/, "wall_p06", ["n"]],
+  [/^今日已完工 (.+)$/, "wall_p07", ["t"]],
+  [/^今日已開工 (\S+)・(.+)$/, "wall_p08", ["t", "name"]],
+  [/^今日已開工 (\S+)$/, "wall_p09", ["t"]],
+  [/^含舊 MES・待回寫 (\d+)$/, "wall_p10", ["n"]],
   [/^你是管理員 (.+)，這筆會記成你按的$/, "op_cmd_admin_named", ["name"]],
   [/^第 (\d+) 道$/, "op_cmd_step_n", ["n"]],
   [/^這台還掛 (\d+) 張別的單$/, "op_cmd_other_orders_n", ["n"]],
   [/^今日開工已排入待送（數量 (.+)），不用再填$/, "op_daily_blocked_qty", ["qty"]],
-  [/^(畫面資料（.+?）)顯示：舊 MES 這台掛的是這張單的第 (.+?) 道，工廠套用前會再核對$/, "op_cmd_legacy_step", ["stamp", "step"]],
-  [/^(畫面資料（.+?）)顯示：舊 MES 已報 良品 (\d+)、不良 (\d+)$/, "op_cmd_legacy_output", ["stamp", "good", "bad"]],
+  [/^(最近一次同步（.+?）)顯示：舊 MES 這台掛的是這張單的第 (.+?) 道；按確認後工廠會再核對一次$/, "op_cmd_legacy_step", ["stamp", "step"]],
+  [/^(最近一次同步（.+?）)顯示：舊 MES 已報 良品 (\d+)、不良 (\d+)$/, "op_cmd_legacy_output", ["stamp", "good", "bad"]],
   [/^舊 MES 最後報工：(.+)$/, "op_cmd_legacy_last", ["time"]],
 ];
-// 「畫面資料（時間）」只翻外框，時間照原樣（「時間不明」另翻）
+// 「最近一次同步（時間）」只翻外框，時間照原樣（「時間不明」另翻）
 function machtileDisplayStamp(stamp) {
-  const m = String(stamp).match(/^畫面資料（(.*)）$/);
+  const m = String(stamp).match(/^最近一次同步（(.*)）$/);
   if (!m) return stamp;
   return machtileTranslate("op_cmd_stamp", { at: m[1] === "時間不明" ? machtileTranslate("op_cmd_time_unknown") : m[1] });
 }
 function machtileDisplayText(text) {
   const value = String(text ?? "");
+  if (value.endsWith("請通知生管。") && value.length > 6) {
+    const head = value.slice(0, -6);
+    const shown = machtileDisplayText(head);
+    const base = shown !== head ? shown : machtileDisplayText(head.replace(/。$/, ""));
+    if (base !== head && base !== head.replace(/。$/, "")) return `${base} ${machtileTranslate("op_notify_planner_suffix")}`;
+  }
   const key = MACHTILE_DISPLAY_TEXT_KEYS[value];
   if (key) return machtileTranslate(key);
   for (const [prefix, prefixKey] of [["成功：", "op_result_ok_prefix"], ["失敗：", "op_result_fail_prefix"]]) {
@@ -332,6 +437,34 @@ function machtileSetReportFormDirectText(selector, key) {
   if (textNode) textNode.textContent = `${textNode.textContent.match(/^\s*/)?.[0] || ""}${machtileTranslate(key)}${textNode.textContent.match(/\s*$/)?.[0] || ""}`;
 }
 
+// 監控頁固定外殼（主選單、工具選單、手機底部導覽、兩顆報工大鈕）：index.html 不動，越文模式才換字；中文字面不變。
+// 網路斷線提示：開 APP 或使用中斷網，持續顯示一條，網路回來自動收掉（只讀 navigator.onLine，不碰資料）
+function machtileSyncOfflineBanner() {
+  let bar = document.getElementById("machtileOfflineBanner");
+  const offline = navigator.onLine === false;
+  if (!offline) { if (bar) bar.hidden = true; return; }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "machtileOfflineBanner";
+    bar.className = "offline-banner";
+    bar.setAttribute("role", "status");
+    document.body.insertBefore(bar, document.body.firstChild);
+  }
+  bar.textContent = machtileTranslate("offline_banner");
+  bar.hidden = false;
+}
+window.addEventListener("online", machtileSyncOfflineBanner);
+window.addEventListener("offline", machtileSyncOfflineBanner);
+machtileSyncOfflineBanner();
+function machtileApplyShellTranslations() {
+  if (window.MachTileI18n?.getLanguage?.() === "zh-Hant") return;
+  const leaf = (node, text) => { if (node && !node.children.length) node.textContent = machtileDisplayText(text || node.textContent.trim()); };
+  // 只翻手機底部導覽與兩顆大鈕；桌面主選單／工具選單屬管理端，維持中文（i18n.browser.test 鎖定）
+  document.querySelectorAll(".mobile-tabs .mobile-tab, .monitor-batch-entry").forEach((node) => leaf(node));
+  const fab = document.querySelector(".fab[data-open-report]"); if (fab) fab.textContent = machtileTranslate("wall_x_fab");
+  const ai = document.getElementById("aiSupportFab"); if (ai) ai.textContent = machtileTranslate("wall_x_ai");
+  const schedTab = document.querySelector(".mobile-tab[data-view=\"schedule\"]"); if (schedTab) schedTab.textContent = machtileTranslate("wall_x_tab_schedule");
+}
 function machtileApplyReportFormTranslations() {
   const text = (selector, key) => { const node = document.querySelector(selector); if (node) node.textContent = machtileTranslate(key); };
   text('[data-report-section="workStart"] .report-section-head strong', "work_start_first");
@@ -11866,7 +11999,7 @@ function machtileProcessFlowMarkup(order, { compact = true, level = "full", mach
   if (!order || level === "hidden") return "";
   const route = machtileProcessFlows.get(order.id);
   if (route?.unavailable) return `<p class="process-flow-empty" data-no-detail>${escapeHtml(machtileTranslate("process_route_unavailable"))}</p>`;
-  if (!route || !window.MachTileProcessFlow) return '<p class="process-flow-empty" data-no-detail>製程路線尚未驗證</p>';
+  if (!route || !window.MachTileProcessFlow) return `<p class="process-flow-empty" data-no-detail>${escapeHtml(machtileDisplayText("製程路線尚未驗證"))}</p>`;
   return window.MachTileProcessFlow.render(route.processes, {quantity: route.quantity, currentId: order.processId,
     compact, visibility: level,
     outsourceStatusEnabled: config.enableOutsourceStatusStrip === true,
@@ -12276,7 +12409,7 @@ function machtileCardProgressNote(order) {
   if (config.cardQtyInstantEnabled === true && source?.cardQtyOverlayState === "syncing") return `<em class="machine-progress-source" data-card-qty-overlay="syncing">${escapeHtml(machtileTranslate("card_qty_syncing"))}</em>`;
   if (config.cardQtyInstantEnabled === true && source?.cardQtyOverlayState === "slow") return `<em class="machine-progress-source is-missing" data-card-qty-overlay="slow">${escapeHtml(machtileTranslate("card_qty_sync_slow"))}</em>`;
   if (!source || !source.label) return "";
-  return `<em class="machine-progress-source${source.legacyKnown ? "" : " is-missing"}" data-progress-source="${escapeHtml(source.source)}">${escapeHtml(source.label)}</em>`;
+  return `<em class="machine-progress-source${source.legacyKnown ? "" : " is-missing"}" data-progress-source="${escapeHtml(source.source)}">${escapeHtml(machtileDisplayText(source.label))}</em>`;
 }
 
 function loadMockData() {
@@ -15584,7 +15717,7 @@ function renderStats() {
   const todayFilterOn = Boolean(machtileTodayActiveFilterKeys());
   $("#statsGrid").innerHTML = stats.map(([label, value, riskClass, filter]) => `
     <button class="stat-card stat-button ${riskClass} ${!todayFilterOn && activeStatusFilter === filter ? "active" : ""}" data-stat-filter="${escapeHtml(filter)}" type="button">
-      <span class="stat-label">${escapeHtml(label)}</span>
+      <span class="stat-label">${escapeHtml(machtileDisplayText(label))}</span>
       <strong class="stat-value">${value}</strong>
     </button>
   `).join("") + machtileTodayTilesMarkup();
@@ -15596,13 +15729,13 @@ function renderFilters() {
   $("#departmentChips").innerHTML = available.map((filter) => `
     <span class="department-filter-group ${activeDepartmentFilter === filter ? "is-active" : ""}">
       <button class="filter-chip department-chip ${activeDepartmentFilter === filter ? "active" : ""}" data-department="${escapeHtml(filter)}" type="button">
-        ${escapeHtml(filter)}
+        ${escapeHtml(machtileDisplayText(filter))}
       </button>
       ${filter === "銑床課" && activeDepartmentFilter === "銑床課" ? `
         <span class="milling-mode-chips" aria-label="銑床課報工模式">
           ${millingModeFilters.map((mode) => `
             <button class="filter-chip milling-mode-chip ${activeMillingModeFilter === mode ? "active" : ""}" data-milling-mode="${escapeHtml(mode)}" type="button">
-              ${escapeHtml(mode)}
+              ${escapeHtml(machtileDisplayText(mode))}
             </button>
           `).join("")}
         </span>
@@ -15613,7 +15746,7 @@ function renderFilters() {
   if (machtileStrictMode() && available.length === 0) $("#departmentChips").innerHTML = `<p role="status">${machtileDepartmentAccess ? "此帳號沒有任何課別，請管理員設定" : "課別權限尚未取得，機台操作已停用"}</p>`;
   $("#statusChips").innerHTML = statusFilters.map((filter) => `
     <button class="filter-chip status-chip ${activeStatusFilter === filter ? "active" : ""}" data-status="${escapeHtml(filter)}" type="button">
-      ${escapeHtml(filter)}${filter === "全部狀態" ? "" : ` <span class="filter-chip-count">${machinesForStatusFilter(filter).length}</span>`}
+      ${escapeHtml(machtileDisplayText(filter))}${filter === "全部狀態" ? "" : ` <span class="filter-chip-count">${machinesForStatusFilter(filter).length}</span>`}
     </button>
   `).join("");
 }
@@ -15783,7 +15916,7 @@ function machtileOpenHmcMachineDetail(machineCode) {
   $("#detailContent").innerHTML = `
     <section class="detail-head">
       <div class="detail-head-order">
-        <div class="detail-head-pills"><span class="machine-type-pill">${escapeHtml(machineTypeLabel(machine.type))}</span></div>
+        <div class="detail-head-pills"><span class="machine-type-pill">${escapeHtml(machtileDisplayText(machineTypeLabel(machine.type)))}</span></div>
         <h3>${escapeHtml(code)}</h3>
         <p>${escapeHtml(machine.note || machtileTranslate("machine_detail_unassigned"))}</p>
       </div>
@@ -15796,7 +15929,7 @@ function machtileOpenHmcMachineDetail(machineCode) {
 //   旗標 config.stationCommandMachines 空＝完全不碰：不讀 station_commands、不出按鈕。
 //   旗標開＋作業員或管理員（owner 2026-10-08 方案 C）→ 先試讀 station_commands（只讀一列）；讀不到（表不存在、沒權限、網路）→ 整個藏起來。
 //   按鈕 → 確認卡（開卡時重讀這一道是否還在這台；大字：機台／工單號／料號＋品名／第幾道＋工序名；
-//   「畫面資料（hh:mm）顯示…」）→ 確認才送 machtile_submit_station_command（command_uuid 由 App 產生，
+//   「最近一次同步（hh:mm）顯示…」）→ 確認才送 machtile_submit_station_command（command_uuid 由 App 產生，
 //   重送同一筆不會重複；20 秒逾時）→ 一直輪詢到伺服器給 applied／rejected／expired（App 不自己判結果）。
 //   第 1 階段不換單：「不是這張單」只叫作業員找生管。
 // ============================================================================================
@@ -17381,6 +17514,7 @@ function machtileStationCmdDailyStartHtml(sheet) {
     return `<section class="station-cmd-daily" data-station-cmd-daily>
         <label for="stationCmdDailyQty">${escapeHtml(machtileDisplayText(core.DAILY_START_FIELD_LABEL))} <small>${escapeHtml(machtileTranslate("required"))}</small></label>
         <input id="stationCmdDailyQty" type="number" inputmode="numeric" min="0" step="1" required aria-required="true"${ds.error ? ' aria-invalid="true" aria-describedby="stationCmdDailyErr"' : ""} data-report-quantity data-station-cmd-daily-qty value="${escapeHtml(ds.value)}" autocomplete="off">
+        <p class="station-cmd-daily-tip" data-station-cmd-daily-tip>${escapeHtml(machtileTranslate("station_cmd_daily_tip"))}</p>
         ${machtileStationCmdDailyStartReportHidden(sheet.code) ? "" : `<p>${escapeHtml(machtileTranslate("station_cmd_daily_start_intro"))}</p>`}
         ${ds.gap ? `<div class="station-cmd-notice is-warn${config.startBackfillEnabled === true ? " station-cmd-start-backfill" : ""}" role="status" data-station-cmd-start-gap>${escapeHtml(machtileTranslate(config.startBackfillEnabled === true ? "start_backfill_confirm" : "start_qty_gap_warning", ds.gap))}</div>` : ""}
         ${config.startBackfillEnabled === true && ds.less ? `<p class="station-cmd-notice is-warn" role="status" data-station-cmd-start-less>${escapeHtml(machtileTranslate("start_qty_less_warning"))}</p>` : ""}
@@ -20702,14 +20836,14 @@ function renderMachineCard(machine) {
             <span class="machine-symbol" aria-hidden="true"></span>
             <h2>${escapeHtml(machine.name)}${machine.location ? ` <span class="machine-alias">${escapeHtml(machine.location)}</span>` : ""}</h2>
           </div>
-          <span class="machine-type-pill">${escapeHtml(machineTypeLabel(machine.type))}</span>
-          ${dept === "車床課" || dept === "銑床課" ? `<span class="machine-dept-pill ${deptTone}">${escapeHtml(dept)}</span>` : ""}
-          ${dept === "未設定課別" ? '<span class="machine-dept-pill">未設定課別</span>' : ""}${overtimeStart ? `
+          <span class="machine-type-pill">${escapeHtml(machtileDisplayText(machineTypeLabel(machine.type)))}</span>
+          ${dept === "車床課" || dept === "銑床課" ? `<span class="machine-dept-pill ${deptTone}">${escapeHtml(machtileDisplayText(dept))}</span>` : ""}
+          ${dept === "未設定課別" ? `<span class="machine-dept-pill">${escapeHtml(machtileDisplayText("未設定課別"))}</span>` : ""}${overtimeStart ? `
           <span class="overtime-start-pill" data-overtime-start-card>${escapeHtml(machtileTranslate("overtime_start_active", { time: overtimeStart.startHm }))}</span>` : ""}
         </div>
         <div class="machine-header-actions">
-          <span class="status-pill ${escapeHtml(status.className)}">${escapeHtml(machtileTranslate("machine_status", { status: status.label }))}</span>
-          ${orderRisk && !["running", "normal"].includes(orderRiskKey) ? `<span class="status-pill ${escapeHtml(orderRisk.className)}">${escapeHtml(machtileTranslate("work_order_status", { status: orderRisk.label }))}</span>` : ""}
+          <span class="status-pill ${escapeHtml(status.className)}">${escapeHtml(machtileTranslate("machine_status", { status: machtileDisplayText(status.label) }))}</span>
+          ${orderRisk && !["running", "normal"].includes(orderRiskKey) ? `<span class="status-pill ${escapeHtml(orderRisk.className)}">${escapeHtml(machtileTranslate("work_order_status", { status: machtileDisplayText(orderRisk.label) }))}</span>` : ""}
           ${order
             ? `<a class="machine-open-link" data-no-detail ${flowLevel === "full" ? `data-flow-open="${escapeHtml(order.id)}" data-flow-current="${escapeHtml(order.processId || '')}" ` : ""}href="${escapeHtml(detailUrl)}" target="_blank" rel="noopener">${escapeHtml(machtileTranslate("details"))}</a>`
             : isHmc
@@ -20723,7 +20857,7 @@ function renderMachineCard(machine) {
         ${order ? `
           <strong class="job-order-highlight">${escapeHtml(order.id)} · ${escapeHtml(order.part)}</strong>${isOver ? machtileOverQtyTag(order) : ""}
           ${order.partNo ? `<small class="job-part-number"><span>${escapeHtml(machtileTranslate("part_number"))}</span><strong>${escapeHtml(order.partNo)}</strong></small>` : ""}
-          <small class="job-order-subline">${escapeHtml(order.customer)} · ${escapeHtml(machtileOperationLabel(order))}</small>
+          <small class="job-order-subline">${escapeHtml(machtileDisplayText(order.customer))} · ${escapeHtml(machtileOperationLabel(order))}</small>
         ` : `
           <strong>${escapeHtml(machine.note || machtileTranslate("no_work_order"))}</strong>
           <small>${escapeHtml(machtileTranslate(machine.status === "idle" ? "can_assign_work_order" : "check_machine_status"))}</small>
@@ -20740,7 +20874,7 @@ function renderMachineCard(machine) {
         <details class="machine-program-details" data-no-detail>
           <summary aria-label="${escapeHtml(machtileTranslate("machine_card_program_aria", { program: programBadgeLabel }))}">
             <span>${escapeHtml(machtileTranslate("machine_card_program"))}</span>
-            <strong class="machine-program-badge is-${programBadgeTone}">${escapeHtml(programBadgeLabel)}</strong>
+            <strong class="machine-program-badge is-${programBadgeTone}">${escapeHtml(machtileDisplayText(programBadgeLabel))}</strong>
             <small>${escapeHtml(machtileTranslate("machine_card_program_details"))}</small>
           </summary>
           <div class="machine-program-panel">
@@ -21049,7 +21183,7 @@ function renderAlertCard(order) {
       <div class="attention-workflow-strip ${escapeHtml(caseState.statusClassName)}">
         <div><span>處理狀態</span><strong>${escapeHtml(caseState.statusLabel)}</strong></div>
         <div><span>負責人</span><strong>${escapeHtml(caseState.assigneeName)}</strong></div>
-        <div><span>已等待</span><strong>${escapeHtml(order.lastReport || "尚未回報")}</strong></div>
+        <div><span>已等待</span><strong>${escapeHtml(machtileDisplayText(order.lastReport || "尚未回報"))}</strong></div>
         ${caseState.resolutionReason ? `<div><span>結案原因</span><strong>${escapeHtml(caseState.resolutionReason)}</strong></div>` : ""}
       </div>
 
@@ -26886,7 +27020,7 @@ function renderMachineAdminDetail(machine) {
           ${meta.strictReal ? "" : `<div><dt>健康分數</dt><dd>${meta.health} 分</dd></div>`}
           <div><dt>目前工單</dt><dd>${escapeHtml(order?.id || "無")}</dd></div>
           <div><dt>完成數</dt><dd>${order ? `${order.done}/${order.total}` : "-"}</dd></div>
-          <div><dt>最後回報</dt><dd>${escapeHtml(order?.lastReport || machine.note || "尚未回報")}</dd></div>
+          <div><dt>最後回報</dt><dd>${escapeHtml(machtileDisplayText(order?.lastReport || machine.note || "尚未回報"))}</dd></div>
         </dl>
       </div>
     </section>
@@ -27659,7 +27793,7 @@ function renderLegacyDetail(order, detail) {
         <span>機台</span>
         <strong>${escapeHtml(order.machine || "未排機")}</strong>
         <small>${escapeHtml(order.process)}</small>
-        <small>${escapeHtml(order.lastReport || "尚未回報")}</small>
+        <small>${escapeHtml(machtileDisplayText(order.lastReport || "尚未回報"))}</small>
       </div>
       <div class="detail-machine-score">
         <span>完成率</span>
@@ -29428,7 +29562,7 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
     const prevIndex = Number(result.previousIndex);
     const previousStep = ["hard", "preview-blocked"].includes(result.kind) && (result.code || result.guardCode) === "QTY_EXCEEDS_AVAILABLE" && Number.isInteger(prevIndex) && prevIndex > 0
       ? `<a class="station-report-previous-step" href="${escapeHtml(workOrderDetailUrl(order?.id))}">${escapeHtml(machtileTranslate("station_report_previous_step", { step: prevIndex }))}</a>` : "";
-    resultHtml = `${reportLimitHtml}<div class="station-report-result is-${resultTone}" role="${resultTone === "error" ? "alert" : "status"}"><strong>${escapeHtml(result.title)}</strong><p>${escapeHtml(result.message)}</p>${previewValues}${previousStep}</div>`;
+    resultHtml = `${reportLimitHtml}<div class="station-report-result is-${resultTone}" role="${resultTone === "error" ? "alert" : "status"}"><strong>${escapeHtml(machtileDisplayText(result.title))}</strong><p>${escapeHtml(Array.isArray(result.messageParts) ? result.messageParts.map((part) => machtileDisplayText(part)).join(" ") : machtileDisplayText(result.message))}</p>${previewValues}${previousStep}</div>`;
     if (!simple) resultHtml += machtilePrevStepBlockHtml(code, flow.result, { workOrderNo: order?.id, processOrder: context?.expectedIndexSn });
     if (result.kind === "previewed") {
       resultHtml += snapshotReady
@@ -29739,8 +29873,10 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
       else await machtileStationReportWait(code, args.p_command_uuid, "preview");
     } catch (error) {
       flow.phase = "blocked";
+      // 預覽階段沒有寫入任何東西：斷網＝這筆還沒報進去，可以再按一次（正式送出階段的訊息不動）
       flow.error = error.code === "STATION_REPORT_BACKEND_UNAVAILABLE"
         ? "智慧報工後端尚未同步；未建立正式報工。"
+        : machtileReportErrorMayBeUncertain(error) ? machtileTranslate("simple_report_preview_offline")
         : `${MACHTILE_STATION_REPORT_RESULT} ${error.message || ""}`;
     }
     machtileRenderStationReportSurfaces();
@@ -30901,7 +31037,7 @@ async function machtileBatchSendSmartReport(item) {
   // 數量類硬擋：直接講這一格最多能填幾件（機台總數），讀不到數字就沿用原本訊息。
   const qtyLimit = machtileBatchQtyLimit(row, flow);
   row.error = flow.error || (qtyLimit?.max != null ? machtileTranslate("simple_block_qty_max", { n: qtyLimit.max, entered: qtyLimit.entered }) : card?.kind === "preview-soft"
-    ? machtileTranslate("batch_confirmation_required", { message: card.message || card.guardLabel || machtileTranslate("batch_preview_requires_confirmation") })
+    ? machtileTranslate("batch_confirmation_required", { message: machtileDisplayText(card.message || card.guardLabel || machtileTranslate("batch_preview_requires_confirmation")) })
     : card?.message || machtileTranslate("batch_preview_failed"));
   machtileRenderBatchReport();
   document.querySelector(`[data-batch-row="${CSS.escape(code)}"] [data-station-report-panel]`)
@@ -32846,7 +32982,7 @@ function machtileCardFooterStatus(order, machine) {
         return `<span class="card-today-status is-close-incomplete" data-today-status="close-incomplete"${title}><strong>${escapeHtml(machtileTranslate("card_finish_recorded"))}</strong><span>${escapeHtml(machtileTranslate(textKey, { reason }))}</span></span>`;
       }
     }
-    return `<span class="card-today-status is-${escapeHtml(label.tone)}" data-today-status="${escapeHtml(label.tone)}"${title}>${escapeHtml(label.text)}</span>`;
+    return `<span class="card-today-status is-${escapeHtml(label.tone)}" data-today-status="${escapeHtml(label.tone)}"${title}>${escapeHtml(machtileDisplayText(label.text))}</span>`;
   } catch (error) {
     console.warn("today status label failed", error);
     return fallback;
@@ -32867,10 +33003,10 @@ function machtileCardCanEditMachineTime(machine, order) {
 function machtileCardBaselineCellHtml(profile, delta) {
   const d = delta === null || delta === undefined || !Number.isFinite(Number(delta)) ? null : Number(delta);
   const base = Number(profile?.baselineCycleSec) > 0 ? formatSeconds(Number(profile.baselineCycleSec)) : "";
-  if (d === null) return `<div class="cycle-baseline-cell"><span>基準差異</span><strong class="cycle-baseline-alert is-none" data-baseline-delta="none">還沒有比較</strong><small>以前填不到 2 次</small></div>`;
+  if (d === null) return `<div class="cycle-baseline-cell"><span>${escapeHtml(machtileDisplayText("基準差異"))}</span><strong class="cycle-baseline-alert is-none" data-baseline-delta="none">${escapeHtml(machtileDisplayText("還沒有比較"))}</strong><small>${escapeHtml(machtileDisplayText("以前填不到 2 次"))}</small></div>`;
   const text = d > 0 ? `${d > 8 ? "⚠ " : ""}慢 ${d}%` : d < 0 ? `快 ${Math.abs(d)}%` : "和以前一樣";
   const tone = d > 8 ? "is-slow" : d > 0 ? "is-slower" : d < 0 ? "is-faster" : "is-same";
-  return `<div class="cycle-baseline-cell"><span>基準差異</span><strong class="cycle-baseline-alert ${tone}" data-baseline-delta="${d}">${escapeHtml(text)}</strong>${base ? `<small>以前 ${escapeHtml(base)}／件</small>` : ""}</div>`;
+  return `<div class="cycle-baseline-cell"><span>${escapeHtml(machtileDisplayText("基準差異"))}</span><strong class="cycle-baseline-alert ${tone}" data-baseline-delta="${d}">${escapeHtml(machtileDisplayText(text))}</strong>${base ? `<small>${escapeHtml(machtileDisplayText(`以前 ${base}／件`))}</small>` : ""}</div>`;
 }
 
 // 卡片排法（owner 2026-12-09 21:5x 照建議）：上排＝完成進度｜每日達成（最重要的數字放大格）；
@@ -32878,7 +33014,7 @@ function machtileCardBaselineCellHtml(profile, delta) {
 function machtileCardDueCell(due) {
   return `<div class="card-due-cell">
           <span>${escapeHtml(machtileTranslate("due_date"))}</span>
-          <strong>${escapeHtml(due.label)}</strong>
+          <strong>${escapeHtml(machtileDisplayText(due.label))}</strong>
           <small>${escapeHtml(due.date)}</small>
         </div>`;
 }
@@ -32888,9 +33024,9 @@ function machtileCardCycleGrid(machine, order, profile, delta, dueCell) {
   const editable = machtileCardCanEditMachineTime(machine, order);
   const machineCode = String(machine?.code || machine?.name || "");
   const timeInner = `
-            <span>機台加工時間</span>
-            <strong>${has ? `${escapeHtml(formatSeconds(profile.pureCycleSec))}<small> / 件</small>` : "未填"}</strong>
-            ${editable ? `<small class="cycle-edit-hint">${has ? "點這裡修改" : "點這裡填"}</small>` : ""}`;
+            <span>${escapeHtml(machtileDisplayText("機台加工時間"))}</span>
+            <strong>${has ? `${escapeHtml(formatSeconds(profile.pureCycleSec))}<small> / 件</small>` : escapeHtml(machtileDisplayText("未填"))}</strong>
+            ${editable ? `<small class="cycle-edit-hint">${escapeHtml(machtileDisplayText(has ? "點這裡修改" : "點這裡填"))}</small>` : ""}`;
   const timeCell = editable
     ? `<div class="cycle-machine-time is-editable${has ? "" : " is-missing"}" role="button" tabindex="0" data-no-detail data-card-ct-edit="${escapeHtml(String(order.processId))}" data-card-ct-machine="${escapeHtml(machineCode)}" aria-label="${escapeHtml(machineCode)} 機台加工時間：${has ? escapeHtml(formatSeconds(profile.pureCycleSec)) : "未填"}，點一下填寫">${timeInner}
           </div>`
@@ -32915,11 +33051,11 @@ function machtileCardDailyCell(machine, order, profile, dailyQty) {
   // 銑床／臥式照舊。
   const dailyCell = util
     ? `<div class="cycle-daily-estimate is-lathe">
-            <span>每日達成</span>
+            <span>${escapeHtml(machtileDisplayText("每日達成"))}</span>
             ${util.shifts ? machtileCardActualCompareHtml(util) : `<strong>-</strong>`}
           </div>`
     : `<div class="cycle-daily-estimate">
-            <span>每日估算</span>
+            <span>${escapeHtml(machtileDisplayText("每日估算"))}</span>
             <strong>${dailyQty ? `${dailyQty} 件` : "-"}</strong>
             ${luText ? `<small class="cycle-load-unload" data-lu-source="${escapeHtml(lu.source)}">${escapeHtml(luText)}</small>` : ""}
             ${machtileCardActualDailyHtml(order)}
@@ -33296,9 +33432,9 @@ function machtileTodayTilesMarkup() {
     const title = active && tile.keys.length ? `${hint}：${tile.keys.join("、")}` : hint;
     return `
     <button class="stat-card stat-button today-tile is-${escapeHtml(tone)}${pressed ? " active is-filtering" : ""}" type="button" data-today-tile="${escapeHtml(kind)}" data-today-tone="${escapeHtml(tone)}" data-today-count="${active ? tile.count : ""}" aria-pressed="${pressed ? "true" : "false"}" aria-label="${escapeHtml(aria)}" title="${escapeHtml(title)}">
-      <span class="stat-label">${escapeHtml(label)}</span>
+      <span class="stat-label">${escapeHtml(machtileDisplayText(label))}</span>
       <strong class="stat-value">${value}</strong>
-      <small class="today-tile-hint">${pressed ? "篩選中・再點一次恢復" : escapeHtml(hint)}</small>
+      <small class="today-tile-hint">${escapeHtml(machtileDisplayText(pressed ? "篩選中・再點一次恢復" : hint))}</small>
     </button>`;
   }).join("");
 }
@@ -33678,4 +33814,5 @@ machtileStartDataRefreshControls();
 machtileStartAppUpdateChecks();
 
 machtileApplyReportFormTranslations();
+machtileApplyShellTranslations();
 init();

@@ -213,7 +213,7 @@
       dispatch_command_pending_confirm: "這台有一筆指令還在等確認，請先處理那筆。",
       station_cmd_start_title: "舊 MES 開工（會先出確認卡）", station_cmd_stop_title: "舊 MES 停工（會先出確認卡）", station_cmd_legacy_mes: "舊 MES",
       station_cmd_machine: "機台", station_cmd_order_no: "工單號", station_cmd_part: "料號／品名", station_cmd_step_process: "第幾道／工序", station_cmd_step: "第幾道",
-      station_cmd_legacy_status: "舊 MES 現況（派工橋同步的畫面資料）", station_cmd_other_orders_confirm: "；請確認你現在做的就是上面這張。",
+      station_cmd_legacy_status: "舊 MES 目前的狀況（僅供參考）", station_cmd_other_orders_confirm: "；請確認你現在做的就是上面這張。",
       station_cmd_factory_detail: "工廠說明：", station_cmd_code: "代碼",
       batch_command_wait_confirm: "等待確認（可用同一筆重送）", batch_command_waiting: "指令等待中", batch_command_missing_manufacture: "缺少 ManufactureII Id",
       batch_command_service_unavailable: "開停工服務目前不可用", batch_command_not_operator: "此帳號不可操作", batch_command_machine_disabled: "此機台未開放", batch_command_order_incomplete: "工單資料不完整",
@@ -231,10 +231,10 @@
       machine_card_maintenance: "維修中", machine_card_idle: "空閒", machine_card_idle_advice: "目前空閒，可安排新工單。", machine_card_check_status_advice: "請先確認機台狀態，再調整派工順序。", machine_filter_empty: "沒有符合條件的機台", machine_filter_adjust: "請調整課別或狀態篩選。",
       machine_card_program_aria: "CNC 程式：{{program}}", machine_card_program: "CNC 程式", machine_card_program_details: "點擊看細節", machine_card_program_uploader: "上傳人", machine_card_program_uploaded_at: "上傳時間", machine_card_program_version: "版本", machine_card_program_filename: "檔名", machine_card_program_compare: "版本比較", machine_card_program_diff: "較 {{version}} 有差異", machine_card_program_same: "與上版相同",
       station_report_interface_unavailable: "智慧報工介面尚未載入。", station_report_result_unconfirmed: "套用結果仍未確認；請勿重送，先查詢原識別碼。", station_report_data_incomplete: "報工資料不完整。", station_report_identity_incomplete: "工序識別資料不完整；已阻擋正式送出。", station_report_pending_submit: "這台還有報工在送出中，請等它送完再報", station_report_factory_write_unconfirmed: "工廠寫入結果未確認：{{error}}。請勿重複報工並通知主管。", station_report_querying_original: "正在查詢原報工識別碼…",
-      report_guard_reported_unavailable_full: "讀不到已報數，請重新整理；本次未送出任何報工。", report_guard_loading: "正在載入智慧報工 guard…", report_guard_load_failed: "無法載入智慧報工 guard；已阻擋送出，請重新載入設定後再試。", report_guard_order_incomplete: "工單資料不完整；已阻擋智慧報工。",
+      report_guard_reported_unavailable_full: "讀不到已報數，請重新整理；本次未送出任何報工。", report_guard_loading: "正在載入智慧報工設定…", report_guard_load_failed: "無法載入智慧報工設定；已擋下送出，請重新載入設定後再試。", report_guard_order_incomplete: "工單資料不完整；已阻擋智慧報工。",
       batch_added_waiting: "輸入後顯示本次增加", batch_added_qty: "本次增加 +{{quantity}} 件", batch_start_source_last_report: "上次報工", batch_start_source_device_ledger: "本機上次報工", batch_start_source_process: "開工", batch_daily_submit_count: "送出今日開工（{{count}} 台）", batch_order_aria: "{{code}} 工單",
       batch_pending_title_stale: "超過 2 小時還沒寫回舊 MES，請通知管理者確認", batch_pending_title_waiting: "App 已送出、回寫橋還沒寫回舊 MES", batch_pending_qty: "含待回寫 {{output}}／{{fail}}", batch_pending_stale_suffix: "（逾 2 小時，請通知管理者）", batch_work_time_from: "工時從 {{time}} 起算（{{source}}）",
-      batch_guard_not_enabled: "此機台未列入 ReportPilotStations 報工名單。", batch_needs_confirmation: "需要確認", batch_daily_intro: "勾選要記下<strong>今日開工</strong>的機台，一次送出＝每台各記一筆開工。", batch_report_type_daily: "今日開工", batch_switch_group_aria: "切換報工組", batch_operator_apply_all: "報工人全部套用",
+      batch_guard_not_enabled: "此機台還沒有開放智慧報工。", batch_needs_confirmation: "需要確認", batch_daily_intro: "勾選要記下<strong>今日開工</strong>的機台，一次送出＝每台各記一筆開工。", batch_report_type_daily: "今日開工", batch_switch_group_aria: "切換報工組", batch_operator_apply_all: "報工人全部套用",
       batch_demo_no_write: "示範模式：不會寫入任何資料。", batch_settings_unavailable: "智慧報工設定尚未同步；本功能目前關閉。", batch_no_legacy_operators: "還沒有任何人員對照到舊 MES 工號，請管理者先補上工號對照。", batch_sent: "✓ 已送出", batch_confirmation_required: "需要確認：{{message}}", batch_preview_requires_confirmation: "預覽要求確認", batch_preview_failed: "智慧報工預覽失敗，請在下方確認。 ",
       batch_enabled_unknown: "無法確認哪些機台已啟用智慧報工；本次未送出任何報工。請重新整理設定後再試。", batch_settings_unconfirmed: "報工設定尚未確認，本次沒有送出。", batch_invalid_count: "有 {{count}} 台要先修正（紅字），全部都還沒送出。", batch_no_start_selected: "沒有勾選要開工的機台。", batch_no_report_rows: "沒有要送的機台（累計數與不良皆空白）。",
       pool_replace_stopped_button: "改掛此單（不關站）", pool_replace_current: "目前掛：{{order}}{{step}}", pool_replace_next: "將改掛：{{order}}{{step}}", pool_replace_unchanged: "原工單不會關站、不會入庫、數量不變。", pool_secure_command_unavailable: "這台平板無法建立安全指令。", pool_replace_sent_auto_start: "改掛指令已送出，工廠確認後會自動開工。", common_not_provided: "未提供", pool_replace_step_suffix: " 第 {{step}} 道", common_just_now: "剛剛",
@@ -244,7 +244,7 @@
       report_recovery_not_sent: "上一筆沒有送到工廠，按『重送同一筆』", report_recovery_checking: "正在查證上一筆報工…", report_recovery_order_changed: "工單已切換；請勿重送上一筆報工。", report_recovery_offline: "網路不通，恢復後按重送同一筆", report_recovery_online: "網路已恢復，請按重送同一筆",
       report_followup_record_unconfirmed: "舊 MES 已套用，但 App 報工紀錄未確認：{{message}}。請勿重送數量。", report_followup_failed: "舊 MES 結果已回來，但 App 後續紀錄失敗：{{message}}。請勿重送數量。", report_original_processing: "原報工仍在處理；請勿建立第二筆。", report_original_unconfirmed: "仍無法確認原報工狀態，請勿重送。{{message}}",
       pause_order_unassigned: "此機台尚未指派工單，無法暫停加工。", pause_reason_prompt: "請輸入暫停原因，例如：換刀、待料、量測、機台異音", pause_marked: "已標記暫停加工", pause_queued: "已排入待送：暫停加工，連線後自動送出", pause_written: "已寫入 Supabase：暫停加工", pause_failed: "暫停失敗：{{message}}",
-      report_submit_order_unassigned: "此機台尚未指派工單，請先由主管排入工單。", report_submit_total_required: "請輸入機台顯示總數。", report_guard_not_loaded: "智慧報工 guard 尚未載入；本次未送出任何報工。", report_demo_sent: "已送出示範{{label}}{{quantity}}", report_queued: "已排入待送{{label}}{{quantity}}，連線後自動送出", report_written: "已寫入 Supabase {{label}}{{quantity}}{{file}}", report_failed: "回報失敗：{{message}}", report_qr_unassigned: "未排機沒有報工 QR，請先在工單指派實際機台", report_result_quantity: "：良品 {{good}} 件，不良 {{bad}} 件", report_result_attachment: "，附件 {{count}} 個", report_result_attachment_pending: "，附件待補",
+      report_submit_order_unassigned: "此機台尚未指派工單，請先由主管排入工單。", report_submit_total_required: "請輸入機台顯示總數。", report_guard_not_loaded: "智慧報工設定尚未載入；本次未送出任何報工。", report_demo_sent: "已送出示範{{label}}{{quantity}}", report_queued: "已排入待送{{label}}{{quantity}}，連線後自動送出", report_written: "已寫入 Supabase {{label}}{{quantity}}{{file}}", report_failed: "回報失敗：{{message}}", report_qr_unassigned: "未排機沒有報工 QR，請先在工單指派實際機台", report_result_quantity: "：良品 {{good}} 件，不良 {{bad}} 件", report_result_attachment: "，附件 {{count}} 個", report_result_attachment_pending: "，附件待補",
       lathe_single_operator_draft: "車床報工一次只能選一位報工人員，請取消其他人員後再送出。",
       select_work_order: "選擇工單",
       details: "完整單",
@@ -425,7 +425,7 @@
       pool_syncing_after_finish: "剛完工，工單同步中，約 {{seconds}} 秒後自動重新整理。",
       pool_sync_slow_after_finish: "剛完工，工單同步時間較久，請稍後重新開啟選單。",
       pool_department_missing: "這台沒有設定車床課／銑床課，不列待做池。",
-      pool_note: "生管放進池子、還沒派機台的工序，依緊急程度 → 交期 → APS 預計開始排序；空閒且在可做清單、並已開 pilot 的機台才能接單。",
+      pool_note: "生管放進池子、還沒派機台的工序，依緊急程度 → 交期 → 系統預計開始時間排序；空閒、在可做清單、並已開放接單的機台才能接單。",
       data_time: "資料時間 {{time}}",
       quantity_due_aps: "數量 {{quantity}} · 交期 {{due}} · APS 預計開始 {{start}}",
       eligible_machines: "可做機台 {{machines}}",
@@ -462,8 +462,8 @@
       station_report_previous_step: "查看製程路線，先報第 {{step}} 道",
       station_report_hold_confirm: "長按 0.8 秒確認報工",
       station_report_edit_repreview: "修改數量並重新預覽",
-      station_report_preview_guard_incomplete: "預覽回傳 guard 欄位不完整；已阻擋正式送出。",
-      station_report_soft_preview_incomplete: "軟性 guard 預覽資料不完整；已阻擋送出。",
+      station_report_preview_guard_incomplete: "預覽資料不完整；已擋下，沒有送出，請重新預覽。",
+      station_report_soft_preview_incomplete: "預覽資料不完整；已擋下，沒有送出，請重新預覽。",
       station_report_preview_invalid: "預覽資料不完整；已阻擋正式送出。",
       station_report_confirmation_blocked: "已阻擋確認送出；可修改數量後重新預覽。",
       station_report_next_clear: "下一筆（清空數量）",
@@ -1030,7 +1030,7 @@
       op_cmd_admin_named: "你是管理員 {{name}}，這筆會記成你按的",
       op_cmd_step_n: "第 {{n}} 道",
       op_cmd_other_orders_n: "這台還掛 {{n}} 張別的單",
-      op_daily_label: "機台目前加工數量（今日開工）",
+      op_daily_label: "機台目前加工數量（填機台螢幕上的總數）",
       op_daily_empty: "請填寫目前機台已加工數量。",
       op_daily_invalid: "機台目前加工數量要填 0 或正整數。",
       op_daily_failed: "今日開工數量沒存到，請到報工→今日開工補填",
@@ -1043,13 +1043,120 @@
       op_daily_unreadable: "暫時查不到伺服器今天的紀錄，請稍後再送",
       op_daily_blocked_qty: "今日開工已排入待送（數量 {{qty}}），不用再填",
       op_cmd_stale: "畫面上的工單資料已經過時（這一道不在這台、道次變了或已結束），請重新整理畫面再按。",
+      wall_t001: "總機台",
+      wall_t002: "加工中",
+      wall_t003: "空閒",
+      wall_t004: "暫停",
+      wall_t005: "維修／停用",
+      wall_t006: "今日未開工",
+      wall_t007: "今日未報工",
+      wall_t008: "未收工（可能加班）",
+      wall_t009: "有工單、今天沒開工",
+      wall_t010: "08:30 起計算",
+      wall_t011: "缺中午或收工報工",
+      wall_t012: "缺中午報工",
+      wall_t013: "13:00 起計算",
+      wall_t014: "17:15–20:45 還沒收工",
+      wall_t015: "只在 17:15–20:45 計算",
+      wall_t016: "讀不到今日報工",
+      wall_t017: "篩選中・再點一次恢復",
+      wall_t018: "全部狀態",
+      wall_t019: "可能延誤",
+      wall_t020: "已延誤",
+      wall_t021: "異常",
+      wall_t022: "待品檢",
+      wall_t023: "今日到期",
+      wall_t024: "未排機",
+      wall_t025: "未回報",
+      wall_t026: "正常",
+      wall_t027: "維修",
+      wall_t028: "停用",
+      wall_t029: "全部",
+      wall_t030: "車床課",
+      wall_t031: "銑床課",
+      wall_t032: "未設定課別",
+      wall_t033: "全部銑床",
+      wall_t034: "單盤單工件",
+      wall_t035: "多盤多工件",
+      wall_t036: "車床",
+      wall_t037: "銑床",
+      wall_t038: "五軸",
+      wall_t039: "鋸料",
+      wall_t040: "機台",
+      wall_t041: "臥式加工中心",
+      wall_t042: "車床報工（A01–A05）",
+      wall_t043: "銑床報工（B03–B06）",
+      wall_t044: "監控",
+      wall_t045: "排程",
+      wall_t046: "待處理",
+      wall_t047: "分析",
+      wall_t048: "報工",
+      wall_t049: "估價",
+      wall_t050: "更多",
+      wall_t051: "估時／估價",
+      wall_t052: "G-code 與 3D",
+      wall_t053: "工單",
+      wall_t054: "建立與維護",
+      wall_t055: "品檢",
+      wall_t056: "待檢與判定",
+      wall_t057: "管理",
+      wall_t058: "更多設定",
+      wall_t059: "未指定客戶",
+      wall_t060: "製程路線尚未驗證",
+      wall_t061: "待上傳",
+      wall_t062: "同上版",
+      wall_t063: "已上傳",
+      wall_t064: "機台加工時間",
+      wall_t065: "未填",
+      wall_t066: "點這裡填",
+      wall_t067: "點這裡修改",
+      wall_t068: "基準差異",
+      wall_t069: "還沒有比較",
+      wall_t070: "以前填不到 2 次",
+      wall_t071: "和以前一樣",
+      wall_t072: "今日",
+      wall_t073: "今日尚未開工",
+      wall_t074: "含舊 MES",
+      wall_t075: "每日達成",
+      wall_t076: "每日估算",
+      wall_t077: "尚未回報",
+      wall_p01: "已上傳 {{v}}",
+      wall_p02: "⚠ 慢 {{n}}%",
+      wall_p03: "慢 {{n}}%",
+      wall_p04: "快 {{n}}%",
+      wall_p05: "以前 {{v}}／件",
+      wall_p06: "逾期 +{{n}}",
+      wall_p07: "今日已完工 {{t}}",
+      wall_p08: "今日已開工 {{t}}・{{name}}",
+      wall_p09: "今日已開工 {{t}}",
+      wall_p10: "含舊 MES・待回寫 {{n}}",
+      wall_x_fab: "+ 回報",
+      wall_x_ai: "AI 客服",
+      wall_x_tab_schedule: "排程",
+      wall_x_nodata: "舊 MES 尚無資料",
+      simple_report_preview_offline: "沒有網路，這筆還沒報進去，請再按一次。",
+      op_notify_planner_suffix: "請通知生管。",
+      offline_banner: "網路斷線，畫面資料可能不是最新",
+      station_cmd_daily_tip: "這格只記錄，不會報工。機台上已加工、但上面「舊 MES 已報」較少的差額，請開工後按「報工」填機台顯示的這張單總數。",
+      op_unit_piece: "件",
+      op_sr_verdict_ok: "數量可以送出，按送出才會記錄。",
+      op_sr_verdict_no: "這個數量目前不能送出；尚未記錄。",
+      op_sr_title_ok: "預覽完成・尚未報工",
+      op_sr_title_soft: "預覽需要明確確認",
+      op_sr_title_blocked: "預覽被擋下",
+      op_sr_title_invalid: "預覽資料不完整",
+      op_sr_msg_invalid: "預覽資料不完整，無法確認數量能不能送；已擋下，沒有送出，請重新預覽。",
+      op_sr_cond: "報工條件需確認",
+      op_sr_title_rejected: "預覽未通過",
+      op_sr_title_expired: "預覽已過期",
+      op_sr_msg_reopen: "請重新預覽後再送。",
       op_cmd_legacy_no_number: "舊 MES 報工數字暫時讀不到",
-      op_cmd_legacy_none: "畫面資料裡這一道還沒有舊 MES 報工數字",
-      op_cmd_legacy_bridge: "開工中／停工中：派工橋沒有同步，工廠會在套用前再核對",
-      op_cmd_legacy_step: "{{stamp}}顯示：舊 MES 這台掛的是這張單的第 {{step}} 道，工廠套用前會再核對",
+      op_cmd_legacy_none: "最近一次同步裡，這一道還沒有舊 MES 報工數字",
+      op_cmd_legacy_bridge: "開工中／停工中的狀態還沒有同步過來；按確認後工廠會再核對一次",
+      op_cmd_legacy_step: "{{stamp}}顯示：舊 MES 這台掛的是這張單的第 {{step}} 道；按確認後工廠會再核對一次",
       op_cmd_legacy_output: "{{stamp}}顯示：舊 MES 已報 良品 {{good}}、不良 {{bad}}",
       op_cmd_legacy_last: "舊 MES 最後報工：{{time}}",
-      op_cmd_stamp: "畫面資料（{{at}}）",
+      op_cmd_stamp: "最近一次同步（{{at}}）",
       op_cmd_time_unknown: "時間不明",
       op_cmd_pending_title: "工廠處理中…",
       op_cmd_waiting_title: "等待工廠套用…",
@@ -1328,7 +1435,7 @@
       dispatch_command_pending_confirm: "Máy này có một lệnh đang chờ xác nhận; vui lòng xử lý lệnh đó trước.", // _draft
       station_cmd_start_title: "Bắt đầu MES cũ (sẽ hiện thẻ xác nhận)", station_cmd_stop_title: "Dừng MES cũ (sẽ hiện thẻ xác nhận)", station_cmd_legacy_mes: "MES cũ", // _draft
       station_cmd_machine: "Máy", station_cmd_order_no: "Mã lệnh sản xuất", station_cmd_part: "Mã hàng / tên hàng", station_cmd_step_process: "Công đoạn / quy trình", station_cmd_step: "Công đoạn", // _draft
-      station_cmd_legacy_status: "Trạng thái MES cũ (dữ liệu màn hình đồng bộ từ cầu điều độ)", station_cmd_other_orders_confirm: "; hãy xác nhận bạn đang làm đúng phiếu ở trên.", // _draft
+      station_cmd_legacy_status: "Tình trạng MES cũ hiện tại (chỉ để tham khảo)", station_cmd_other_orders_confirm: "; hãy xác nhận bạn đang làm đúng phiếu ở trên.", // _draft
       station_cmd_factory_detail: "Nhà máy ghi chú: ", station_cmd_code: "Mã", // _draft
       batch_command_wait_confirm: "Đang chờ xác nhận (có thể gửi lại cùng lệnh)", batch_command_waiting: "Lệnh đang chờ", batch_command_missing_manufacture: "Thiếu ManufactureII Id", // _draft
       batch_command_service_unavailable: "Dịch vụ bắt đầu / dừng hiện không khả dụng", batch_command_not_operator: "Tài khoản này không được thao tác", batch_command_machine_disabled: "Máy này chưa được mở", batch_command_order_incomplete: "Dữ liệu lệnh sản xuất không đầy đủ", // _draft
@@ -1349,7 +1456,7 @@
       report_guard_reported_unavailable_full: "Không đọc được số lượng đã báo; hãy tải lại. Chưa gửi báo công nào trong lần này.", report_guard_loading: "Đang tải kiểm tra báo công thông minh…", report_guard_load_failed: "Không tải được kiểm tra báo công thông minh; đã chặn gửi. Hãy tải lại cài đặt rồi thử lại.", report_guard_order_incomplete: "Dữ liệu lệnh sản xuất chưa đầy đủ; đã chặn báo công thông minh.", // _draft
       batch_added_waiting: "Nhập số để hiển thị lượng tăng lần này", batch_added_qty: "Lần này tăng +{{quantity}} sản phẩm", batch_start_source_last_report: "Báo công trước", batch_start_source_device_ledger: "Báo công trước trên thiết bị này", batch_start_source_process: "Bắt đầu", batch_daily_submit_count: "Gửi bắt đầu hôm nay ({{count}} máy)", batch_order_aria: "Lệnh sản xuất của {{code}}", // _draft
       batch_pending_title_stale: "Quá 2 giờ vẫn chưa ghi về MES cũ; hãy báo quản lý kiểm tra", batch_pending_title_waiting: "App đã gửi; cầu nối ghi về MES cũ chưa hoàn tất", batch_pending_qty: "Chờ ghi về {{output}}／{{fail}}", batch_pending_stale_suffix: "(quá 2 giờ, hãy báo quản lý)", batch_work_time_from: "Thời gian làm việc tính từ {{time}} ({{source}})", // _draft
-      batch_guard_not_enabled: "Máy này chưa có trong danh sách báo công ReportPilotStations.", batch_needs_confirmation: "Cần xác nhận", batch_daily_intro: "Chọn các máy cần ghi <strong>bắt đầu hôm nay</strong>; gửi một lần sẽ ghi một bản bắt đầu cho mỗi máy.", batch_report_type_daily: "Bắt đầu hôm nay", batch_switch_group_aria: "Chuyển nhóm báo công", batch_operator_apply_all: "Áp dụng người báo công cho tất cả", // _draft
+      batch_guard_not_enabled: "Máy này chưa được mở báo công thông minh.", batch_needs_confirmation: "Cần xác nhận", batch_daily_intro: "Chọn các máy cần ghi <strong>bắt đầu hôm nay</strong>; gửi một lần sẽ ghi một bản bắt đầu cho mỗi máy.", batch_report_type_daily: "Bắt đầu hôm nay", batch_switch_group_aria: "Chuyển nhóm báo công", batch_operator_apply_all: "Áp dụng người báo công cho tất cả", // _draft
       batch_demo_no_write: "Chế độ minh họa: không ghi dữ liệu.", batch_settings_unavailable: "Cài đặt báo công thông minh chưa đồng bộ; chức năng hiện đang tắt.", batch_no_legacy_operators: "Chưa có nhân viên nào được liên kết với mã nhân viên MES cũ; quản lý cần bổ sung liên kết trước.", batch_sent: "✓ Đã gửi", batch_confirmation_required: "Cần xác nhận: {{message}}", batch_preview_requires_confirmation: "Bản xem trước yêu cầu xác nhận", batch_preview_failed: "Xem trước báo công thông minh thất bại; hãy kiểm tra bên dưới. ", // _draft
       batch_enabled_unknown: "Không xác định được máy nào đã bật báo công thông minh; chưa gửi báo công nào. Hãy tải lại cài đặt rồi thử lại.", batch_settings_unconfirmed: "Cài đặt báo công chưa được xác nhận; lần này chưa gửi.", batch_invalid_count: "Có {{count}} máy cần sửa trước (chữ đỏ); tất cả vẫn chưa được gửi.", batch_no_start_selected: "Chưa chọn máy cần bắt đầu.", batch_no_report_rows: "Không có máy để gửi (tổng tích lũy và số lỗi đều trống).", // _draft
       pool_replace_stopped_button: "Đổi sang lệnh này (không đóng trạm)", pool_replace_current: "Đang gắn: {{order}}{{step}}", pool_replace_next: "Sẽ đổi sang: {{order}}{{step}}", pool_replace_unchanged: "Lệnh cũ sẽ không đóng trạm, không nhập kho và số lượng không đổi.", pool_secure_command_unavailable: "Máy tính bảng này không thể tạo lệnh an toàn.", pool_replace_sent_auto_start: "Đã gửi lệnh đổi; máy sẽ tự bắt đầu sau khi nhà máy xác nhận.", common_not_provided: "Không được cung cấp", pool_replace_step_suffix: " công đoạn {{step}}", common_just_now: "Vừa xong", // _draft
@@ -1540,7 +1647,7 @@
       pool_syncing_after_finish: "Vừa hoàn công, đang đồng bộ lệnh, khoảng {{seconds}} giây nữa sẽ tự làm mới.",
       pool_sync_slow_after_finish: "Vừa hoàn công, đồng bộ lệnh đang chậm, vui lòng mở lại danh sách sau.",
       pool_department_missing: "Máy này chưa được gán bộ phận tiện/phay nên không hiển thị danh sách chờ.",
-      pool_note: "Các công đoạn do điều độ đưa vào danh sách nhưng chưa giao máy được sắp theo mức khẩn cấp → hạn giao → thời gian APS dự kiến bắt đầu; chỉ máy đang rảnh, đủ điều kiện và đã bật pilot mới có thể nhận việc.",
+      pool_note: "Các công đoạn do điều độ đưa vào danh sách nhưng chưa giao máy được sắp theo mức khẩn cấp → hạn giao → thời gian bắt đầu dự kiến của hệ thống; chỉ máy đang rảnh, đủ điều kiện và đã được mở nhận việc mới có thể nhận việc.",
       data_time: "Thời gian dữ liệu {{time}}",
       quantity_due_aps: "Số lượng {{quantity}} · Hạn giao {{due}} · APS dự kiến bắt đầu {{start}}",
       eligible_machines: "Máy phù hợp {{machines}}",
@@ -1577,8 +1684,8 @@
       station_report_previous_step: "Xem tuyến công đoạn và báo công đoạn {{step}} trước", // _draft
       station_report_hold_confirm: "Nhấn giữ 0,8 giây để xác nhận báo công", // _draft
       station_report_edit_repreview: "Sửa số lượng và xem trước lại", // _draft
-      station_report_preview_guard_incomplete: "Trường guard trả về từ bản xem trước không đầy đủ; đã chặn gửi chính thức.", // _draft
-      station_report_soft_preview_incomplete: "Dữ liệu xem trước guard mềm không đầy đủ; đã chặn gửi.", // _draft
+      station_report_preview_guard_incomplete: "Dữ liệu xem trước không đầy đủ; đã chặn, chưa gửi. Hãy xem trước lại.", // _draft
+      station_report_soft_preview_incomplete: "Dữ liệu xem trước không đầy đủ; đã chặn, chưa gửi. Hãy xem trước lại.", // _draft
       station_report_preview_invalid: "Dữ liệu xem trước không đầy đủ; đã chặn gửi chính thức.", // _draft
       station_report_confirmation_blocked: "Đã chặn gửi xác nhận; có thể sửa số lượng rồi xem trước lại.", // _draft
       station_report_next_clear: "Mục tiếp theo (xóa số lượng)", // _draft
@@ -2141,7 +2248,7 @@
       op_cmd_admin_named: "Bạn là quản trị viên {{name}}, thao tác này sẽ được ghi là do bạn bấm", // _draft
       op_cmd_step_n: "Công đoạn {{n}}", // _draft
       op_cmd_other_orders_n: "Máy này còn gắn {{n}} lệnh khác", // _draft
-      op_daily_label: "Số lượng máy đã gia công hiện tại (bắt đầu hôm nay)", // _draft
+      op_daily_label: "Số lượng máy đang gia công (nhập TỔNG số hiển thị trên màn hình máy)", // _draft
       op_daily_empty: "Vui lòng nhập số lượng máy đã gia công hiện tại.", // _draft
       op_daily_invalid: "Số lượng gia công hiện tại của máy phải là 0 hoặc số nguyên dương.", // _draft
       op_daily_failed: "Số lượng bắt đầu hôm nay chưa được lưu, vui lòng vào Báo công → Bắt đầu hôm nay để nhập bổ sung", // _draft
@@ -2154,13 +2261,120 @@
       op_daily_unreadable: "Tạm thời không đọc được bản ghi hôm nay trên máy chủ, vui lòng gửi lại sau", // _draft
       op_daily_blocked_qty: "Bắt đầu hôm nay đã xếp hàng chờ gửi (số lượng {{qty}}), không cần nhập lại", // _draft
       op_cmd_stale: "Dữ liệu lệnh trên màn hình đã cũ (công đoạn này không còn ở máy này, đã đổi công đoạn hoặc đã kết thúc), vui lòng tải lại màn hình rồi bấm lại.", // _draft
+      wall_t001: "Tổng số máy",
+      wall_t002: "Đang gia công", // _draft
+      wall_t003: "Nhàn rỗi", // _draft
+      wall_t004: "Tạm dừng", // _draft
+      wall_t005: "Bảo trì / ngừng dùng", // _draft
+      wall_t006: "Hôm nay chưa bắt đầu", // _draft
+      wall_t007: "Hôm nay chưa báo công", // _draft
+      wall_t008: "Chưa kết thúc (có thể tăng ca)", // _draft
+      wall_t009: "Có lệnh nhưng hôm nay chưa bắt đầu", // _draft
+      wall_t010: "Tính từ 08:30", // _draft
+      wall_t011: "Thiếu báo công buổi trưa hoặc kết thúc", // _draft
+      wall_t012: "Thiếu báo công buổi trưa", // _draft
+      wall_t013: "Tính từ 13:00", // _draft
+      wall_t014: "17:15–20:45 chưa kết thúc", // _draft
+      wall_t015: "Chỉ tính trong 17:15–20:45", // _draft
+      wall_t016: "Không đọc được báo công hôm nay", // _draft
+      wall_t017: "Đang lọc · bấm lần nữa để bỏ lọc", // _draft
+      wall_t018: "Tất cả trạng thái", // _draft
+      wall_t019: "Có thể trễ", // _draft
+      wall_t020: "Đã trễ", // _draft
+      wall_t021: "Bất thường", // _draft
+      wall_t022: "Chờ kiểm", // _draft
+      wall_t023: "Đến hạn hôm nay", // _draft
+      wall_t024: "Chưa xếp máy", // _draft
+      wall_t025: "Chưa báo cáo", // _draft
+      wall_t026: "Bình thường", // _draft
+      wall_t027: "Bảo trì", // _draft
+      wall_t028: "Ngừng dùng", // _draft
+      wall_t029: "Tất cả", // _draft
+      wall_t030: "Tổ máy tiện", // _draft
+      wall_t031: "Tổ máy phay", // _draft
+      wall_t032: "Chưa đặt tổ", // _draft
+      wall_t033: "Tất cả máy phay", // _draft
+      wall_t034: "Một pallet một chi tiết", // _draft
+      wall_t035: "Nhiều pallet nhiều chi tiết", // _draft
+      wall_t036: "Máy tiện", // _draft
+      wall_t037: "Máy phay", // _draft
+      wall_t038: "5 trục", // _draft
+      wall_t039: "Cưa phôi", // _draft
+      wall_t040: "Máy", // _draft
+      wall_t041: "Trung tâm gia công ngang", // _draft
+      wall_t042: "Báo công máy tiện (A01–A05)", // _draft
+      wall_t043: "Báo công máy phay (B03–B06)", // _draft
+      wall_t044: "Giám sát", // _draft
+      wall_t045: "Lịch sản xuất", // _draft
+      wall_t046: "Cần xử lý", // _draft
+      wall_t047: "Phân tích", // _draft
+      wall_t048: "Báo công", // _draft
+      wall_t049: "Báo giá", // _draft
+      wall_t050: "Thêm", // _draft
+      wall_t051: "Ước thời gian / báo giá", // _draft
+      wall_t052: "G-code và 3D", // _draft
+      wall_t053: "Lệnh sản xuất", // _draft
+      wall_t054: "Tạo và bảo trì", // _draft
+      wall_t055: "Kiểm tra chất lượng", // _draft
+      wall_t056: "Chờ kiểm và phán định", // _draft
+      wall_t057: "Quản lý", // _draft
+      wall_t058: "Cài đặt khác", // _draft
+      wall_t059: "Chưa chỉ định khách hàng", // _draft
+      wall_t060: "Lộ trình công đoạn chưa được xác minh", // _draft
+      wall_t061: "Chờ tải lên", // _draft
+      wall_t062: "Giống bản trước", // _draft
+      wall_t063: "Đã tải lên", // _draft
+      wall_t064: "Thời gian gia công máy", // _draft
+      wall_t065: "Chưa điền", // _draft
+      wall_t066: "Bấm vào đây để điền", // _draft
+      wall_t067: "Bấm vào đây để sửa", // _draft
+      wall_t068: "Chênh lệch chuẩn", // _draft
+      wall_t069: "Chưa có so sánh", // _draft
+      wall_t070: "Trước đây điền chưa đủ 2 lần", // _draft
+      wall_t071: "Giống trước đây", // _draft
+      wall_t072: "Hôm nay", // _draft
+      wall_t073: "Hôm nay chưa bắt đầu", // _draft
+      wall_t074: "Gồm MES cũ", // _draft
+      wall_t075: "Đạt hằng ngày", // _draft
+      wall_t076: "Ước tính hằng ngày", // _draft
+      wall_t077: "Chưa báo cáo", // _draft
+      wall_p01: "Đã tải lên {{v}}", // _draft
+      wall_p02: "⚠ Chậm {{n}}%", // _draft
+      wall_p03: "Chậm {{n}}%", // _draft
+      wall_p04: "Nhanh {{n}}%", // _draft
+      wall_p05: "Trước đây {{v}}/sản phẩm", // _draft
+      wall_p06: "Trễ +{{n}}", // _draft
+      wall_p07: "Hôm nay đã hoàn tất {{t}}", // _draft
+      wall_p08: "Hôm nay đã bắt đầu {{t}} · {{name}}", // _draft
+      wall_p09: "Hôm nay đã bắt đầu {{t}}", // _draft
+      wall_p10: "Gồm MES cũ · chờ ghi lại {{n}}", // _draft
+      wall_x_fab: "+ Báo cáo", // _draft
+      wall_x_ai: "AI hỗ trợ", // _draft
+      wall_x_tab_schedule: "Lịch", // _draft
+      wall_x_nodata: "MES cũ chưa có dữ liệu", // _draft
+      simple_report_preview_offline: "Không có mạng, lần báo này chưa được ghi nhận; hãy bấm lại một lần nữa.", // _draft
+      op_notify_planner_suffix: "Hãy báo bộ phận kế hoạch.", // _draft
+      offline_banner: "Mất kết nối mạng, dữ liệu trên màn hình có thể không phải mới nhất.", // _draft
+      station_cmd_daily_tip: "Ô này chỉ ghi nhận, không báo cáo sản lượng. Nếu máy đã gia công nhiều hơn số \"MES cũ đã báo\", hãy bấm \"Báo cáo\" sau khi bắt đầu và nhập TỔNG số hiển thị trên máy.", // _draft
+      op_unit_piece: "sản phẩm", // _draft
+      op_sr_verdict_ok: "Số lượng có thể gửi; bấm gửi thì mới được ghi nhận.", // _draft
+      op_sr_verdict_no: "Số lượng này hiện chưa gửi được; chưa được ghi nhận.", // _draft
+      op_sr_title_ok: "Đã xem trước · chưa báo công", // _draft
+      op_sr_title_soft: "Bản xem trước cần bạn xác nhận rõ", // _draft
+      op_sr_title_blocked: "Bản xem trước bị chặn", // _draft
+      op_sr_title_invalid: "Dữ liệu xem trước không đầy đủ", // _draft
+      op_sr_msg_invalid: "Dữ liệu xem trước không đầy đủ, không xác nhận được số lượng có gửi được không; đã chặn, chưa gửi. Hãy xem trước lại.", // _draft
+      op_sr_cond: "Cần xác nhận điều kiện báo công", // _draft
+      op_sr_title_rejected: "Xem trước không đạt", // _draft
+      op_sr_title_expired: "Bản xem trước đã hết hạn", // _draft
+      op_sr_msg_reopen: "Hãy xem trước lại rồi gửi.", // _draft
       op_cmd_legacy_no_number: "Tạm thời không đọc được số báo công của MES cũ", // _draft
-      op_cmd_legacy_none: "Trong dữ liệu màn hình, công đoạn này chưa có số báo công của MES cũ", // _draft
-      op_cmd_legacy_bridge: "Đang chạy / đang dừng: cầu điều phối chưa đồng bộ, nhà máy sẽ đối chiếu lại trước khi áp dụng", // _draft
-      op_cmd_legacy_step: "{{stamp}} hiển thị: MES cũ gắn máy này với công đoạn {{step}} của lệnh này, nhà máy sẽ đối chiếu lại trước khi áp dụng", // _draft
+      op_cmd_legacy_none: "Trong lần đồng bộ gần nhất, công đoạn này chưa có số báo công của MES cũ", // _draft
+      op_cmd_legacy_bridge: "Trạng thái đang chạy / đang dừng chưa được đồng bộ về; sau khi bạn bấm xác nhận, nhà máy sẽ đối chiếu lại một lần", // _draft
+      op_cmd_legacy_step: "{{stamp}} hiển thị: MES cũ gắn máy này với công đoạn {{step}} của lệnh này; sau khi bạn bấm xác nhận, nhà máy sẽ đối chiếu lại một lần", // _draft
       op_cmd_legacy_output: "{{stamp}} hiển thị: MES cũ đã báo đạt {{good}}, lỗi {{bad}}", // _draft
       op_cmd_legacy_last: "Báo công cuối của MES cũ: {{time}}", // _draft
-      op_cmd_stamp: "Dữ liệu màn hình ({{at}})", // _draft
+      op_cmd_stamp: "Lần đồng bộ gần nhất ({{at}})", // _draft
       op_cmd_time_unknown: "không rõ giờ", // _draft
       op_cmd_pending_title: "Nhà máy đang xử lý…", // _draft
       op_cmd_waiting_title: "Đang chờ nhà máy áp dụng…", // _draft
