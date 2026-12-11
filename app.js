@@ -16898,7 +16898,8 @@ function machtileStationCmdParts(machine) {
   // 選工單／開工分開：旗標開＋站別指令閘門過（沒掛單也算）才改成依階段出按鈕
   const pickActive = Boolean(machtileTakeoverCore) && machtilePickStartEnabled(code) && (gate.ok || gate.reason === "no_order");
   // 暫停接回（不開選工單／接手）：名單內機台、工序已是 paused（或本機剛停工 applied）才改成「開工＋完工」；其他狀態一律走原本按鈕
-  const pausedResumePhase = !pickActive && gate.ok && machtileTakeoverCore && machtilePausedResumeEnabled(code) && machtilePickStartPhase(machine, order) === "stopped" ? "stopped" : "";
+  const pausedResumePhase = !pickActive && gate.ok && machtileTakeoverCore && machtilePausedResumeEnabled(code) && machtilePickStartPhase(machine, order) === "stopped"
+    && (String(order?.processStatus || "").toLowerCase() === "paused" || machtilePickStartLocal[code]?.type === "stop") ? "stopped" : "";
   const pickPhase = pickActive ? machtilePickStartPhase(machine, gate.ok ? order : null) : pausedResumePhase;
   const poolClaim = machtilePoolClaimContext(code, order);
   // 有一筆在等（例：重新整理後、卡片換了單）也要顯示，按鈕才有理由鎖住
