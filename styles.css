@@ -3994,6 +3994,9 @@ textarea {
 .app-update-card.is-topbar button {
   padding: 5px 12px;
   border-radius: 999px;
+  /* var(--primary) 專案裡沒定義 → 背景是透明、白字落在淡黃底上看不見；改用跟旁邊「有新版本」同色系的深琥珀 */
+  background: #7a4d05;
+  color: #fff;
 }
 
 /* 管理抽屜裡的目前版本（旗標開才渲染） */
@@ -13880,3 +13883,33 @@ body.hide-admin-menu .mobile-tabs { grid-auto-flow: column; grid-auto-columns: 1
 .cycle-baseline-alert.is-slower { color: #a15c00; }
 .cycle-baseline-alert.is-faster { color: #475467; }
 .cycle-baseline-alert.is-none, .cycle-baseline-alert.is-same { color: #6b7280; font-size: 13px; }
+
+/* 手機（<=720）旗標關：上方列太擠（品牌最小寬 200＋actions 約 196 > 390）→ 管理選單出界、登入徽章蓋語言。
+   只收縮品牌、藏沒功能的通知鈕、徽章右移；旗標開（有 #machtileDataRefreshBtn）由 #264 負責，這裡不碰。 */
+@media (max-width: 720px) {
+  .topbar:not(:has(#machtileDataRefreshBtn)) { gap: 8px; }
+  .topbar:not(:has(#machtileDataRefreshBtn)) .brand { min-width: 0; flex: 1 1 auto; overflow: hidden; }
+  .topbar:not(:has(#machtileDataRefreshBtn)) .brand-subtitle { display: none; }
+  .topbar:not(:has(#machtileDataRefreshBtn)) .topbar-actions { flex: 0 0 auto; gap: 8px; }
+  .topbar:not(:has(#machtileDataRefreshBtn)) .topbar-actions > .icon-button.has-dot { display: none; }
+  body:not(:has(#machtileDataRefreshBtn)) .machtile-session-badge:not(.is-expanded) { right: 160px; }
+}
+
+/* 「更新」鈕顏色由上方 .is-topbar 規則處理（深琥珀底白字）；這裡只防 390 寬被折成兩行 */
+.app-update-card.is-topbar button { white-space: nowrap; }
+
+/* 手機版面小修（#268 之上）：
+   1) 登入頁密碼眼睛鈕被 .machtile-login-form button（藍底 42px）蓋掉 .pw-toggle → 變成蓋住輸入框右端的藍色空圓鈕；改回 26px 透明小鈕。
+   2) 報工分頁（<=430 寬）：.report-form 沒指定欄寬、.stepper 的 1fr 吃輸入框本身寬度，報工頁籤／數量欄超出視窗右緣；欄寬改 minmax(0,1fr)。 */
+.machtile-login-form .pw-toggle {
+  min-height: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.report-form { grid-template-columns: minmax(0, 1fr); }
+.stepper { grid-template-columns: 52px minmax(0, 1fr) 52px; }
+.stepper input { min-width: 0; width: 100%; box-sizing: border-box; }
