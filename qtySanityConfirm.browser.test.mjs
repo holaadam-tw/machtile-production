@@ -98,10 +98,38 @@ await run(() => { window.__origViewAs = window.machtileViewAsActive; window.mach
 check((await ask(4777)).prompts.length === 0, "view-as (admin preview) never prompts");
 await run(() => { window.machtileViewAsActive = window.__origViewAs; });
 check((await ask(4777)).prompts.length === 1, "prompt returns after view-as ends");
+// ---- 本地確認通過 → 送出預帶 EXCEEDS_ORDER_QTY（避免伺服器旗標開時問第二次）----
+const acksFor = (good, bad = 0) => run(([g, b]) => machtileQtySanityAcks(state.workOrders[0], g, b), [good, bad]);
+await setup(0, 0);
+await run(() => { window.__answer = true; });
+await ask(4777);
+check(JSON.stringify(await acksFor(4777)) === '["EXCEEDS_ORDER_QTY"]', "confirmed absurd qty pre-attaches EXCEEDS_ORDER_QTY");
+check((await acksFor(4776)).length === 0 && (await acksFor(4777, 3)).length === 0, "changed qty after confirm carries no ack");
+await ask(300);
+check((await acksFor(4777)).length === 0 && (await acksFor(300)).length === 0, "no local confirm (normal qty) carries no ack");
+await run(() => { window.__answer = false; });
+await ask(4777);
+check((await acksFor(4777)).length === 0, "declined confirm carries no ack");
+await run(() => { window.__answer = true; config.enableQtySanityConfirm = false; });
+await ask(4777);
+check((await acksFor(4777)).length === 0, "flag false carries no ack");
+await run(() => { config.enableQtySanityConfirm = true; window.machtileViewAsActive = () => true; });
+await ask(4777);
+check((await acksFor(4777)).length === 0, "view-as carries no ack");
+await run(() => { window.machtileViewAsActive = window.__origViewAs; });
+await ask(4777);
+check((await run(() => {
+  const core = machtileStationReportCore();
+  const row = { good: 4777, bad: 0 };
+  const form = { ...machtileStationReportContext(state.workOrders[0], "B03") || {}, goodQty: 4777, failQty: 0, failReasonCode: null, reportNote: null,
+    acks: machtileQtySanityAcks(state.workOrders[0], row.good, row.bad), clientGuardSnapshot: null };
+  return form.acks.join(",");
+})) === "EXCEEDS_ORDER_QTY", "ack list is exactly EXCEEDS_ORDER_QTY (other ack codes untouched)");
 const vi = await run(() => { localStorage.setItem("machtile.language", "vi"); return machtileTranslate("report_qty_sanity_confirm", { total: 562, after: 4777 }); });
 check(typeof vi === "string" && vi.length > 0 && vi.includes("562") && vi.includes("4777"), "key resolves with both quantities");
 const src = await run(async () => (await (await fetch("./app.js")).text()));
 const batchBody = src.slice(src.indexOf("async function machtileSubmitBatchReport"), src.indexOf("async function machtileSubmitBatchReport") + 9000);
+check(batchBody.includes("machtileQtySanityRecord(model.order, v.good, v.bad, confirmed)"), "batch records the local confirm for acks");
 check(batchBody.includes("machtileQtySanityWarning") && batchBody.indexOf("machtileQtySanityWarning") < batchBody.indexOf("送出 ${toSend.length} 台"), "batch submit asks before the generic batch confirm");
 check(errors.length === 0, `no browser errors: ${errors.join(" | ")}`);
 console.log(`QTY_SANITY_BROWSER_PASS checks=${checks}`);
