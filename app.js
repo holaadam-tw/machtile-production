@@ -181,6 +181,29 @@ const config = {
 // Phase 1 i18n is intentionally limited to operator-facing surfaces. Business values,
 // status codes, reasons and request payloads remain in their original form.
 const machtileTranslate = (key, params) => window.MachTileI18n?.t(key, params) || key;
+// 顯示時才翻譯：來源字串（比對、判斷、寫入用）一律維持中文，只有畫面文字走這裡。
+// 中文模式回傳值與原字串完全相同。
+const MACHTILE_DISPLAY_TEXT_KEYS = {
+  "請勾選實際操作的人員（至少一位）。": "op_operator_pick_one",
+  "勾選的人員都還沒對照到 SoftNet 工號，產值會歸不到人。請改選已對照的人員，或請管理者先補上工號對照。": "op_operator_none_mapped_block",
+  "工序識別資料不完整；已阻擋正式送出。": "op_block_process_incomplete",
+  "智慧報工尚未載入，請重新整理後再試。": "op_block_smart_not_loaded",
+  "智慧報工缺少舊 MES 對照資料，本次未送出；請重新整理或通知主管。": "op_block_smart_no_legacy",
+  "智慧報工後端尚未同步；未建立正式報工。": "op_block_smart_backend",
+  "工廠已完成寫入": "op_factory_written",
+  "工廠寫入失敗，請勿重複報工並通知主管。": "op_factory_write_failed",
+  "讀不到最新的工單資料，請重新整理畫面再按。": "op_fresh_read_failed",
+  "未知錯誤": "op_unknown_error",
+};
+function machtileDisplayText(text) {
+  const value = String(text ?? "");
+  const key = MACHTILE_DISPLAY_TEXT_KEYS[value];
+  if (key) return machtileTranslate(key);
+  for (const [prefix, prefixKey] of [["成功：", "op_result_ok_prefix"], ["失敗：", "op_result_fail_prefix"]]) {
+    if (value.startsWith(prefix)) return machtileTranslate(prefixKey) + machtileDisplayText(value.slice(prefix.length));
+  }
+  return value;
+}
 document.getElementById("machtileLanguageSelect")?.addEventListener("change", (event) => {
   window.MachTileI18n?.setLanguage(event.currentTarget.value, { reload: true });
 });
@@ -16977,7 +17000,7 @@ function machtileStationCmdRenderSheet(focus) {
   let actions = "";
   if (sheet.phase === "notThis") {
     body = `<p class="station-cmd-notice is-warn" data-station-cmd-notthis>${escapeHtml(model.notThisOrder)}</p>`;
-    actions = `<button type="button" class="station-cmd-secondary" data-station-cmd-close>知道了</button>`;
+    actions = `<button type="button" class="station-cmd-secondary" data-station-cmd-close>${escapeHtml(machtileTranslate("op_dismiss"))}</button>`;
   } else if (sheet.phase === "confirm" || sheet.phase === "sending" || sheet.phase === "sendError") {
     const sending = sheet.phase === "sending";
     const freshBad = !sheet.loading && sheet.fresh && !sheet.fresh.ok;
@@ -16996,7 +17019,7 @@ function machtileStationCmdRenderSheet(focus) {
         <h3>${escapeHtml(machtileTranslate("station_cmd_legacy_status"))}</h3>
         ${sheet.loading ? `<p>${escapeHtml(machtileTranslate("loading"))}</p>` : `<ul>${model.legacyLines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`}
       </section>`}
-      ${freshBad ? `<p class="station-cmd-notice is-bad" role="alert" data-station-cmd-stale>${escapeHtml(sheet.fresh.text)}</p>` : ""}
+      ${freshBad ? `<p class="station-cmd-notice is-bad" role="alert" data-station-cmd-stale>${escapeHtml(machtileDisplayText(sheet.fresh.text))}</p>` : ""}
       ${model.otherOrders && !sheet.isRetry ? `<p class="station-cmd-notice is-warn" data-station-cmd-others>${escapeHtml(model.otherOrders)}${escapeHtml(machtileTranslate("station_cmd_other_orders_confirm"))}</p>` : ""}
       ${sheet.phase === "sendError" ? `<p class="station-cmd-notice is-bad" role="alert" data-station-cmd-error>${escapeHtml(sheet.errorText)}</p>` : ""}`;
     const requiredBackfill = config.startBackfillEnabled === true && sheet.dailyStart?.reportedVerified === true && sheet.dailyStart?.gap;
@@ -28043,7 +28066,7 @@ async function machtileRenderOperatorSection() {
   // 提示沿用既有的 .report-section-head span（muted / 12px / 右對齊），
   // 維持原作者「zero styles.css change」的設計。
   section.innerHTML = `
-    <div class="report-section-head"><strong>操作人員</strong><span id="machtileOperatorHint"></span></div>
+    <div class="report-section-head"><strong>${escapeHtml(machtileTranslate("op_operator_title"))}</strong><span id="machtileOperatorHint"></span></div>
     <div class="checklist-card" id="machtileOperatorList"></div>
   `;
   const list = section.querySelector("#machtileOperatorList");
@@ -28057,16 +28080,16 @@ async function machtileRenderOperatorSection() {
     // 只有「登入的就是本人、而且有對照」才預設勾選。站別帳號一律不預設。
     input.checked = mapped && u.id === actorId;
     label.appendChild(input);
-    label.appendChild(document.createTextNode(` ${u.name || u.id}${mapped ? "" : "（未對照工號）"}`));
+    label.appendChild(document.createTextNode(` ${u.name || u.id}${mapped ? "" : machtileTranslate("op_operator_unmapped")}`));
     list.appendChild(label);
   });
   const hint = section.querySelector("#machtileOperatorHint");
   if (hint) {
     hint.textContent = !users.length
-      ? "還沒有任何人員對照到 SoftNet 工號，請管理者先補上工號對照。"
+      ? machtileTranslate("op_operator_none_mapped")
       : actorIsMapped
-        ? "請確認實際操作的人員；可複選。"
-        : "此裝置以站別帳號登入，請勾選實際操作的人員（至少一位）才能送出。";
+        ? machtileTranslate("op_operator_confirm")
+        : machtileTranslate("op_operator_station_login");
   }
   machtileApplySimpleReportChrome();
 }
@@ -28469,13 +28492,13 @@ function machtileClearReportSubmitError() {
 function machtileShowReportSubmitError(message, target = null) {
   const error = document.getElementById("reportSubmitError");
   if (error) {
-    error.textContent = message;
+    error.textContent = machtileDisplayText(message);
     error.hidden = false;
   }
   const field = target || machtileReportValidationTarget(message);
   field?.scrollIntoView?.({ behavior: "smooth", block: "center" });
   field?.focus?.({ preventScroll: true });
-  showToast(message);
+  showToast(machtileDisplayText(message));
 }
 
 function machtileRenderStationReportSurfaces() {
@@ -28655,7 +28678,7 @@ function machtileSimpleReportPlainError(message) {
     const prefix = machtileTranslate(key, { message: marker }).split(marker, 1)[0];
     if (prefix && text.startsWith(prefix)) return machtileTranslate(category);
   }
-  return text;
+  return machtileDisplayText(text);
 }
 
 // 一句白話：取消（灰）／被擋或要確認（紅／黃）／完成（綠）。同一句已顯示在 #reportSubmitError 就不重複。
@@ -28667,7 +28690,7 @@ function machtileSimpleReportStatus(flow, card) {
   if (machtileSimpleReportFinalUncertain(flow, card)) return { tone: "error", text: machtileTranslate("simple_report_unconfirmed") };
   if (flow.error) {
     const shown = document.getElementById("reportSubmitError");
-    if (shown && !shown.hidden && shown.textContent.trim() === String(flow.error).trim()) return null;
+    if (shown && !shown.hidden && [String(flow.error).trim(), machtileDisplayText(flow.error).trim()].includes(shown.textContent.trim())) return null;
     return { tone: "error", text: machtileSimpleReportPlainError(flow.error) };
   }
   if (!card) return null;
@@ -28779,7 +28802,7 @@ function machtileSimpleReportOperatorName(id) {
   const user = machtileBatchState.users.find((item) => String(item.id) === String(id));
   if (user?.name) return user.name;
   const box = Array.from(document.querySelectorAll('#machtileOperatorList input[type="checkbox"]')).find((item) => item.value === id);
-  const label = box?.closest("label")?.textContent?.replace(/（未對照工號）/, "").trim();
+  const label = box?.closest("label")?.textContent?.replace("（未對照工號）", "").replace(machtileTranslate("op_operator_unmapped"), "").trim();
   return label || String(id);
 }
 
@@ -29440,7 +29463,7 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
     if (options.background) return;
     flow.error = message;
     if (singleOrder) machtileShowReportSubmitError(message);
-    else showToast(message);
+    else showToast(machtileDisplayText(message));
     machtileRenderStationReportSurfaces();
   };
   if (machtileReturnClaimBlockMessage(code)) { block(machtileReturnClaimBlockMessage(code)); return; }
@@ -29694,7 +29717,7 @@ function machtileSetStationReportBackgroundStatus(message, { error = false, auto
   machtileStationReportBackgroundTimer = null;
   const text = notice.querySelector("[data-station-report-background-message]");
   const dismiss = notice.querySelector("[data-station-report-background-dismiss]");
-  if (text) text.textContent = message;
+  if (text) text.textContent = machtileDisplayText(message);
   // Optional second line (first-step overrun reminder). No note → the element is removed, so the
   // banner DOM is exactly what it was before this reminder existed.
   let noteEl = notice.querySelector("[data-station-report-background-note]");
@@ -30429,7 +30452,7 @@ function machtileBatchCommandPanel(group, busy) {
     const checked = choice.eligible && machtileBatchState.commandSelected.has(code);
     const pending = machtileStationCmd.pending[code];
     const retry = pending?.unconfirmed ? `<button type="button" data-batch-command-retry="${code}"${busy ? " disabled" : ""}>${escapeHtml(machtileTranslate("batch_command_resend_same"))}</button>` : "";
-    return `<label class="batch-command-machine"><input type="checkbox" data-batch-command-select="${code}"${checked ? " checked" : ""}${!choice.eligible || busy ? " disabled" : ""}><strong>${code}</strong><span>${choice.reason || machtileTranslate("batch_command_operable")}</span>${retry}${result ? `<em class="${result.ok ? "is-ok" : "is-error"}" data-batch-command-result="${code}">${escapeHtml(result.text)}</em>` : ""}</label>`;
+    return `<label class="batch-command-machine"><input type="checkbox" data-batch-command-select="${code}"${checked ? " checked" : ""}${!choice.eligible || busy ? " disabled" : ""}><strong>${code}</strong><span>${choice.reason || machtileTranslate("batch_command_operable")}</span>${retry}${result ? `<em class="${result.ok ? "is-ok" : "is-error"}" data-batch-command-result="${code}">${escapeHtml(machtileDisplayText(result.text))}</em>` : ""}</label>`;
   }).join("");
   const count = [...machtileBatchState.commandSelected].filter((code) => machtileBatchCommandChoice(code, type).eligible).length;
   return `<section class="batch-command-panel" data-batch-command-panel><h3>${escapeHtml(machtileTranslate("batch_command_title"))}</h3>

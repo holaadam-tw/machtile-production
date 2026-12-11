@@ -1001,6 +1001,24 @@
       op_camera_taken: "已拍照：{{name}}",
       op_camera_use: "拍照使用",
       op_camera_starting: "相機啟動中",
+      op_operator_title: "操作人員",
+      op_operator_unmapped: "（未對照工號）",
+      op_operator_none_mapped: "還沒有任何人員對照到 SoftNet 工號，請管理者先補上工號對照。",
+      op_operator_confirm: "請確認實際操作的人員；可複選。",
+      op_operator_station_login: "此裝置以站別帳號登入，請勾選實際操作的人員（至少一位）才能送出。",
+      op_operator_pick_one: "請勾選實際操作的人員（至少一位）。",
+      op_operator_none_mapped_block: "勾選的人員都還沒對照到 SoftNet 工號，產值會歸不到人。請改選已對照的人員，或請管理者先補上工號對照。",
+      op_block_process_incomplete: "工序識別資料不完整；已阻擋正式送出。",
+      op_block_smart_not_loaded: "智慧報工尚未載入，請重新整理後再試。",
+      op_block_smart_no_legacy: "智慧報工缺少舊 MES 對照資料，本次未送出；請重新整理或通知主管。",
+      op_block_smart_backend: "智慧報工後端尚未同步；未建立正式報工。",
+      op_factory_written: "工廠已完成寫入",
+      op_factory_write_failed: "工廠寫入失敗，請勿重複報工並通知主管。",
+      op_fresh_read_failed: "讀不到最新的工單資料，請重新整理畫面再按。",
+      op_dismiss: "知道了",
+      op_result_ok_prefix: "成功：",
+      op_result_fail_prefix: "失敗：",
+      op_unknown_error: "未知錯誤"
     },
     vi: {
       // _draft
@@ -1990,6 +2008,24 @@
       op_camera_taken: "Đã chụp ảnh: {{name}}", // _draft
       op_camera_use: "Dùng ảnh này", // _draft
       op_camera_starting: "Đang bật camera", // _draft
+      op_operator_title: "Người thao tác", // _draft
+      op_operator_unmapped: "(chưa đối chiếu mã nhân viên)", // _draft
+      op_operator_none_mapped: "Chưa có ai được đối chiếu với mã nhân viên SoftNet; hãy nhờ quản lý bổ sung đối chiếu mã.", // _draft
+      op_operator_confirm: "Vui lòng xác nhận người thực tế thao tác; có thể chọn nhiều người.", // _draft
+      op_operator_station_login: "Thiết bị này đăng nhập bằng tài khoản trạm; hãy chọn người thực tế thao tác (ít nhất một người) mới gửi được.", // _draft
+      op_operator_pick_one: "Vui lòng chọn người thực tế thao tác (ít nhất một người).", // _draft
+      op_operator_none_mapped_block: "Những người đã chọn đều chưa được đối chiếu với mã nhân viên SoftNet, nên giá trị sản lượng sẽ không tính cho ai. Hãy chọn người đã đối chiếu, hoặc nhờ quản lý bổ sung đối chiếu mã.", // _draft
+      op_block_process_incomplete: "Dữ liệu nhận dạng công đoạn chưa đầy đủ; đã chặn việc gửi chính thức.", // _draft
+      op_block_smart_not_loaded: "Báo công thông minh chưa tải xong, vui lòng tải lại trang rồi thử lại.", // _draft
+      op_block_smart_no_legacy: "Báo công thông minh thiếu dữ liệu đối chiếu MES cũ, lần này chưa gửi; vui lòng tải lại trang hoặc báo quản lý.", // _draft
+      op_block_smart_backend: "Hệ thống phía sau của báo công thông minh chưa đồng bộ; chưa tạo báo công chính thức.", // _draft
+      op_factory_written: "Nhà máy đã ghi xong", // _draft
+      op_factory_write_failed: "Nhà máy ghi dữ liệu thất bại, đừng báo công lại và hãy báo quản lý.", // _draft
+      op_fresh_read_failed: "Không đọc được dữ liệu lệnh sản xuất mới nhất, vui lòng tải lại màn hình rồi bấm lại.", // _draft
+      op_dismiss: "Đã hiểu", // _draft
+      op_result_ok_prefix: "Thành công: ", // _draft
+      op_result_fail_prefix: "Thất bại: ", // _draft
+      op_unknown_error: "Lỗi không xác định", // _draft
     }
   };
 
