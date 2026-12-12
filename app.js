@@ -283,6 +283,8 @@ const MACHTILE_DISPLAY_TEXT_KEYS = {
   "沒有接下一道": "op_rejt_no_claim_next",
   "已暫停": "op_cmd_done_pause",
   "舊 MES 已暫停。": "op_cmd_old_pause",
+  "尚未回報": "order_detail_not_reported",
+  "剛剛": "common_just_now",
 };
 // 帶數字／名字的句子：[正則, 字典鍵, 參數名們]
 const MACHTILE_DISPLAY_TEXT_PATTERNS = [
@@ -293,6 +295,9 @@ const MACHTILE_DISPLAY_TEXT_PATTERNS = [
   [/^(畫面資料（.+?）)顯示：舊 MES 這台掛的是這張單的第 (.+?) 道，工廠套用前會再核對$/, "op_cmd_legacy_step", ["stamp", "step"]],
   [/^(畫面資料（.+?）)顯示：舊 MES 已報 良品 (\d+)、不良 (\d+)$/, "op_cmd_legacy_output", ["stamp", "good", "bad"]],
   [/^舊 MES 最後報工：(.+)$/, "op_cmd_legacy_last", ["time"]],
+  [/^(\d+) 分鐘前$/, "common_minutes_ago", ["n"]],
+  [/^(\d+) 小時前$/, "common_hours_ago", ["n"]],
+  [/^(\d+) 天前$/, "common_days_ago", ["n"]],
 ];
 // 「畫面資料（時間）」只翻外框，時間照原樣（「時間不明」另翻）
 function machtileDisplayStamp(stamp) {
@@ -21094,7 +21099,7 @@ function renderAlertCard(order) {
       <div class="attention-workflow-strip ${escapeHtml(caseState.statusClassName)}">
         <div><span>處理狀態</span><strong>${escapeHtml(caseState.statusLabel)}</strong></div>
         <div><span>負責人</span><strong>${escapeHtml(caseState.assigneeName)}</strong></div>
-        <div><span>已等待</span><strong>${escapeHtml(order.lastReport || "尚未回報")}</strong></div>
+        <div><span>已等待</span><strong>${escapeHtml(machtileDisplayText(order.lastReport || "尚未回報"))}</strong></div>
         ${caseState.resolutionReason ? `<div><span>結案原因</span><strong>${escapeHtml(caseState.resolutionReason)}</strong></div>` : ""}
       </div>
 
@@ -21105,7 +21110,7 @@ function renderAlertCard(order) {
         </div>
         <div>
           <span>最近回報</span>
-          <strong>${escapeHtml(order.lastReport)} · ${order.done}/${order.total}</strong>
+          <strong>${escapeHtml(machtileDisplayText(order.lastReport))} · ${order.done}/${order.total}</strong>
         </div>
         <div>
           <span>風險原因</span>
@@ -26931,7 +26936,7 @@ function renderMachineAdminDetail(machine) {
           ${meta.strictReal ? "" : `<div><dt>健康分數</dt><dd>${meta.health} 分</dd></div>`}
           <div><dt>目前工單</dt><dd>${escapeHtml(order?.id || "無")}</dd></div>
           <div><dt>完成數</dt><dd>${order ? `${order.done}/${order.total}` : "-"}</dd></div>
-          <div><dt>最後回報</dt><dd>${escapeHtml(order?.lastReport || machine.note || "尚未回報")}</dd></div>
+          <div><dt>最後回報</dt><dd>${escapeHtml(machtileDisplayText(order?.lastReport || machine.note || "尚未回報"))}</dd></div>
         </dl>
       </div>
     </section>
@@ -27640,7 +27645,7 @@ function renderSimplifiedDetail(order, detail) {
   $("#detailContent").innerHTML = `
     <section class="detail-head ${status.className}">
       <div class="detail-head-order"><div class="detail-head-pills"><span class="status-pill">${escapeHtml(status.label)}</span><span class="machine-type-pill">${escapeHtml(machineTypeLabel(order.process))}</span></div><h3>${escapeHtml(order.part)}</h3><p><span class="detail-work-no">${escapeHtml(order.id)}</span> · ${escapeHtml(order.customer)} · ${escapeHtml(machtileTranslate("order_detail_drawing_no"))} ${escapeHtml(order.drawing)}</p></div>
-      <div class="detail-head-machine"><span>${escapeHtml(machtileTranslate("order_detail_machine"))}</span><strong>${escapeHtml(order.machine || machtileTranslate("order_detail_unassigned"))}</strong><small>${escapeHtml(order.process)}</small><small>${escapeHtml(order.lastReport || machtileTranslate("order_detail_not_reported"))}</small></div>
+      <div class="detail-head-machine"><span>${escapeHtml(machtileTranslate("order_detail_machine"))}</span><strong>${escapeHtml(order.machine || machtileTranslate("order_detail_unassigned"))}</strong><small>${escapeHtml(order.process)}</small><small>${escapeHtml(machtileDisplayText(order.lastReport) || machtileTranslate("order_detail_not_reported"))}</small></div>
       <div class="detail-machine-score"><span>${escapeHtml(machtileTranslate("order_detail_completion_rate"))}</span><strong>${percent}%</strong><small>${escapeHtml(machtileTranslate("order_detail_progress_value", { done: order.done, total: order.total }))}</small>${machtileCardProgressNote(order)}</div>
       <div class="detail-progress"><div class="progress-track" aria-label="${escapeHtml(machtileTranslate("order_detail_progress_aria", { percent }))}"><div class="progress-fill" style="width:${percent}%"></div></div></div>
     </section>
@@ -27653,7 +27658,7 @@ function renderSimplifiedDetail(order, detail) {
     <div class="detail-summary-grid order-detail-summary">
       <div><span>${escapeHtml(machtileTranslate("due_date"))}</span><strong>${escapeHtml(due.label)}</strong><small>${escapeHtml(order.dueDate)}</small></div>
       <div><span>${escapeHtml(machtileTranslate("order_detail_current_process"))}</span><strong>${escapeHtml(order.process)}</strong><small>${escapeHtml(order.machine || machtileTranslate("order_detail_unassigned"))}</small></div>
-      <div><span>${escapeHtml(machtileTranslate("order_detail_priority"))}</span><strong>${escapeHtml(priorityLabel(order.priority))}</strong><small>${escapeHtml(order.lastReport)}</small></div>
+      <div><span>${escapeHtml(machtileTranslate("order_detail_priority"))}</span><strong>${escapeHtml(priorityLabel(order.priority))}</strong><small>${escapeHtml(machtileDisplayText(order.lastReport))}</small></div>
       <div><span>${escapeHtml(machtileTranslate("order_detail_inspection"))}</span><strong>${escapeHtml(inspectionLabel(currentProcess?.inspection_status))}</strong><small>${escapeHtml(machtileTranslate(currentProcess?.inspection_required ? "order_detail_inspection_required" : "order_detail_inspection_not_required"))}</small></div>
     </div>
 
@@ -27704,7 +27709,7 @@ function renderLegacyDetail(order, detail) {
         <span>機台</span>
         <strong>${escapeHtml(order.machine || "未排機")}</strong>
         <small>${escapeHtml(order.process)}</small>
-        <small>${escapeHtml(order.lastReport || "尚未回報")}</small>
+        <small>${escapeHtml(machtileDisplayText(order.lastReport || "尚未回報"))}</small>
       </div>
       <div class="detail-machine-score">
         <span>完成率</span>
@@ -27732,7 +27737,7 @@ function renderLegacyDetail(order, detail) {
     <div class="detail-summary-grid">
       <div><span>交期</span><strong>${escapeHtml(due.label)}</strong><small>${escapeHtml(order.dueDate)}</small></div>
       <div><span>目前製程</span><strong>${escapeHtml(order.process)}</strong><small>${escapeHtml(order.machine || "未排機")}</small></div>
-      <div><span>優先級</span><strong>${escapeHtml(priorityLabel(order.priority))}</strong><small>${escapeHtml(order.lastReport)}</small></div>
+      <div><span>優先級</span><strong>${escapeHtml(priorityLabel(order.priority))}</strong><small>${escapeHtml(machtileDisplayText(order.lastReport))}</small></div>
       <div><span>品檢</span><strong>${escapeHtml(inspectionLabel(currentProcess?.inspection_status))}</strong><small>${currentProcess?.inspection_required ? "需要品檢" : "未要求"}</small></div>
     </div>
 
@@ -32883,12 +32888,12 @@ async function machtileLoadCardLoadUnload(core, orders) {
 
 // 卡片底部：今日開工狀態；沒讀到（示範資料、讀取失敗）→ 原本的「最後回報」文字
 function machtileCardFooterStatus(order, machine) {
-  const fallback = `<span>${escapeHtml(order?.lastReport || machine?.note || "尚未回報")}</span>`;
+  const fallback = `<span>${escapeHtml(machtileDisplayText(order?.lastReport || machine?.note || "尚未回報"))}</span>`;
   const core = machtileCardEstimateCore();
   if (!order || !core || machtileCardState.todayStatus !== "ok" || !order.processId) return fallback;
   try {
     const label = core.todayStatusLabel(machtileCardState.today.get(String(order.processId)), (uid) => machtileCardState.userNames.get(String(uid)) || "");
-    const title = order.lastReport ? ` title="最後回報：${escapeHtml(order.lastReport)}"` : "";
+    const title = order.lastReport ? ` title="${escapeHtml(machtileTranslate("card_last_report_title", { value: machtileDisplayText(order.lastReport) }))}"` : "";
     if (label.tone === "finished" && machtileCardState.closeStatus === "ok") {
       const code = String(machine?.code || machine?.name || order.machine || "").trim().toUpperCase();
       const row = machtileCardCloseRow(order, machine);

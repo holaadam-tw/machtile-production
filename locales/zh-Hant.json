@@ -1048,5 +1048,9 @@
   "viewas_waiting": "還有資料在處理，完成後自動切換",
   "viewas_busy": "還有資料沒送完或在等工廠回應，請稍後再切換視角",
   "viewas_load_failed": "資料讀取失敗，請稍後再試",
-  "machine_add_card": "＋ 新增機台"
+  "machine_add_card": "＋ 新增機台",
+  "common_minutes_ago": "{{n}} 分鐘前",
+  "common_hours_ago": "{{n}} 小時前",
+  "common_days_ago": "{{n}} 天前",
+  "card_last_report_title": "最後回報：{{value}}"
 }
