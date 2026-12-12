@@ -2521,6 +2521,8 @@ const MOVE_SAMPLES = (() => {
   const factoryOverrun = moveSample("preview_overrun_r6");
   const blocked = JSON.parse(JSON.stringify(first));
   Object.assign(blocked.switch_step_preview, { ok: false, block_code: "SWITCH_MOVE_AC01" });
+  const tooMany = JSON.parse(JSON.stringify(first));
+  Object.assign(tooMany.switch_step_preview, { ok: false, block_code: "SWITCH_MOVE_TOO_MANY_REPORTS" });
   const nothing = JSON.parse(JSON.stringify(first));
   Object.assign(nothing.switch_step_preview, { movable_good: 0, movable_fail: 0, report_count: 0, moved_report_uuids: [], reports: [], plan_text: [] });
   Object.assign(nothing.switch_step_preview.target, { reported_good_before: 0, reported_good_after: 0, exceeds_order_qty: false, needs_overrun_ack: false });
@@ -2528,7 +2530,7 @@ const MOVE_SAMPLES = (() => {
   Object.assign(applied.switch_step, { order_no: "TEST-WO-1", to_index_sn: 2, moved_good: 5, moved_fail: 1, moved_qty: 6 });
   const already = JSON.parse(JSON.stringify(applied));
   Object.assign(already.switch_step, { mode: "already_switched", moved_good: 0, moved_fail: 0, moved_qty: 0, moved_report_uuids: [], moved_reports: [], correction_ids: [], target_change_log: null });
-  return { preview_ok_next_step: next, preview_ok_first_step_overrun: first, preview_factory_overrun_r6: factoryOverrun, preview_blocked_ac01: blocked, preview_nothing: nothing,
+  return { preview_ok_next_step: next, preview_ok_first_step_overrun: first, preview_factory_overrun_r6: factoryOverrun, preview_blocked_ac01: blocked, preview_blocked_too_many_reports: tooMany, preview_nothing: nothing,
     applied_moved: applied, applied_already_switched: already, rejected_target_short: moveSample("rejected_p4_target_short") };
 })();
 const CONTRACT_R3_FILE = process.env.SWITCH_STEP_CONTRACT_R3 || "D:/04_SoftNet/ops/codex-inbox/20261114-1545-switchstep-phase3/CONTRACT-r3.md";
@@ -2700,6 +2702,11 @@ test("phase 3 preview view: the four contract samples; pending / rejected / expi
   assert.equal(core.movePreviewView(row("x", { preview_result: sneaky }), { ...known, to: 1 }).preview.needsOverrunAck, true);
   const blocked = core.movePreviewView(row("preview_blocked_ac01"), { ...known, to: 1 });
   assert.deepEqual([blocked.phase, blocked.code], ["blocked", "SWITCH_MOVE_AC01"]);
+  const tooMany = core.movePreviewView(row("preview_blocked_too_many_reports"), { ...known, to: 1 });
+  assert.deepEqual([tooMany.phase, tooMany.code], ["blocked", "SWITCH_MOVE_TOO_MANY_REPORTS"], "ok=false + TOO_MANY_REPORTS blocks (no confirm)");
+  assert.equal(tooMany.preview.ok, false);
+  const tooManyInfo = core.moveRejectInfo(tooMany.code);
+  assert.equal(fill(dictionaries().zh[tooManyInfo.reasonKey], { from: 3 }), "第 3 道的報工筆數太多，平板一次搬不了。");
   const nothing = core.movePreviewView(row("preview_nothing"), { ...known, to: 1 });
   assert.deepEqual([nothing.phase, nothing.nothing, nothing.preview.good], ["ready", true, 0]);
   assert.equal(core.movePreviewView(row("preview_ok_next_step"), { ...known, to: 1 }).phase, "invalid", "answer for another target");

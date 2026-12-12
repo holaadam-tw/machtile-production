@@ -23,8 +23,9 @@ const SAMPLES = (() => {
   const factoryOverrun = factorySample('preview_overrun_r6'); factoryOverrun.switch_step_preview.order_no = 'TEST-WO-1';
   const defensiveOverrun = JSON.parse(JSON.stringify(factoryOverrun)); Object.assign(defensiveOverrun.switch_step_preview, { ok: false, block_code: 'EXCEEDS_ORDER_QTY' });
   const blocked = JSON.parse(JSON.stringify(first)); Object.assign(blocked.switch_step_preview, { ok: false, block_code: 'SWITCH_MOVE_AC01' });
+  const tooMany = JSON.parse(JSON.stringify(first)); Object.assign(tooMany.switch_step_preview, { ok: false, block_code: 'SWITCH_MOVE_TOO_MANY_REPORTS' });
   const applied = factorySample('applied_p2_a05'); Object.assign(applied.switch_step, { order_no: 'TEST-WO-1', to_index_sn: 2, moved_good: 5, moved_fail: 1, moved_qty: 6 });
-  return { preview_ok_next_step: next, preview_ok_first_step_overrun: first, preview_factory_overrun_r6: factoryOverrun, preview_defensive_overrun_r6: defensiveOverrun, preview_blocked_ac01: blocked, applied_moved: applied };
+  return { preview_ok_next_step: next, preview_ok_first_step_overrun: first, preview_factory_overrun_r6: factoryOverrun, preview_defensive_overrun_r6: defensiveOverrun, preview_blocked_ac01: blocked, preview_blocked_too_many_reports: tooMany, applied_moved: applied };
 })();
 const fake = 'https://switch-move-fixture.test', id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const tenant = id(1), auth = id(901), actor = id(902);
@@ -229,6 +230,18 @@ try {
     const text = await sheet(page).innerText();
     ok(text.includes('這幾筆報工從上一道關站餘料領了料（入庫後再領出），系統還不能自動退回。') && text.includes(`${TAIL}請找生管。`), 'blocked preview: reason + unchanged tail');
     ok(await sheet(page).locator('[data-switch-step-move-submit]').count() === 0 && fx.submits.length === 0, 'blocked preview: nothing can be sent');
+    await ctx.close();
+  }
+
+  // ---- 預覽 ok=false、SWITCH_MOVE_TOO_MANY_REPORTS → 「報工筆數太多」，沒有送出鍵
+  reset({ previewSample: 'preview_blocked_too_many_reports' });
+  {
+    const { ctx, page } = await openApp();
+    await openSheet(page);
+    await previewTo(page, 1, 'preview_blocked');
+    const text = await sheet(page).innerText();
+    ok(text.includes('報工筆數太多'), 'too-many-reports preview: reason sentence shown');
+    ok(await sheet(page).locator('[data-switch-step-move-submit]').count() === 0 && fx.submits.length === 0, 'too-many-reports preview: no confirm button, nothing sent');
     await ctx.close();
   }
 
