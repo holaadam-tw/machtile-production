@@ -1396,5 +1396,9 @@
   "viewas_waiting": { "value": "Đang xử lý dữ liệu; xong sẽ tự đổi góc nhìn", "_draft": true },
   "viewas_busy": { "value": "Còn dữ liệu chưa gửi xong hoặc đang chờ nhà máy; hãy đổi góc nhìn sau", "_draft": true },
   "viewas_load_failed": { "value": "Không đọc được dữ liệu, hãy thử lại sau", "_draft": true },
-  "machine_add_card": { "value": "＋ Thêm máy", "_draft": true }
+  "machine_add_card": { "value": "＋ Thêm máy", "_draft": true },
+  "common_minutes_ago": { "value": "{{n}} phút trước", "_draft": true },
+  "common_hours_ago": { "value": "{{n}} giờ trước", "_draft": true },
+  "common_days_ago": { "value": "{{n}} ngày trước", "_draft": true },
+  "card_last_report_title": { "value": "Báo cáo gần nhất: {{value}}", "_draft": true }
 }
