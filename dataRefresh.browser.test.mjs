@@ -70,7 +70,7 @@ const defaultCards = () => ([
 //   heldClaimsRows＝rpc/machtile_held_pool_claims 的回列（order.heldPoolKey）；machineTimeRows＝工作紀錄的
 //   cycle_time_seconds（order.pureCycleSec／machineTimeSource／baselineCycleSec）；workOrderParts＝work_orders 的
 //   圖號／品號（order.drawingNo／partNo）。null＝走通用空回應（跟第三輪之前一樣）。
-const makeFixture = () => ({ cards: defaultCards(), cardsFailOnce: 0, cardsDelayMs: 0, poolStatusFail: false, heldClaimsFail: false,
+const makeFixture = () => ({ cards: defaultCards(), cardsFailOnce: 0, cardsDelayMs: 0, poolStatusFail: false, heldClaimsFail: false, deptContextFail: false,
   poolStatusRows: null, heldClaimsRows: null, machineTimeRows: null, workOrderParts: null });
 
 // 假 Supabase：只在 config.js 換成測試旗標，其他後端回應照 machineDepartments.browser.test.mjs 的最小組合。
@@ -87,6 +87,9 @@ async function openApp(browser, fileOrigin, configOverride, fixture = makeFixtur
       counters.fakeRequests.push(`${req.method()} ${url.pathname}`);
       const p = url.pathname;
       if (p === "/auth/v1/user") return json({ id: id(10), email: "admin@test.invalid", app_metadata: metadata });
+      if (p === "/rest/v1/rpc/machine_department_context") {
+        if (fixture.deptContextFail) return route.fulfill({ status: 500, contentType: "application/json", body: '{"message":"fixture department context failure"}' });
+      }
       if (p === "/rest/v1/rpc/machine_department_context") return json({ tenant_id: tenantId, role: "admin", is_bridge: false, all_departments: true, department_codes: ["LATHE", "MILL"] });
       if (p === "/rest/v1/app_users") return json([{ id: id(11), name: "TEST ADMIN", account: "admin@test.invalid", role: "admin", is_active: true }]);
       if (p === "/rest/v1/v_work_order_cards") {
@@ -705,5 +708,152 @@ test("pending factory command: app-update busy gate stays mainline while data re
     assert.equal(await page.evaluate(() => window.MachTileDataRefresh.run()), false,
       "flag on + pending command: data refresh still treats the pending command as busy");
     assert.equal(counters.cardHits, hits, "no card read was issued while the command is pending");
+  }
+});
+
+test("flag on: topbar row height stays identical before / during / after a manual refresh", async (t) => {
+  const { server, origin } = await startFileServer();
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const fixture = makeFixture();
+  const { context, page } = await openApp(browser, origin, { enableDataRefreshControls: true, autoDataRefreshMs: 0 }, fixture);
+  t.after(() => context.close());
+  await page.waitForFunction(() => /\d{2}:\d{2}/.test(document.getElementById("machtileDataRefreshedAt")?.textContent || ""), null, { timeout: 10_000 });
+  const measure = () => page.evaluate(() => {
+    const r = (el) => el?.getBoundingClientRect().height;
+    return { topbar: r(document.querySelector(".topbar")), actions: r(document.querySelector(".topbar-actions")),
+      button: r(document.getElementById("machtileDataRefreshBtn")), running: document.getElementById("machtileDataRefreshBtn").classList.contains("is-running") };
+  });
+  const before = await measure();
+  assert.equal(before.running, false);
+  // 讓「重新整理中」維持一段時間，並在每個 animation frame 記錄高度（含完成後的幾個 frame）。
+  fixture.cardsDelayMs = 600;
+  await page.evaluate(() => {
+    window.__rowHeights = [];
+    const tick = () => {
+      window.__rowHeights.push({ t: document.querySelector(".topbar").getBoundingClientRect().height, running: document.getElementById("machtileDataRefreshBtn").classList.contains("is-running") });
+      window.__rowRaf = requestAnimationFrame(tick);
+    };
+    tick();
+    document.getElementById("machtileDataRefreshBtn").click();
+  });
+  await page.waitForFunction(() => window.__rowHeights.some((s) => s.running), null, { timeout: 5000 });
+  await page.waitForFunction(() => window.__rowHeights.some((s) => s.running) && !document.getElementById("machtileDataRefreshBtn").disabled, null, { timeout: 10_000 });
+  await page.waitForTimeout(300);
+  const during = await page.evaluate(() => window.__rowHeights.filter((s) => s.running).map((s) => s.t));
+  const after = await measure();
+  const all = await page.evaluate(() => { cancelAnimationFrame(window.__rowRaf); return window.__rowHeights.map((s) => s.t); });
+  assert.ok(during.length > 0, "sampled at least one frame while running");
+  assert.deepEqual([...new Set([before.topbar, ...all, after.topbar])], [before.topbar], `topbar height constant across refresh (heights seen: ${[...new Set(all)].join(",")})`);
+  assert.equal(after.button, before.button, "refresh button height unchanged");
+  assert.equal(after.actions, before.actions, "topbar-actions height unchanged");
+});
+
+test("tablet widths: plant name / date never truncated, normal topbar height constant, real error path stays visible and clears", async (t) => {
+  const { server, origin } = await startFileServer();
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const fixture = makeFixture();
+  const { context, page } = await openApp(browser, origin, { enableDataRefreshControls: true, autoDataRefreshMs: 0 }, fixture);
+  t.after(() => context.close());
+  await page.waitForFunction(() => /\d{2}:\d{2}/.test(document.getElementById("machtileDataRefreshedAt")?.textContent || ""), null, { timeout: 10_000 });
+  await page.waitForFunction(() => document.getElementById("dataSourceLabel").textContent.trim() === "Supabase 已連線" && (document.getElementById("machtileDeferredLoadStatus")?.hidden ?? true), null, { timeout: 15_000 });
+  // 按重新整理直到條件成立：輕量更新在整包載入／次要讀取尚未收尾時會被安全閘門擋下（見 app.js），所以只重按「按鈕」，不放寬任何斷言。
+  const refreshUntil = async (predicate, message) => {
+    const deadline = Date.now() + 15_000;
+    for (;;) {
+      await page.waitForFunction(() => !document.getElementById("machtileDataRefreshBtn").disabled && (document.getElementById("machtileDeferredLoadStatus")?.hidden ?? true), null, { timeout: 10_000 });
+      await page.evaluate(() => document.getElementById("machtileDataRefreshBtn").click());
+      try { await page.waitForFunction(predicate, null, { timeout: 2000 }); return; } catch { if (Date.now() > deadline) throw new Error(message); }
+    }
+  };
+  const read = () => page.evaluate(() => {
+    const label = document.getElementById("dataSourceLabel");
+    const spans = ["plantName", "todayLabel"].map((id) => { const e = document.getElementById(id); return e.scrollWidth <= e.clientWidth; });
+    const mr = document.querySelector(".plant-meta").getBoundingClientRect(); const d = document.getElementById("todayLabel").getBoundingClientRect();
+    return { h: document.querySelector(".topbar").getBoundingClientRect().height, dateInside: d.width > 0 && d.left >= mr.left - 0.5 && d.right <= mr.right + 0.5, untruncated: spans, title: label.title, text: label.textContent, isError: label.classList.contains("is-error") };
+  });
+  for (const width of [768, 820, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForFunction(() => document.getElementById("machtileDeferredLoadStatus")?.hidden ?? true, null, { timeout: 15_000 });
+    const heights = [];
+    for (const text of ["Mock data", "Supabase 已連線", "正在補齊資料"]) {
+      await page.evaluate((v) => { const l = document.getElementById("dataSourceLabel"); l.classList.remove("is-error"); l.textContent = v; }, text);
+      const r = await read();
+      assert.deepEqual(r.untruncated, [true, true], `${width}px: plantName/todayLabel not truncated (${text})`);
+      assert.equal(r.dateInside, true, `${width}px: date visible inside plant-meta, not squeezed to 0 width (${text})`);
+      heights.push(r.h);
+    }
+    assert.equal(new Set(heights).size, 1, `${width}px: topbar height constant across normal label texts (${heights})`);
+  }
+  // 錯誤狀態走 app.js 真路徑（正常狀態量完才做，避免錯誤／恢復後的整包載入橫幅干擾列高量測）
+  for (const width of [768, 820, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    // 錯誤狀態走 app.js 真路徑：fixture 讓 rpc/machine_department_context 失敗，再按重新整理（輕量更新會 force 重讀）。
+    fixture.deptContextFail = true;
+    await refreshUntil(() => document.getElementById("dataSourceLabel").classList.contains("is-error"), `${width}px: error state never appeared`);
+    const err = await page.evaluate(() => { const l = document.getElementById("dataSourceLabel"); const r = l.getBoundingClientRect(); const cs = getComputedStyle(l);
+      return { text: l.textContent, title: l.title, full: l.scrollWidth <= l.clientWidth && l.scrollHeight <= l.clientHeight + 1, visible: r.height >= 15 && cs.visibility !== "hidden" && cs.display !== "none", rect: r.toJSON(), vw: innerWidth }; });
+    assert.ok(err.text.includes("課別權限讀取失敗，已保留畫面；現場帳號送出前須重試確認。"), `${width}px: real error text shown (${err.text})`);
+    assert.equal(err.title, err.text, `${width}px: title carries the full error text`);
+    assert.ok(err.visible && err.full, `${width}px: error label fully visible, not ellipsized`);
+    assert.ok(err.rect.right <= err.vw && err.rect.left >= 0, `${width}px: error label inside viewport`);
+    // 恢復：後端好了再按一次，錯誤標記必須清掉（不再紅字、不再帶錯誤文字）。
+    fixture.deptContextFail = false;
+    await refreshUntil(() => !document.getElementById("dataSourceLabel").classList.contains("is-error"), `${width}px: error state never cleared`);
+    const ok = await read();
+    assert.equal(ok.isError, false, `${width}px: error class cleared after recovery`);
+    assert.ok(!ok.text.includes("課別權限讀取失敗"), `${width}px: error text cleared after recovery (${ok.text})`);
+  }
+});
+
+test("Vietnamese UI at 768/820: normal-state topbar text is not clipped vertically and row height stays constant across a refresh", async (t) => {
+  const { server, origin } = await startFileServer();
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const fixture = makeFixture();
+  const { context, page } = await openApp(browser, origin, { enableDataRefreshControls: true, autoDataRefreshMs: 0 }, fixture);
+  t.after(() => context.close());
+  await page.evaluate(() => localStorage.setItem("machtile.language", "vi"));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => /\d{2}:\d{2}/.test(document.getElementById("machtileDataRefreshedAt")?.textContent || ""), null, { timeout: 15_000 });
+  // 正常（穩態）＝次要讀取補齊完成：資料來源標籤為「已連線」且補齊狀態列已藏起來。載入中／失敗重試列屬於另一個必須完整顯示的狀態，不在這裡量。
+  await page.waitForFunction(() => document.getElementById("dataSourceLabel").textContent.trim() === "Supabase 已連線" && (document.getElementById("machtileDeferredLoadStatus")?.hidden ?? true), null, { timeout: 15_000 });
+  const measure = () => page.evaluate(() => {
+    const meta = document.querySelector(".plant-meta"); const mr = meta.getBoundingClientRect();
+    const kids = [...meta.children].filter((e) => e.getBoundingClientRect().height > 0);
+    return { topbar: document.querySelector(".topbar").getBoundingClientRect().height, meta: mr.height,
+      metaClipped: meta.scrollHeight > meta.clientHeight + 1,
+      kidsClipped: kids.map((e) => { const r = e.getBoundingClientRect(); return { id: e.id, outside: r.top < mr.top - 0.5 || r.bottom > mr.bottom + 0.5, vclip: e.scrollHeight > e.clientHeight + 1 }; }),
+      topbarClipped: document.querySelector(".topbar").scrollHeight > document.querySelector(".topbar").clientHeight + 1,
+      names: ["plantName", "todayLabel"].map((id) => { const e = document.getElementById(id); return e.scrollWidth <= e.clientWidth; }),
+      label: document.getElementById("dataSourceLabel").textContent, dateInside: (() => { const d = document.getElementById("todayLabel").getBoundingClientRect(); return d.width > 0 && d.left >= mr.left - 0.5 && d.right <= mr.right + 0.5; })() };
+  });
+  for (const width of [768, 820]) {
+    await page.setViewportSize({ width, height: 800 });
+    const before = await measure();
+    fixture.cardsDelayMs = 400;
+    await clickAndWait();
+    await page.waitForFunction(() => document.getElementById("dataSourceLabel").textContent.trim() === "Supabase 已連線" && (document.getElementById("machtileDeferredLoadStatus")?.hidden ?? true), null, { timeout: 15_000 });
+    const after = await measure();
+    for (const [name, m] of [["before", before], ["after", after]]) {
+      assert.equal(m.metaClipped, false, `${width}px vi ${name}: plant-meta not vertically clipped (${JSON.stringify(m)})`);
+      assert.equal(m.topbarClipped, false, `${width}px vi ${name}: topbar not vertically clipped`);
+      for (const k of m.kidsClipped) { assert.equal(k.outside, false, `${width}px vi ${name}: ${k.id} inside plant-meta box`); assert.equal(k.vclip, false, `${width}px vi ${name}: ${k.id} text not clipped`); }
+      assert.deepEqual(m.names, [true, true], `${width}px vi ${name}: plantName/todayLabel not truncated`);
+      assert.equal(m.dateInside, true, `${width}px vi ${name}: date visible inside plant-meta (not squeezed to 0 width and clipped)`);
+    }
+    assert.equal(after.topbar, before.topbar, `${width}px vi: topbar height unchanged across refresh (${JSON.stringify([before,after])})`);
+    assert.equal(after.meta, before.meta, `${width}px vi: plant-meta height unchanged across refresh`);
+    fixture.cardsDelayMs = 0;
+  }
+  async function clickAndWait() {
+    await page.waitForFunction(() => !document.getElementById("machtileDataRefreshBtn").disabled, null, { timeout: 10_000 });
+    await page.evaluate(() => { window.__sawRun = false; const b = document.getElementById("machtileDataRefreshBtn"); new MutationObserver(() => { if (b.classList.contains("is-running")) window.__sawRun = true; }).observe(b, { attributes: true }); b.click(); });
+    await page.waitForFunction(() => window.__sawRun, null, { timeout: 5000 });
+    await page.waitForFunction(() => !document.getElementById("machtileDataRefreshBtn").classList.contains("is-running") && !document.getElementById("machtileDataRefreshBtn").disabled, null, { timeout: 10_000 });
   }
 });
