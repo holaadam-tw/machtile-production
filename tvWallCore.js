@@ -1,7 +1,7 @@
 // tvWallCore.js — 現場大螢幕電視頁（?view=tv，owner 2026-10-03 拍板）的純邏輯。
 //
 // 畫面：上方一列＝台灣時間＋今日未開工／今日未報工／未收工（可能加班）三格（todayReportStatusCore 的口徑，跟 Monitor 總覽同一份結果）；
-// 下方 11 台機台格（車床 A01–A05 一排、銑床 B01–B06 一排）。每台：代號、目前工單品名、已報／訂單＋進度條、今日狀態、異常標籤。
+// 下方 11 台機台格（車床 A01–A05 一排、銑床 B01–B07 一排（B07 沒資料時不顯示））。每台：代號、目前工單品名、已報／訂單＋進度條、今日狀態、異常標籤。
 //   目前工單＝卡片同一張（cardActiveOrderCore 挑單）；已報＝卡片同一個數字（batchReportCore.cardProgress：舊 MES＋待回寫）。
 //   今日狀態＝這台卡片上所有工單（目前＋還掛的）的工序今天最新一筆開工／收工（跟三格同一個「整台」口徑）。
 //   超量＝cardActiveOrderCore.overQtyInfo（百分比無條件捨去，跟卡片一樣）。逾期＝交期早於台灣今天。
@@ -22,7 +22,7 @@
   const REFRESH_MS = 60 * 1000;
   const LINES = Object.freeze([
     Object.freeze({ key: "lathe", title: "車床", codes: Object.freeze(["A01", "A02", "A03", "A04", "A05"]) }),
-    Object.freeze({ key: "mill", title: "銑床", codes: Object.freeze(["B01", "B02", "B03", "B04", "B05", "B06"]) }),
+    Object.freeze({ key: "mill", title: "銑床", codes: Object.freeze(["B01", "B02", "B03", "B04", "B05", "B06", "B07"]), optional: Object.freeze(["B07"]) }),
   ]);
   const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
   const TILE_KINDS = Object.freeze(["notStarted", "unreported", "overtime"]);
@@ -189,7 +189,10 @@
     const lines = LINES.map((line) => ({
       key: line.key,
       title: line.title,
-      machines: line.codes.map((code) => machineCell(byCode.get(code) || { code, found: false, order: null, processIds: [] }, { summary, todayMap, nowMs: now })),
+      // optional 機台（B07）雲端還沒建列時整格不出現，避免電視牆多一張空卡。
+      machines: line.codes
+        .filter((code) => byCode.has(code) || !(line.optional && line.optional.includes(code)))
+        .map((code) => machineCell(byCode.get(code) || { code, found: false, order: null, processIds: [] }, { summary, todayMap, nowMs: now })),
     }));
     return { nowMs: now, clock: clockParts(now), tiles: headerTiles(summary), lines };
   }
