@@ -129,8 +129,8 @@ const poolKeys = page => page.locator('#machtileCardSelection [data-card-selecti
 const confirmPoolClaim = async page => page.locator('[data-pool-confirm-claim]').click();
 
 try {
-  ok(/dispatchPoolMachines:\s*\["A01",\s*"A02",\s*"A03",\s*"A04",\s*"A05",\s*"B01",\s*"B02",\s*"B03",\s*"B04",\s*"B05",\s*"B06"\]/.test(rolloutConfig), 'rollout config enables all lathes A01-A05 and all machining centers B01-B06');
-  ok(/multiStationMachines:\s*\["B01",\s*"B02",\s*"B03",\s*"B04",\s*"B05",\s*"B06"\]/.test(rolloutConfig), 'station mode uses explicit B01-B06 multi-station capability list');
+  ok(/dispatchPoolMachines:\s*\["A01",\s*"A02",\s*"A03",\s*"A04",\s*"A05",\s*"B01",\s*"B02",\s*"B03",\s*"B04",\s*"B05",\s*"B06",\s*"B07"\]/.test(rolloutConfig), 'rollout config enables all lathes A01-A05 and all machining centers B01-B07');
+  ok(/multiStationMachines:\s*\["B01",\s*"B02",\s*"B03",\s*"B04",\s*"B05",\s*"B06",\s*"B07"\]/.test(rolloutConfig), 'station mode uses explicit B01-B07 multi-station capability list');
   const configVersion = rolloutVersions.get('config.js');
   ok(Boolean(configVersion) && rolloutIndex.includes(`config.js?v=${configVersion}`), 'rollout config cache key matches index.html');
   ok(['app.js', 'i18n.js', 'styles.css'].every(asset => new RegExp(`${asset.replace(".", "\\.")}\\?v=[^\"\\s]+`).test(rolloutIndex)), 'return-state app, translations, and styles have cache keys');
