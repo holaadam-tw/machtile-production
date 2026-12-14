@@ -13,7 +13,7 @@ const vi = JSON.parse(fs.readFileSync(path.join(__dirname, "locales/vi.json"), "
 const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
 const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
 
-test("new-environment defaults stay off; production config keeps the owner-approved A05 rollout", () => {
+test("new-environment defaults stay off; production config keeps the owner-approved A05 + B03-B06 rollout", () => {
   const example = fs.readFileSync(path.join(__dirname, "config.example.js"), "utf8");
   assert.match(example, /\r?\n\s*enableCloseShortGuard: false,/, "config.example.js safe flag default");
   assert.match(example, /\r?\n\s*closeShortGuardMachines: \[\],/, "config.example.js safe machine default");
@@ -21,7 +21,7 @@ test("new-environment defaults stay off; production config keeps the owner-appro
   // Owner enabled A05 on 2026-12-03; this checks the deliberate production rollout without redefining it as the default.
   const production = fs.readFileSync(path.join(__dirname, "config.js"), "utf8");
   assert.match(production, /\r?\n\s*enableCloseShortGuard: true,/, "config.js production flag");
-  assert.match(production, /\r?\n\s*closeShortGuardMachines: \["A05"\],/, "config.js production machine rollout");
+  assert.match(production, /\r?\n\s*closeShortGuardMachines: \["A05", "B03", "B04", "B05", "B06"\],/, "config.js production machine rollout");
 });
 
 test("enabledFor needs the flag AND the machine in the list (fail closed)", () => {
@@ -103,4 +103,48 @@ test("wiring: selected short reason is bound to sheet token + process (P2: no in
   assert.match(app, /machtileCloseShortGuardReasonScope\(order\)\s*\{\s*return `\$\{machtileReportSheetOpenToken\}\|\$\{order\?\.processId \?\? ""\}`/);
   assert.match(app, /reasonScope !== machtileCloseShortGuardReasonScope\(order\)/);
   assert.match(app, /reasonScope = radio\.value \? machtileCloseShortGuardReasonScope\(selectedOrder\) : ""/);
+});
+
+// ---- B03–B06 rollout (r4) ----
+const prodConfig = { enableCloseShortGuard: true, closeShortGuardMachines: ["A05", "B03", "B04", "B05", "B06"] };
+
+test("B03-B06 enabled with A05; other machines (incl. HMC B01/B02, A01-A04) stay off", () => {
+  for (const code of ["A05", "B03", "B04", "B05", "B06", " b04 "]) assert.equal(core.enabledFor(prodConfig, code), true, code);
+  for (const code of ["A01", "A04", "B01", "B02", "B07", "F01", "G01", "", null]) assert.equal(core.enabledFor(prodConfig, code), false, String(code));
+});
+
+test("B scenario: previous step only 552 of 1000 — asks once per sheet, never loops, never dead-ends", () => {
+  const base = { reportType: "finish", planned: 1000, total: 552 };
+  // 1) first press: ask (short by 448)
+  assert.deepEqual(core.decide(base), { action: "ask", why: "short", gap: 448 });
+  // 2) cancel is recoverable: nothing acked, asks again next press (no state lost)
+  assert.deepEqual(core.afterChoice({ choice: "cancel" }), { action: "cancel" });
+  assert.equal(core.decide(base).action, "ask");
+  // 3) B has short completion on: confirm -> need reason; ack key then stops re-asking
+  assert.deepEqual(core.afterChoice({ choice: "finish", shortCompletionEnabled: true }), { action: "need_reason" });
+  const key = core.ackKey({ token: "t", machineCode: "B04", processId: "p2", total: 552 });
+  assert.equal(core.decide({ ...base, acked: true, shortCompletionEnabled: true }).action, "need_reason");
+  // 4) reason selected -> proceed (submit allowed), and still proceed on repeat
+  assert.equal(core.decide({ ...base, acked: true, reasonSelected: true, shortCompletionEnabled: true }).action, "proceed");
+  assert.equal(core.decide({ ...base, reasonSelected: true, shortCompletionEnabled: true }).action, "proceed");
+  assert.equal(typeof key, "string");
+  // 5) quantity reaches plan -> no ask at all
+  assert.equal(core.decide({ ...base, total: 1000 }).action, "proceed");
+});
+
+test("B04/B05 multi-card: ack is per machine and per step; one card's ack never silences another", () => {
+  const a = { token: "t", machineCode: "B04", processId: "p2", total: 552 };
+  for (const change of [{ machineCode: "B05" }, { processId: "p3" }, { token: "t2" }, { total: 553 }]) {
+    assert.notEqual(core.ackKey(a), core.ackKey({ ...a, ...change }), JSON.stringify(change));
+  }
+  assert.equal(core.ackKey(a), core.ackKey({ ...a, machineCode: " b04 " }));
+});
+
+test("production B machines all have short completion + finish-close (guard's confirm path can submit)", () => {
+  const production = fs.readFileSync(path.join(__dirname, "config.js"), "utf8");
+  const listOf = (name) => (production.match(new RegExp(`${name}: \\[([^\\]]*)\\]`)) || [])[1] || "";
+  for (const name of ["shortCompletionMachines", "finishCloseMachines"]) {
+    for (const code of ["B03", "B04", "B05", "B06"]) assert.match(listOf(name), new RegExp(`"${code}"`), `${name} ${code}`);
+  }
+  assert.match(production, /\r?\n\s*enableShortCompletion: true,/);
 });
