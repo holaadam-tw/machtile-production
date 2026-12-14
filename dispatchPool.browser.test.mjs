@@ -218,11 +218,6 @@ try {
         ok(await page.locator('.pool-claim-confirm.is-danger').count() === 1 && (await page.locator('#machtilePoolClaimConfirm').innerText()).includes('上一道 N1 還沒有報工'), 'N2 zero-report confirm is red and explicit');
         await page.screenshot({ path: path.join(out, 'confirm-n2-red-360x800.png'), clip: { x: 0, y: 0, width: 360, height: 800 } });
         await page.locator('[data-pool-cancel-claim]').click();
-        await page.evaluate(() => {
-          const holder = document.getElementById('machtileCardSelection');
-          holder.dataset.pickOrder = 'true';
-          holder.insertAdjacentHTML('afterbegin', '<input data-pick-order-search>');
-        });
         await page.locator('[data-pick-order-search]').fill('工序2');
         ok(await page.locator('[data-pool-key="STEP-CLARITY-N2"]:visible').count() === 1, 'search hit expands the collapsed N2 row');
       }
@@ -305,6 +300,80 @@ try {
     });
     ok(await search.inputValue() === 'test p2' && await search.evaluate(el => document.activeElement === el), 'pick search: pool refetch preserves query and input focus');
     ok(await page.locator('[data-pick-pane="new"] [data-pick-search-item]:visible').count() === 1, 'pick search: filter remains applied after pool refetch');
+    await ctx.close();
+  }
+
+  // L-043 r2: B-machine select_work_order search filters assigned, unassigned and pool sections together.
+  {
+    poolMode = 'rows'; poolResponseRows = poolRows; poolQueries = [];
+    const { ctx, page } = await openApp('planner', 1440);
+    await page.evaluate(([assignedId, unassignedId]) => {
+      state.workOrders.push(
+        { id: 'TEST-ON-B03', part: 'B03 固定座', partNo: 'B03-PN', total: 20, done: 0,
+          process: '精銑', processType: 'milling', processId: assignedId, stationStep: 1, workStatus: 'in_progress', processStatus: 'pending', machine: 'B03', perProcessCard: true },
+        { id: 'TEST-UNASSIGNED-B', part: '中文品名齒輪', partNo: 'UNASSIGNED-B-PN', total: 20, done: 0,
+          process: '精銑', processType: 'milling', processId: unassignedId, stationStep: 2, workStatus: 'in_progress', processStatus: 'pending', machine: '' },
+      );
+      state.assignedCardOrders.push(state.workOrders.find(row => row.id === 'TEST-ON-B03'));
+      deriveMachines();
+      machtileOpenCardSelection('B03', { refreshPool: false });
+    }, [id(398), id(399)]);
+    const writesBefore = mutations.length;
+    const search = page.locator('[data-pick-order-search]');
+    ok(await page.locator('#cardSelectionTitle').innerText().then(text => text.includes('選擇工單')),
+    'L-043 r2: B03 uses the select_work_order dialog, not pickOrder mode');
+    const sectionCounts = {
+      assigned: await page.locator('[data-card-selection-assigned] [data-pick-search-item]').count(),
+      unassigned: await page.locator('[data-card-selection-unassigned] [data-pick-search-item]').count(),
+      pool: await page.locator('[data-card-selection-pool] [data-pick-search-item]:not([data-collapsed-pool-order])').count(),
+    };
+    ok(sectionCounts.assigned === 1 && sectionCounts.unassigned === 1 && sectionCounts.pool === 1,
+    `L-043 r2: B03 assigned, unassigned and pool sections all supply searchable rows (${JSON.stringify(sectionCounts)})`);
+    await search.fill('ＴＥＳＴ－ＯＮ－Ｂ０３');
+    ok(await page.locator('[data-card-selection-assigned] [data-pick-search-item]:visible').count() === 1
+      && await page.locator('[data-card-selection-unassigned] [data-pick-search-item]:visible').count() === 0
+      && await page.locator('[data-card-selection-pool] [data-pick-search-item]:visible').count() === 0,
+    'L-043 r2: select_work_order full-width search filters all three sections immediately');
+    await search.fill('中文品名');
+    ok(await page.locator('[data-card-selection-assigned] [data-pick-search-item]:visible').count() === 0
+      && await page.locator('[data-card-selection-unassigned] [data-pick-search-item]:visible').count() === 1
+      && await page.locator('[data-card-selection-pool] [data-pick-search-item]:visible').count() === 0,
+    'L-043 r2: Chinese part-name search finds only the unassigned section row');
+    await search.fill('完全沒有這張單');
+    ok(await page.locator('#machtileCardSelection [data-pick-search-item]:visible').count() === 0
+      && (await page.locator('[data-pick-order-search-empty]').innerText()).includes('找不到'),
+    'L-043 r2: no matches hides all three sections and shows 找不到');
+    await page.locator('[data-pick-order-search-clear]:visible').first().click();
+    ok(await search.inputValue() === ''
+      && await page.locator('#machtileCardSelection [data-pick-search-item]:visible').count() === 3
+      && await page.locator('[data-pick-order-search-empty]').isHidden(),
+    'L-043 r2: clear restores all B03 rows and hides the no-result message');
+    ok(mutations.length === writesBefore, 'L-043 r2: select_work_order search and clear send no RPC or write');
+    await ctx.close();
+  }
+
+  // L-043 r2: poolOnly (dispatch_pool_title) has the same local search behavior.
+  {
+    poolMode = 'rows'; poolResponseRows = poolRows; poolQueries = [];
+    const { ctx, page } = await openApp('planner', 1440);
+    await page.evaluate(() => machtileOpenCardSelection('B03', { poolOnly: true, refreshPool: false }));
+    const writesBefore = mutations.length;
+    const search = page.locator('[data-pick-order-search]');
+    ok(await page.locator('#cardSelectionTitle').innerText().then(text => text.includes('待做池')),
+    'L-043 r2: poolOnly dialog shows the dispatch_pool_title and search field');
+    await search.fill('TEST-POOL-M1');
+    ok(await page.locator('[data-card-selection-pool] [data-pick-search-item]:visible').count() === 1
+      && (await page.locator('[data-pick-order-search-count]').innerText()).includes('1'),
+    'L-043 r2: poolOnly search filters and updates its count');
+    await search.fill('沒有這張待做單');
+    ok(await page.locator('[data-card-selection-pool] [data-pick-search-item]:visible').count() === 0
+      && await page.locator('[data-pick-order-search-empty]').isVisible(),
+    'L-043 r2: poolOnly no-result message appears');
+    await page.locator('[data-pick-order-search-clear]:visible').first().click();
+    ok(await search.inputValue() === ''
+      && await page.locator('[data-card-selection-pool] [data-pick-search-item]:visible').count() === 1,
+    'L-043 r2: poolOnly clear restores the pool row');
+    ok(mutations.length === writesBefore, 'L-043 r2: poolOnly search and clear send no RPC or write');
     await ctx.close();
   }
 
