@@ -578,10 +578,10 @@ for (const vp of ["desktop", "tablet", "phone"]) {
     ok(await fieldText(page, "part") === "HCG-06-01　HCG-06本體", `${W}：料號＋品名`, await fieldText(page, "part"));
     ok(await fieldText(page, "step") === "第 5 道　CNC車床二序", `${W}：第幾道＋工序名`, await fieldText(page, "step"));
     const legacyText = (await sheet(page).locator("[data-station-cmd-legacy]").innerText()).replace(/\s+/g, " ");
-    ok(/畫面資料（(10\/7 )?09:35）顯示：舊 MES 這台掛的是這張單的第 5 道，工廠套用前會再核對/.test(legacyText),`${W}：畫面資料（legacy_snapshot_at）顯示…，工廠套用前會再核對`, legacyText);
+    ok(/最近一次同步（(10\/7 )?09:35）顯示：舊 MES 這台掛的是這張單的第 5 道；按確認後工廠會再核對一次/.test(legacyText),`${W}：最近一次同步（legacy_snapshot_at）顯示…；按確認後工廠會再核對一次`, legacyText);
     ok(legacyText.includes("顯示：舊 MES 已報 良品 208、不良 2") && legacyText.includes("舊 MES 最後報工：2026-10-07 09:30") && !legacyText.includes("09:35:10"),
       `${W}：舊 MES 現況＝第 5 道那列（不是第 4 道）`, legacyText);
-    ok(legacyText.includes("派工橋沒有同步") , `${W}：照實說開停狀態沒有同步`);
+    ok(legacyText.includes("還沒有同步過來") , `${W}：照實說開停狀態沒有同步`);
     ok(be.freshReads >= 1, `${W}：開卡時重讀這一道（work_order_processes id=eq.）`);
     // 無障礙：初始焦點在「取消」、Tab 轉不出去、Esc 關閉、焦點回到開工鈕
     ok(await page.evaluate(() => document.activeElement?.hasAttribute("data-station-cmd-close")), `${W}：初始焦點在「取消」（不是確認）`);
@@ -669,7 +669,7 @@ for (const vp of ["desktop", "tablet", "phone"]) {
     be.mode = "rejected";
     await sheet(page).locator('[data-station-cmd-result="rejected"]').waitFor({ timeout: 15000 });
     const rej = (await sheet(page).locator("[data-station-cmd-result]").innerText()).replace(/\s+/g, " ");
-    ok(rej.includes("沒有開工") && rej.includes("舊 MES 這台現在不是這張工單") && rej.includes("請找生管") && rej.includes("Manufacture.OrderNO=XX01202509300001") && rej.includes("ORDER_MISMATCH"),
+    ok(rej.includes("沒有開工") && rej.includes("舊 MES 這台現在不是這張工單") && rej.includes("請找生管") && !rej.includes("Manufacture.OrderNO") && rej.includes("ORDER_MISMATCH"),
       `${W}：被拒 → 白話原因＋工廠說明＋代碼`, rej);
     await page.screenshot({ path: path.join(outDir, `${vp}-07-rejected.png`) });
     await sheet(page).locator("[data-station-cmd-close]").click();
@@ -1886,7 +1886,8 @@ for (const vp of ["phone", "desktop"]) {
   ok(!(await sheet(page).innerText()).includes("今天這台還沒記今日開工") && !(await sheet(page).innerText()).includes("只記錄（不改舊 MES）"),
     `${W}：名單內機台不再顯示重複的今日開工／只記錄提示`);
   const label = (await sheet(page).locator("[data-station-cmd-daily] label").innerText()).replace(/\s+/g, " ").trim();
-  ok(label === "機台目前加工數量（今日開工） 必填", `${W}：欄位名稱＋必填`, label);
+  ok(label === "機台目前加工數量（填機台螢幕上的總數） 必填", `${W}：欄位名稱＋必填`, label);
+  ok((await sheet(page).locator("[data-station-cmd-daily-tip]").innerText()).includes("這格只記錄，不會報工"), `${W}：欄位下方有「只記錄、填機台總數」提示`);
   const attrs = await dailyField(page).evaluate((el) => ({ type: el.type, min: el.min, step: el.step, required: el.required, value: el.value, max: el.max }));
   ok(attrs.type === "number" && attrs.min === "0" && attrs.step === "1" && attrs.required && attrs.value === "" && attrs.max === "",
     `${W}：數字欄、min 0、整數、必填、預設空白、沒有上限（跟報工今日開工同一套）`, JSON.stringify(attrs));

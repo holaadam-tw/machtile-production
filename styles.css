@@ -2782,13 +2782,15 @@ a.machine-qr-card small {
 
 .ai-support-fab {
   position: fixed;
-  right: 22px;
+  right: 0;
   bottom: 22px;
   z-index: 35;
-  min-height: 48px;
+  min-height: 32px;
   border: 0;
-  border-radius: 999px;
-  padding: 0 18px;
+  border-radius: 16px 0 0 16px;
+  padding: 0 10px 0 12px;
+  font-size: 12px;
+  opacity: 0.88;
   background: linear-gradient(135deg, #141413, #185fa5);
   color: #ffffff;
   box-shadow: 0 16px 38px rgba(24, 95, 165, 0.28);
@@ -9872,10 +9874,12 @@ body.report-work-route-mode .machtile-route-brand-bar {
   }
 
   .ai-support-fab {
-    right: 112px;
-    bottom: 76px;
-    min-height: 48px;
-    padding: 0 14px;
+    right: 0;
+    bottom: 132px;
+    min-height: 28px;
+    padding: 0 6px 0 8px;
+    font-size: 11px;
+    opacity: 0.6;
   }
 
   .ai-support-panel {
@@ -13511,6 +13515,9 @@ body.finish-sheet-mode #reportForm .submit-report::first-line { font-weight: 900
 .station-cmd-panel { width: min(640px, 100%); max-height: 92dvh; overflow: auto; border-radius: var(--radius-lg); padding: 18px; background: var(--surface); color: var(--text); border-top: 8px solid var(--green-strong); box-shadow: var(--shadow); }
 .station-cmd-panel.is-stop { border-top-color: #b42318; }
 .station-cmd-panel h2 { margin: 0 0 12px; font-size: 26px; }
+/* 確認卡捲動時標題固定在最上面、底色蓋住下面的內容（不再疊字） */
+.station-cmd-panel > header { position: sticky; top: -18px; z-index: 3; margin: -18px -18px 10px; padding: 18px 18px 8px; background: var(--surface); }
+.station-cmd-panel > header h2 { margin: 0; }
 .station-cmd-fields { display: grid; gap: 10px; }
 .station-cmd-field { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface-soft); }
 .station-cmd-field span { color: var(--muted); font-size: 14px; font-weight: 700; }
@@ -13540,6 +13547,7 @@ body.finish-sheet-mode #reportForm .submit-report::first-line { font-weight: 900
 /* 2026-10-08 owner「按開工時順便填計數器數字」：作業員、今天這道還沒記今日開工時，確認卡多一格必填數量 */
 .station-cmd-daily { display: grid; gap: 6px; margin-top: 12px; padding: 12px; border: 2px solid var(--green-strong); border-radius: var(--radius); background: var(--green-soft); }
 .station-cmd-daily label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 18px; font-weight: 800; }
+@media (max-width: 480px) { .station-cmd-daily label { font-size: 16px; text-wrap: balance; } }
 .station-cmd-daily label small { padding: 1px 8px; border-radius: 999px; background: #b42318; color: #fff; font-size: 12px; font-weight: 800; }
 .station-cmd-daily input { width: 100%; min-height: 56px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; color: #111; font-size: 28px; font-weight: 800; }
 .station-cmd-daily input[aria-invalid="true"] { border-color: #b42318; outline: 2px solid #b42318; }
@@ -13551,6 +13559,7 @@ body.finish-sheet-mode #reportForm .submit-report::first-line { font-weight: 900
 @media (max-width: 480px) {
   .station-cmd-panel { padding: 14px; }
   .station-cmd-panel h2 { font-size: 22px; }
+  .station-cmd-panel > header { top: -14px; margin: -14px -14px 10px; padding: 14px 14px 8px; }
   .station-cmd-field strong { font-size: 22px; }
 }
 /* Stage-2 station report: distinct from the legacy batch-submit controls. */
@@ -13913,3 +13922,8 @@ body.hide-admin-menu .mobile-tabs { grid-auto-flow: column; grid-auto-columns: 1
 .report-form { grid-template-columns: minmax(0, 1fr); }
 .stepper { grid-template-columns: 52px minmax(0, 1fr) 52px; }
 .stepper input { min-width: 0; width: 100%; box-sizing: border-box; }
+
+.offline-banner { position: sticky; top: 0; z-index: 2147483000; padding: 8px 12px; background: #b42318; color: #fff; font-weight: 800; font-size: 15px; text-align: center; }
+.offline-banner[hidden] { display: none; }
+
+.station-cmd-daily-tip { margin: 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
