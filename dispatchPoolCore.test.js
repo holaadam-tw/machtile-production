@@ -149,6 +149,9 @@ eq("工單末碼可搜尋", c.filterOrderSearch(searchable, "0004").map(x => x.w
 eq("多關鍵字全部符合", c.filterOrderSearch(searchable, "主軸 車削").map(x => x.work_order_no), ["WO-AR16-0004"]);
 eq("多關鍵字任一不符即排除", c.filterOrderSearch(searchable, "主軸 銑削"), []);
 eq("空字串保留全部", c.filterOrderSearch(searchable, "  "), searchable);
+eq("全形大小寫可搜尋半形資料", c.filterOrderSearch(searchable, "ａｒ１６").map(x => x.work_order_no), ["WO-AR16-0004"]);
+eq("中文品名可搜尋", c.filterOrderSearch(searchable, "底座").map(x => x.work_order_no), ["WO-0005"]);
+eq("無結果回傳空陣列", c.filterOrderSearch(searchable, "找不到的品名"), []);
 
 console.log(`\n${pass} PASS, ${fail} FAIL`);
 if (fail) process.exit(1);

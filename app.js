@@ -13890,18 +13890,22 @@ function machtileOpenCardSelection(machineCode, { poolOnly = false, refreshPool 
   holder.dataset.machineCode = String(machineCode || "");
   const withOld = pickOrder && machtileTakeoverActive(String(machineCode || ""));
   const title = pickOrder ? "pick_order" : poolOnly ? "dispatch_pool_title" : "select_work_order";
+  const searchMarkup = `<div class="pick-order-search"><label><span class="wo-sr-only">${escapeHtml(machtileTranslate("pick_order_search_placeholder"))}</span><input type="search" data-pick-order-search autocomplete="off" placeholder="${escapeHtml(machtileTranslate("pick_order_search_placeholder"))}"></label><button type="button" data-pick-order-search-clear aria-label="${escapeHtml(machtileTranslate("pick_order_search_clear"))}" hidden>✕</button></div>
+    <p class="pick-order-search-count" data-pick-order-search-count role="status"></p>`;
+  const searchEmptyMarkup = `<div class="pick-order-empty" data-pick-order-search-empty role="status" hidden><span>${escapeHtml(machtileTranslate("pick_order_search_none"))}</span><button type="button" data-pick-order-search-clear>${escapeHtml(machtileTranslate("pick_order_search_clear"))}</button></div>`;
   const body = pickOrder
-    ? `<div class="pick-order-search"><label><span class="wo-sr-only">${escapeHtml(machtileTranslate("pick_order_search_placeholder"))}</span><input type="search" data-pick-order-search autocomplete="off" placeholder="${escapeHtml(machtileTranslate("pick_order_search_placeholder"))}"></label><button type="button" data-pick-order-search-clear aria-label="${escapeHtml(machtileTranslate("pick_order_search_clear"))}" hidden>✕</button></div>
-    <p class="pick-order-search-count" data-pick-order-search-count role="status"></p>
+    ? `${searchMarkup}
     <div class="takeover-tabs pick-order-tabs" role="tablist"><button type="button" role="tab" data-pick-tab="new" class="is-selected" aria-selected="true">${escapeHtml(machtileTranslate("pick_order_new"))}</button>${withOld ? `<button type="button" role="tab" data-pick-tab="old" aria-selected="false">${escapeHtml(machtileTranslate("pick_order_old"))}</button>` : ""}</div>
     <p class="pick-order-note">${escapeHtml(machtileTranslate("pick_order_note"))}</p>
     <div data-pick-pane="new">${selectionMarkup}
     ${machtileDispatchPoolSectionMarkup(machine)}</div>
     ${withOld ? `<div data-pick-pane="old" hidden><div data-takeover-pane="takeover"><p>${escapeHtml(machtileTranslate("loading"))}</p></div></div>` : ""}
-    <div class="pick-order-empty" data-pick-order-search-empty role="status" hidden><span>${escapeHtml(machtileTranslate("pick_order_search_none"))}</span><button type="button" data-pick-order-search-clear>${escapeHtml(machtileTranslate("pick_order_search_clear"))}</button></div>
+    ${searchEmptyMarkup}
     <p class="pick-order-empty" data-pick-order-empty role="status" hidden>${escapeHtml(machtileTranslate("pick_order_none"))}</p>`
-    : `${selectionMarkup}
-    ${machtileDispatchPoolSectionMarkup(machine)}`;
+    : `${searchMarkup}
+    ${selectionMarkup}
+    ${machtileDispatchPoolSectionMarkup(machine)}
+    ${searchEmptyMarkup}`;
   if (pickOrder) { holder.dataset.pickOrder = "true"; holder.dataset.machine = String(machineCode || ""); }
   holder.innerHTML = `<section class="card-selection-panel" role="dialog" aria-modal="true" aria-labelledby="cardSelectionTitle">
     <header><h2 id="cardSelectionTitle">${escapeHtml(machine.name)} ${escapeHtml(machtileTranslate(title))}</h2><button type="button" data-close-card-selection aria-label="${escapeHtml(machtileTranslate("close"))}">✕</button></header>
@@ -13912,9 +13916,9 @@ function machtileOpenCardSelection(machineCode, { poolOnly = false, refreshPool 
   holder.querySelector("button")?.focus();
   if (pickOrder) {
     machtilePickOrderUpdateEmpty(holder);
-    machtilePickOrderApplySearch(holder);
     if (withOld) void machtilePickOrderLoadOld(holder, String(machineCode || ""));
   }
+  machtilePickOrderApplySearch(holder);
 }
 
 async function machtileCommitCardSelection(machineCode, processId) {
@@ -16494,7 +16498,7 @@ function machtilePickOrderUpdateEmpty(holder) {
   empty.hidden = !(oldLoaded && oldCount === 0 && newCount === 0);
 }
 function machtilePickOrderApplySearch(holder) {
-  if (!holder || holder.dataset.pickOrder !== "true" || !machtileDispatchPoolCore) return;
+  if (!holder?.querySelector("[data-pick-order-search]") || !machtileDispatchPoolCore) return;
   const input = holder.querySelector("[data-pick-order-search]");
   const query = input ? input.value : (holder.dataset.pickSearch || "");
   holder.dataset.pickSearch = query;
@@ -16507,8 +16511,8 @@ function machtilePickOrderApplySearch(holder) {
     machtileUpdateDispatchPoolSelection(holder.dataset.machineCode || holder.dataset.machine);
     return;
   }
-  const activePane = holder.querySelector('[data-pick-pane]:not([hidden])');
-  const items = [...(activePane?.querySelectorAll("[data-pick-search-item]") || [])];
+  const activePane = holder.querySelector('[data-pick-pane]:not([hidden])') || holder;
+  const items = [...activePane.querySelectorAll("[data-pick-search-item]")];
   const countableItems = items.filter(element => !element.dataset.collapsedPoolOrder);
   let matches = 0;
   let expandOrder = "";
@@ -18642,11 +18646,11 @@ function machtileStationCmdHandleClick(event) {
     }
     return true;
   }
-  const pickHolder = event.target.closest('#machtileCardSelection[data-pick-order="true"]');
+  const pickHolder = event.target.closest('#machtileCardSelection');
   if (pickHolder) {
     const searchClear = event.target.closest("[data-pick-order-search-clear]");
     if (searchClear) { machtilePickOrderClearSearch(pickHolder); return true; }
-    const pickTab = event.target.closest("[data-pick-tab]");
+    const pickTab = pickHolder.dataset.pickOrder === "true" && event.target.closest("[data-pick-tab]");
     if (pickTab) { machtilePickOrderSelectTab(pickHolder, pickTab); return true; }
     const candidate = event.target.closest("[data-takeover-candidate]");
     if (candidate) { void machtileTakeoverSubmitCandidate(pickHolder, pickHolder._candidates?.get(candidate.dataset.takeoverCandidate)); return true; }
@@ -31835,7 +31839,7 @@ function bindEvents() {
   document.addEventListener("change", machtileHandleSimpleReportChange);
   document.addEventListener("input", (event) => {
     const search = event.target.closest?.("[data-pick-order-search]");
-    if (search) machtilePickOrderApplySearch(search.closest('#machtileCardSelection[data-pick-order="true"]'));
+    if (search) machtilePickOrderApplySearch(search.closest('#machtileCardSelection'));
   });
 
   document.addEventListener("click", (event) => {
