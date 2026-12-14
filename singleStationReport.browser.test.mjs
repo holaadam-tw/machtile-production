@@ -714,6 +714,21 @@ const guardWriteCount = () => calls.commands.length + calls.reports.length + cal
 const guardOn = await openGuardFinishPage('enableCloseShortGuard:true,closeShortGuardMachines:["A04"],');
 assert.equal(await guardOn.evaluate(() => machtileCloseShortGuardEnabled("A04")), true, "flag on enables the guard for A04");
 assert.equal(await guardOn.evaluate(() => machtileCloseShortGuardEnabled("A05")), false, "machine not listed stays off");
+assert.deepEqual(await guardOn.evaluate(() => {
+  const saved = config.closeShortGuardMachines;
+  config.closeShortGuardMachines = ["A05", "B03", "B04", "B05", "B06"];
+  const out = Object.fromEntries(["A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06"].map(code => [code, machtileCloseShortGuardEnabled(code)]));
+  config.closeShortGuardMachines = saved;
+  return out;
+}), { A04: false, A05: true, B01: false, B02: false, B03: true, B04: true, B05: true, B06: true }, "production list enables B03-B06 only (not HMC B01/B02)");
+// B 機前道只做 552 / 工單量 1000：只問一次，確定完工後不再重問，原因選好可送
+assert.deepEqual(await guardOn.evaluate(() => {
+  const c = MachTileCloseShortGuardCore;
+  const first = c.decide({ reportType: "finish", planned: 1000, total: 552 });
+  const afterAck = c.decide({ reportType: "finish", planned: 1000, total: 552, acked: true, shortCompletionEnabled: true });
+  const withReason = c.decide({ reportType: "finish", planned: 1000, total: 552, acked: true, reasonSelected: true, shortCompletionEnabled: true });
+  return [first.action, first.gap, afterAck.action, withReason.action];
+}), ["ask", 448, "need_reason", "proceed"], "552/1000 asks once, then reason, then submit");
 await openGuardFinish(guardOn, 950);
 let guardWrites = guardWriteCount();
 await guardOn.locator("#reportForm .submit-report").click();

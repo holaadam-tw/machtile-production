@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { latestBaseline, calculate, finishTotal, totalSemantics, efficiencyPayload, backfillRemark, rateReasonableness } = require("./reportCounterCore.js");
+const { latestBaseline, calculate, finishTotal, totalSemantics, efficiencyPayload, backfillRemark, rateReasonableness, qtySanity } = require("./reportCounterCore.js");
 
 const start = { report_type: "dailyStart", created_at: "2026-10-13T00:10:00Z", report_payload: { machine_qty: 100 } };
 const report = { report_type: "noon", created_at: "2026-10-13T03:00:00Z", report_payload: { machine_qty: 145 } };
@@ -80,4 +80,19 @@ assert.equal(totalSemantics(761, 750, null, { failDone: 5, fail: 1 }).reports[0]
 assert.deepEqual(efficiencyPayload({ valid: true, delta: 5, reported: 750, baseline: 755, total: 761, start: 758 }), {
   start_counter: 758, reported_before: 755, backfill_qty: 3, counter_today_qty: 2,
 }, "fallback (no precomputed backfill) uses the same baseline");
-console.log("PASS: cumulative report counter and finish-total rules (49 assertions)");
+
+// 打錯數字防護：累計 > 工單量×1.5 且多 50 件以上
+assert.deepEqual(qtySanity({ orderQty: 562, reported: 0, good: 4777, bad: 0 }), { total: 562, after: 4777 }, "562 typed 4777 asks");
+assert.equal(qtySanity({ orderQty: 562, reported: 0, good: 700 }), null, "562 typed 700 does not ask");
+assert.equal(qtySanity({ orderQty: 562, reported: 0, good: 843 }), null, "exactly 1.5x does not ask");
+assert.deepEqual(qtySanity({ orderQty: 562, reported: 0, good: 844 }), { total: 562, after: 844 }, "just over 1.5x and >=50 excess asks");
+assert.equal(qtySanity({ orderQty: 20, reported: 0, good: 60 }), null, "20 -> 60 excess 40 < 50 does not ask");
+assert.deepEqual(qtySanity({ orderQty: 20, reported: 0, good: 100 }), { total: 20, after: 100 }, "20 -> 100 asks");
+assert.deepEqual(qtySanity({ orderQty: 562, reported: 600, good: 4177 }), { total: 562, after: 4777 }, "already over order still asks");
+assert.deepEqual(qtySanity({ orderQty: 562, reported: 300, failReported: 20, good: 4400, bad: 57 }), { total: 562, after: 4777 }, "reported + failReported + good + bad");
+assert.equal(qtySanity({ orderQty: 562, reported: 300, failReported: null, good: 400, bad: "" }), null, "null failReported and empty bad count as 0");
+assert.equal(qtySanity({ orderQty: 0, reported: 0, good: 4777 }), null, "unreadable order qty stays silent");
+assert.equal(qtySanity({ orderQty: undefined, reported: 0, good: 4777 }), null, "missing order qty stays silent");
+assert.equal(qtySanity({ orderQty: 562, reported: null, good: 4777 }), null, "unreadable reported stays silent");
+assert.equal(qtySanity({ orderQty: 562, reported: 0, good: NaN }), null, "invalid good stays silent");
+console.log("PASS: cumulative report counter and finish-total rules + qty sanity");
