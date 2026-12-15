@@ -146,12 +146,37 @@ test("legacy direct report is blocked only for smart-report A/B machines with th
   assert.equal(core.legacyReportBlocked(on, "A03", "noon", { ...enabled, smartReportEnabled: false }), false, "Factory-disabled smart report keeps fallback");
 });
 
+test("fieldReportBlockedMachines: listed machines never fall back to field_report_upsert, everything else unchanged", () => {
+  const cfg = { enableStationReport: true, stationReportMachines: ["A04", "B03"], fieldReportBlockedMachines: ["B01", "B03"] };
+  const cloud = { source: "supabase" };
+  for (const state of [{}, { settingsLoaded: true }, { settingsLoaded: true, smartReportEnabled: true }]) {
+    assert.equal(core.legacyReportBlocked(cfg, "b01", "noon", { ...cloud, ...state }), true, "not opened yet");
+    assert.equal(core.legacyReportBlocked(cfg, "B03", "finish", { ...cloud, ...state }), true, "Factory switched off");
+    for (const code of ["A01", "A04", "B05", "F01", "G01"]) assert.equal(core.legacyReportBlocked(cfg, code, "noon", { ...cloud, ...state }), false, code);
+  }
+  for (const type of ["dailyStart", "workStart", "abnormal", "afternoonCheck"]) assert.equal(core.legacyReportBlocked(cfg, "B01", type, cloud), false, type);
+  assert.equal(core.legacyReportBlocked(cfg, "B01", "noon", { source: "demo" }), false);
+  assert.equal(core.legacyReportBlocked({ ...cfg, fieldReportBlockedMachines: undefined }, "B01", "noon", cloud), false, "no list = unchanged");
+  assert.equal(core.fieldReportNotOpen(cfg, "B01", cloud), true);
+  assert.equal(core.fieldReportNotOpen(cfg, "B03", cloud), false, "on the APP list: button stays");
+  assert.equal(core.fieldReportNotOpen({ ...cfg, stationReportMachines: ["A04"] }, "B03", cloud), true, "taken off the APP list");
+  assert.equal(core.fieldReportNotOpen(cfg, "A01", cloud), false);
+});
+
+test("config.js blocks exactly B01-B07; B01/B02 are not opened; example stays empty", () => {
+  const read = (file) => { const sandbox = { window: {} }; require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname, file), "utf8"), sandbox); return sandbox.window.MACHTILE_CONFIG; };
+  const live = read("config.js");
+  assert.deepEqual([...live.fieldReportBlockedMachines], ["B01", "B02", "B03", "B04", "B05", "B06", "B07"]);
+  assert.equal(live.stationReportMachines.some((code) => ["B01", "B02"].includes(code)), false);
+  assert.deepEqual([...read("config.example.js").fieldReportBlockedMachines], []);
+});
+
 test("every i18n key the core can return exists in both languages", () => {
   const keys = ["prev_block_qty_station", "prev_block_qty_station_noshort", "prev_block_qty_outsource", "prev_block_qty_index",
     "prev_block_close_station", "prev_block_close_generic", "prev_block_receipt", "prev_block_notify", "prev_block_notify_sending",
     "prev_block_notify_sent", "prev_block_notify_already", "prev_block_notify_failed", "prev_block_notify_unavailable",
     "prev_block_notify_not_allowed", "prev_block_board_title", "prev_block_board_empty", "prev_block_board_unavailable",
-    "prev_block_board_row", "prev_block_board_count", "prev_block_board_resolve", "legacy_report_blocked"];
+    "prev_block_board_row", "prev_block_board_count", "prev_block_board_resolve", "legacy_report_blocked", "legacy_report_blocked_not_open"];
   for (const key of keys) {
     assert.equal(typeof zh[key], "string", `zh ${key}`);
     assert.equal(vi[key]?._draft, true, `vi ${key}`);

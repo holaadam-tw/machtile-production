@@ -731,6 +731,7 @@
   "prev_block_board_row": "{{machine}} 工單 {{order}} 第 {{step}} 道",
   "prev_block_board_count": "通知 {{count}} 次・最近 {{time}}",
   "prev_block_board_resolve": "已處理",
+  "legacy_report_blocked_not_open": "這台還沒開放 APP 報工，請照舊用舊 MES。",
   "legacy_report_blocked": "這台已改用智慧報工；智慧報工現在不能用，所以沒有送出。請找生管。",
   "switch_step_move_button": "換道次（數量一起搬）",
   "switch_step_move_title": "換道次（數量一起搬）：{{order}}",

@@ -875,6 +875,7 @@
       prev_block_board_row: "{{machine}} 工單 {{order}} 第 {{step}} 道",
       prev_block_board_count: "通知 {{count}} 次・最近 {{time}}",
       prev_block_board_resolve: "已處理",
+      legacy_report_blocked_not_open: "這台還沒開放 APP 報工，請照舊用舊 MES。",
       legacy_report_blocked: "這台已改用智慧報工；智慧報工現在不能用，所以沒有送出。請找生管。",
       // 換道次（switch step，第 3 階段：數量一起搬；config.enableSwitchStepMove）
       switch_step_move_button: "換道次（數量一起搬）",
@@ -2138,6 +2139,7 @@
       prev_block_board_row: "{{machine}} lệnh {{order}} công đoạn {{step}}",
       prev_block_board_count: "Đã báo {{count}} lần・gần nhất {{time}}",
       prev_block_board_resolve: "Đã xử lý",
+      legacy_report_blocked_not_open: "Máy này chưa mở báo công trên APP; hãy báo trên MES cũ như trước.", // _draft
       legacy_report_blocked: "Máy này đã chuyển sang báo công thông minh; hiện không dùng được nên chưa gửi. Hãy báo bộ phận kế hoạch.",
       switch_step_move_button: "Đổi công đoạn (chuyển cả số lượng)", // _draft
       switch_step_move_title: "Đổi công đoạn (chuyển cả số lượng): {{order}}", // _draft

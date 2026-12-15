@@ -1138,6 +1138,8 @@ a.machine-qr-card small {
   color: #ffffff;
 }
 
+.machine-report-not-open { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
+
 .machine-tile-actions .machine-inspection-link {
   display: inline-flex;
   align-items: center;

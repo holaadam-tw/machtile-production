@@ -1960,6 +1960,34 @@ for (let attempt = 0; attempt < 100 && calls.reports.length === legacyReports; a
 assert.equal(calls.reports.length, legacyReports + 1, "Factory-disabled smart report keeps the legacy production_reports POST");
 await legacy.close();
 
+// B 機退回洞 fieldReportBlockedMachines：工廠關掉或 APP 名單拿掉，都不可退回 field_report_upsert（0 筆）；今日開工照舊
+prevStepFlags = 'fieldReportBlockedMachines:["A04"],';
+for (const offList of [false, true]) {
+  const hole = await context.newPage();
+  hole.on("pageerror", error => errors.push(error.message));
+  await hole.goto(base, { waitUntil: "domcontentloaded" });
+  await hole.waitForFunction(() => document.getElementById("dataSourceLabel")?.textContent.includes("Supabase"));
+  if (offList) await hole.evaluate(() => { config.stationReportMachines = ["A01"]; machtileRefreshCardSections(); });
+  const holeCard = hole.locator("article.machine-tile-card").filter({ has: hole.getByRole("heading", { name: /^A04/ }) }).first();
+  await holeCard.locator("[data-report-not-open], .machine-report-button").first().waitFor({ state: "attached", timeout: 8000 });
+  assert.equal(await holeCard.locator("[data-report-not-open]").count() > 0, offList, "only a machine off the APP list shows the not-open note");
+  if (offList) assert.equal(await holeCard.locator(".machine-report-button, .machine-finish-button").count(), 0, "report / finish keys are hidden when not opened");
+  else assert.ok(await holeCard.locator(".machine-report-button").count() > 0, "still on the APP list: the key stays");
+  await hole.locator("[data-open-report]:visible").first().click();
+  await hole.locator('#reportForm [data-report-type="noon"]').click();
+  await hole.waitForFunction(() => !document.querySelector("#reportForm .submit-report").hidden);
+  if (!offList) await hole.waitForFunction(() => machtileBatchState.stationReportSettings.status === "loaded");
+  await hole.locator("#completedQty").fill("930");
+  const holeReports = calls.reports.length, holeCommands = calls.commands.length;
+  await hole.locator("#reportForm .submit-report").click();
+  await hole.waitForFunction((text) => document.getElementById("reportSubmitError")?.textContent.includes(text), offList ? "這台還沒開放 APP 報工，請照舊用舊 MES" : "智慧報工現在不能用", { timeout: 5000 });
+  await hole.waitForTimeout(800);
+  assert.deepEqual([calls.reports.length, calls.commands.length], [holeReports, holeCommands], "0 writes on the legacy path");
+  assert.equal(await hole.evaluate(() => machtileLegacyReportBlocked("A04", "dailyStart")), false, "today-start is untouched");
+  await hole.close();
+}
+prevStepFlags = "hideLegacyReportForStationMachines:true,";
+
 // Factory 同步設定已載入且這台確實開啟智慧報工時，legacy helper 必須擋住直接 POST。
 guardEnabled = true;
 const smartLegacyBlocked = await context.newPage();

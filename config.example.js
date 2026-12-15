@@ -41,6 +41,8 @@ window.MACHTILE_CONFIG = {
   //   https://dev.machtile.com/
   //   https://holaadam-tw.github.io/machtile-mini-mes/
   fieldReportBaseUrl: "",
+  // 這些機台的「報工／完工」不准走舊路 field_report_upsert；留空＝照舊。
+  fieldReportBlockedMachines: [],
   // Keep true for static hosts without SPA route fallback.
   // QR will use /?route=/m/report&machine=CNC-01 instead of /m/report?machine=CNC-01.
   useQueryRoutesForFieldReports: true,

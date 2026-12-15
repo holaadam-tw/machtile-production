@@ -18832,7 +18832,8 @@ function machtileLegacyReportBlocked(machineCode, reportType) {
     settingsLoaded: settings.status === "loaded",
     smartReportEnabled,
   })) return false;
-  machtileShowReportSubmitError(machtileTranslate("legacy_report_blocked"));
+  machtileShowReportSubmitError(machtileTranslate(machtilePrevStepCore.fieldReportNotOpen(config, machineCode, { source: state.source })
+    ? "legacy_report_blocked_not_open" : "legacy_report_blocked"));
   return true;
 }
 // ---- 上一道擋住 到此 ----
@@ -20967,10 +20968,11 @@ function renderMachineCard(machine) {
   const returnClaimLocked = machtileReturnClaimLocks(machine.code || machine.name);
   const closeState = order ? machtileStationCmdCore?.closeCardState(machtileCardCloseRow(order, machine)) : null;
   const finishClosed = closeState?.finishDisabled === true;
-  const reportAction = pickActions && !pickActions.includes("report") ? "" : order && canReport && !returnClaimLocked
+  const reportNotOpen = machtilePrevStepCore?.fieldReportNotOpen(config, machine.code || machine.name, { source: state.source }) === true;
+  const reportAction = pickActions && !pickActions.includes("report") ? "" : reportNotOpen ? "" : order && canReport && !returnClaimLocked
     ? `<button type="button" class="machine-report-button" ${reportAttr}>${escapeHtml(machtileTranslate("report"))}</button>`
     : `<button type="button" class="machine-report-button" data-no-detail disabled>${escapeHtml(machtileTranslate("report"))}</button>`;
-  const finishAction = (!pickActions || pickActions.includes("finish")) && machtileFinishButtonEnabled() && order && canReport && !returnClaimLocked
+  const finishAction = !reportNotOpen && (!pickActions || pickActions.includes("finish")) && machtileFinishButtonEnabled() && order && canReport && !returnClaimLocked
     ? `<button type="button" class="machine-finish-button" data-no-detail data-report="${escapeHtml(order.id)}" data-open-report-type="finish" data-report-machine="${escapeHtml(machine.name)}" data-report-process="${escapeHtml(order.processId || "")}" aria-label="${escapeHtml(machtileTranslate(machtileFinishCloseEnabled(machine.name) ? "finish_work_close_hint" : "finish_work_hint"))}" title="${escapeHtml(machtileTranslate(machtileFinishCloseEnabled(machine.name) ? "finish_work_close_hint" : "finish_work_hint"))}"${finishClosed ? " disabled" : ""}>${escapeHtml(machtileTranslate("finish_button"))}</button>`
     : "";
 
@@ -21072,7 +21074,7 @@ function renderMachineCard(machine) {
         </section>
       </details>
 
-      ${machtileInspectionStatusMarkup(machine, order)}${stationCmd.status}<footer class="machine-tile-footer${stationCmd.active ? " has-station-cmd" : ""}">
+      ${machtileInspectionStatusMarkup(machine, order)}${stationCmd.status}${reportNotOpen ? `<p class="machine-report-not-open" data-no-detail data-report-not-open>${escapeHtml(machtileTranslate("legacy_report_blocked_not_open"))}</p>` : ""}<footer class="machine-tile-footer${stationCmd.active ? " has-station-cmd" : ""}">
         ${machtileCardFooterStatus(order, machine)}
         <div class="machine-tile-actions">
           ${reportAction}${machtileInspectionLinkMarkup(machine, order)}${stationCmd.buttons}${finishAction}
@@ -31643,7 +31645,11 @@ async function machtileSubmitBatchReport() {
       && machtileStationReportCore()?.reportMachineEnabled(
         machtileBatchState.stationReportSettings.machines, item.model.machineCode);
     if (smart) smartResults.push(await machtileBatchSendSmartReport(item));
-    else legacyToSend.push(item);
+    else if (machtilePrevStepCore?.fieldReportBlocked(config, item.model.machineCode, "noon", { source: mode === "dailyStart" ? "" : state.source })) {
+      const row = machtileBatchRow(item.model.machineCode);
+      row.result = { status: "failed", message: machtileTranslate(machtilePrevStepCore.fieldReportNotOpen(config, item.model.machineCode, { source: state.source })
+        ? "legacy_report_blocked_not_open" : "legacy_report_blocked") };
+    } else legacyToSend.push(item);
   }
   const drafts = machtileBatchReadDrafts();
   const actorId = machtileBatchState.actorId || await machtileResolveAppUserId();
@@ -32824,6 +32830,14 @@ function bindEvents() {
       return;
     }
     if (machtileReturnClaimBlockMessage(selectedOrder.machine)) { machtileShowReportSubmitError(machtileReturnClaimBlockMessage(selectedOrder.machine)); return; }
+    // 退回洞：這台不准走舊路（field_report_upsert），而且現在也走不了智慧報工 → 先講清楚，什麼都不問、不送。
+    const smartRouteOpen = machtileSingleStationReportAllowlisted(selectedOrder.machine)
+      && (machtileBatchState.stationReportSettings.status !== "loaded"
+        || machtileStationReportCore()?.reportMachineEnabled(machtileBatchState.stationReportSettings.machines, selectedOrder.machine));
+    if (!smartRouteOpen && machtilePrevStepCore?.fieldReportBlocked(config, selectedOrder.machine, activeReportType, { source: state.source })) {
+      machtileLegacyReportBlocked(selectedOrder.machine, activeReportType);
+      return;
+    }
     if (config.reportTotalSemanticsEnabled === true && activeReportType === "finish" && $("#completedQty")?.value.trim() === "") {
       machtileShowReportSubmitError(machtileTranslate("report_submit_total_required"));
       return;

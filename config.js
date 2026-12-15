@@ -144,6 +144,9 @@ window.MACHTILE_CONFIG = {
   // 只列新接手機台；A/B 其他機台留空＝行為完全不變。
   ownMachineBaselineGuardMachines: ["B07"],
   stationReportMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
+  // 這些機台的「報工／完工」不准走舊路 field_report_upsert（只進雲端、不進舊 MES）。APP 名單或工廠開關任一邊拿掉時也照擋。
+  // B01／B02 12/21 開名單前卡片顯示「還沒開放」；開放＝把它們加進上面的 stationReportMachines，這一行不用改。A 機不列＝行為不變。
+  fieldReportBlockedMachines: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 組裝站平板報工（owner 2026-10-31）：依客戶開。旗標仍關；開的時候只有這些租戶（大正正式）看得到。
   assemblyReportEnabled: true,
   assemblyReportTenants: ["a5b73213-3b81-43cf-9e88-dfaa7d3fcd1f"],

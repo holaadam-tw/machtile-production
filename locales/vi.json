@@ -1079,6 +1079,7 @@
   "prev_block_board_row": { "value": "{{machine}} lệnh {{order}} công đoạn {{step}}", "_draft": true },
   "prev_block_board_count": { "value": "Đã báo {{count}} lần・gần nhất {{time}}", "_draft": true },
   "prev_block_board_resolve": { "value": "Đã xử lý", "_draft": true },
+  "legacy_report_blocked_not_open": { "value": "Máy này chưa mở báo công trên APP; hãy báo trên MES cũ như trước.", "_draft": true },
   "legacy_report_blocked": { "value": "Máy này đã chuyển sang báo công thông minh; hiện không dùng được nên chưa gửi. Hãy báo bộ phận kế hoạch.", "_draft": true },
   "switch_step_move_button": { "value": "Đổi công đoạn (chuyển cả số lượng)", "_draft": true },
   "switch_step_move_title": { "value": "Đổi công đoạn (chuyển cả số lượng): {{order}}", "_draft": true },
