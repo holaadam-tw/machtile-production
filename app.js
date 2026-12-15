@@ -1297,6 +1297,10 @@ let activeAlertFilter = "全部";
 let activeAttentionStatus = "待處理";
 let activeHistoryTab = "全部";
 let historySearchQuery = "";
+// 紀錄查詢篩選（伺服器端查詢；純邏輯在 historyFilterCore.js）。只放記憶體，重新開頁即清空。
+const historyFilters = { order: "", machineId: "", machineLabel: "", from: "", to: "" };
+const historyLoad = { status: "idle", error: "", capped: "", noOrder: false };
+let historyFilterTimer = null;
 let activeReportType = "workStart";
 let selectedOrder = null;
 let demoState = null;
@@ -21655,10 +21659,33 @@ function historyRows() {
     reason: event.reason,
     source: event.source,
   }));
-  const productionRows = Array.isArray(machtileHistoryRealRows)
-    ? machtileHistoryRealRows
-    : [...reportRows, ...abnormalRows, ...programRows];
-  return [...scheduleAuditRows, ...productionRows];
+  // 正式登入時只認伺服器查回來的紀錄；還沒查到就是空的，不拿畫面上的工單摘要頂替
+  if (machtileHistoryUsesServer()) return [...scheduleAuditRows.filter(machtileHistoryLocalMatch), ...(machtileHistoryRealRows || [])];
+  return [...scheduleAuditRows, ...reportRows, ...abnormalRows, ...programRows].filter(machtileHistoryLocalMatch);
+}
+
+function machtileHistoryCore() {
+  return window.MachTileHistoryFilterCore;
+}
+
+function machtileHistoryUsesServer() {
+  return machtileStrictMode() && machtileSessionActive();
+}
+
+function machtileHistoryFiltersActive() {
+  return Boolean(historyFilters.order || historyFilters.machineId || historyFilters.from || historyFilters.to);
+}
+
+// 示範資料沒有伺服器可查，用同樣條件在畫面上篩；時間不明的紀錄在有選日期時不顯示
+function machtileHistoryLocalMatch(row) {
+  const { order, machineId, machineLabel, from, to } = historyFilters;
+  if (order && !machtileHistoryCore().matchesOrder(row.orderId, order)) return false;
+  if (machineId && row.machine !== machineLabel && row.machine !== machtileMachineDisplay(machineLabel)) return false;
+  if (from || to) {
+    const day = (/^(\d{4})[-/](\d{2})[-/](\d{2})/.exec(row.eventTime || "") || []).slice(1).join("-");
+    if (!day || (from && day < from) || (to && day > to)) return false;
+  }
+  return true;
 }
 
 function filteredHistoryRows() {
@@ -21671,12 +21698,45 @@ function filteredHistoryRows() {
   });
 }
 
+// 已載入的紀錄是不是還有更舊的沒列出來，以及哪些條件天生查不到系統操作
+function machtileHistoryNotice() {
+  if (!Array.isArray(machtileHistoryRealRows)) return "";
+  const core = machtileHistoryCore();
+  const notes = [];
+  if (historyLoad.capped === "display") notes.push(machtileTranslate("history_capped", { limit: core.DISPLAY_LIMIT }));
+  if (historyLoad.capped === "scan") notes.push(machtileTranslate("history_scan_capped", { limit: core.SERVER_MAX }));
+  if ((historyFilters.order || historyFilters.machineId) && activeHistoryTab === "系統操作") notes.push(machtileTranslate("history_system_note"));
+  return notes.join(" ");
+}
+
+// "invalid"＝起日晚於迄日、"error"＝讀取失敗、"loading"＝還沒有這組條件的結果、""＝可以顯示
+function machtileHistoryBlocked() {
+  if (machtileHistoryCore().isRangeInvalid(historyFilters.from, historyFilters.to)) return "invalid";
+  if (!machtileHistoryUsesServer() || Array.isArray(machtileHistoryRealRows)) return "";
+  return historyLoad.status === "error" ? "error" : "loading";
+}
+
 function renderHistoryTimeline() {
-  const rows = filteredHistoryRows();
-  const count = $("#historyResultCount");
-  if (count) count.textContent = `${rows.length} 筆`;
   const timeline = $("#historyTimeline");
   if (!timeline) return;
+  const server = machtileHistoryUsesServer();
+  const blocked = machtileHistoryBlocked();
+  const rows = blocked ? [] : filteredHistoryRows();
+  const capped = server && !blocked && historyLoad.capped === "display" && !historySearchQuery.trim();
+  $("#historyResultCount").textContent = blocked ? "" : capped
+    ? machtileTranslate("history_count_capped", { limit: machtileHistoryCore().DISPLAY_LIMIT })
+    : machtileTranslate("history_count", { count: rows.length });
+  const notice = $("#historyNotice");
+  notice.textContent = server && !blocked ? machtileHistoryNotice() : "";
+  notice.hidden = !notice.textContent;
+  if (blocked) {
+    const key = blocked === "invalid" ? "history_range_invalid" : blocked === "loading" ? "history_loading" : historyLoad.error || "history_failed";
+    timeline.innerHTML = `<p class="empty-note" data-history-state="${blocked}" role="${blocked === "loading" ? "status" : "alert"}">${escapeHtml(machtileTranslate(key))}</p>
+      ${blocked === "error" ? `<button class="secondary-action" type="button" data-history-retry>${escapeHtml(machtileTranslate("history_retry"))}</button>` : ""}`;
+    return;
+  }
+  const emptyKey = server && historyLoad.noOrder ? "history_no_order"
+    : activeHistoryTab === "系統操作" && !machtileHistoryFiltersActive() && !historySearchQuery.trim() ? "history_empty_system" : "history_empty_filtered";
   timeline.innerHTML = rows.length ? rows.map((row) => `
     <button class="history-row ${row.tone}" type="button" data-detail="${escapeHtml(row.orderId)}">
       <span class="timeline-dot"></span>
@@ -21688,35 +21748,160 @@ function renderHistoryTimeline() {
       </div>
       <time>${escapeHtml(row.time)}</time>
     </button>
-  `).join("") : `<p class="empty-note">${activeHistoryTab === "系統操作" ? "目前沒有系統修改事件；不以生產摘要冒充稽核紀錄。" : "目前篩選條件沒有紀錄。"}</p>`;
+  `).join("") : `<p class="empty-note" data-history-state="empty">${escapeHtml(machtileTranslate(emptyKey))}</p>`;
 }
 
-function renderHistory() {
-  $("#historyContent").innerHTML = `
+const historyTabKeys = { "全部": "history_tab_all", "生產事件": "history_tab_production", "系統操作": "history_tab_system" };
+
+function machtileHistoryMachineOptions() {
+  if (state.machineMasters.length || machtileHistoryUsesServer()) {
+    return state.machineMasters.filter((machine) => machine.id)
+      .map((machine) => ({ id: String(machine.id), label: machine.code || machine.name, text: machtileMachineDisplay(machine.code || machine.name) }));
+  }
+  return state.machines.map((machine) => ({ id: machine.name, label: machine.name, text: machtileMachineDisplay(machine.name) }));
+}
+
+// 外框只建一次：背景重新整理會反覆呼叫 renderHistory，重建輸入框會讓打字中的人失去游標、日期選單被關掉
+function machtileBuildHistoryShell(holder) {
+  const core = machtileHistoryCore();
+  const t = (key) => escapeHtml(machtileTranslate(key));
+  holder.innerHTML = `
     <section class="history-tools">
+      <div class="history-filters">
+        <label><span>${t("history_filter_order")}</span>
+          <input id="historyFilterOrder" type="search" maxlength="${core.MAX_QUERY_LENGTH}" placeholder="${t("history_filter_order_hint")}" autocomplete="off" spellcheck="false"></label>
+        <label><span>${t("history_filter_machine")}</span><select id="historyFilterMachine"></select></label>
+        <label><span>${t("history_filter_from")}</span><input id="historyFilterFrom" type="date"></label>
+        <label><span>${t("history_filter_to")}</span><input id="historyFilterTo" type="date"></label>
+      </div>
+      <div class="history-filter-actions">
+        <div class="history-presets" role="group" aria-label="${t("history_presets")}">
+          ${core.PRESETS.map((preset) => `<button type="button" data-history-preset="${preset}">${t(`history_preset_${preset}`)}</button>`).join("")}
+        </div>
+        <button class="secondary-action" type="button" data-history-clear>${t("history_clear")}</button>
+      </div>
       <label class="history-search">
-        <span>搜尋紀錄</span>
-        <input id="historySearch" type="search" value="${escapeHtml(historySearchQuery)}" placeholder="工單、品號、機台或關鍵字" autocomplete="off">
+        <span>${t("history_search")}</span>
+        <input id="historySearch" type="search" placeholder="${t("history_search_hint")}" autocomplete="off">
       </label>
-      <p>單一時間線保留生產事件與系統操作兩種類型。舊資料缺事件時間、寫入時間或操作員時會明確顯示「未提供」，不以推測值補齊。</p>
-      <div class="history-tabs" role="tablist" aria-label="紀錄類型">
-        ${historyTabs.map((tab) => `<button type="button" role="tab" aria-selected="${tab === activeHistoryTab}" class="${tab === activeHistoryTab ? "active" : ""}" data-history-tab="${escapeHtml(tab)}">${escapeHtml(tab)}</button>`).join("")}
+      <p>${t("history_note")}</p>
+      <div class="history-tabs" role="tablist" aria-label="${t("history_tabs")}">
+        ${historyTabs.map((tab) => `<button type="button" role="tab" data-history-tab="${escapeHtml(tab)}">${t(historyTabKeys[tab])}</button>`).join("")}
       </div>
     </section>
     <section class="history-panel history-timeline-panel">
-      <div class="panel-title"><h2>${escapeHtml(activeHistoryTab === "全部" ? "全部紀錄" : activeHistoryTab)}</h2><span id="historyResultCount">0 筆</span></div>
+      <div class="panel-title"><h2 id="historyPanelTitle"></h2><span id="historyResultCount" role="status"></span></div>
+      <p id="historyNotice" class="history-notice" role="status" hidden></p>
       <div id="historyTimeline"></div>
     </section>
   `;
-  $("#historySearch")?.addEventListener("input", (event) => {
+  $("#historySearch").addEventListener("input", (event) => {
     historySearchQuery = event.target.value;
+    machtileSyncHistoryTools();
     renderHistoryTimeline();
   });
+  $("#historyFilterOrder").addEventListener("input", (event) => {
+    const next = core.normalizeOrderQuery(event.target.value);
+    if (next === historyFilters.order) return;
+    historyFilters.order = next;
+    machtileHistoryFilterChanged(350);
+  });
+  $("#historyFilterMachine").addEventListener("change", (event) => {
+    const option = machtileHistoryMachineOptions().find((item) => item.id === event.target.value);
+    historyFilters.machineId = option?.id || "";
+    historyFilters.machineLabel = option?.label || "";
+    machtileHistoryFilterChanged();
+  });
+  const setDates = (range) => {
+    Object.assign(historyFilters, range);
+    $("#historyFilterFrom").value = range.from;
+    $("#historyFilterTo").value = range.to;
+  };
+  for (const [selector, field] of [["#historyFilterFrom", "from"], ["#historyFilterTo", "to"]]) {
+    $(selector).addEventListener("change", (event) => {
+      historyFilters[field] = core.isDate(event.target.value) ? event.target.value : "";
+      machtileHistoryFilterChanged(150);
+    });
+  }
+  // 再按一次已選的快捷鈕＝取消日期
+  holder.querySelectorAll("[data-history-preset]").forEach((button) => button.addEventListener("click", () => {
+    const preset = button.getAttribute("aria-pressed") === "true" ? "" : button.dataset.historyPreset;
+    setDates(core.presetRange(preset, machtileFactoryDateIso()));
+    machtileHistoryFilterChanged();
+  }));
+  holder.querySelector("[data-history-clear]").addEventListener("click", () => {
+    Object.assign(historyFilters, { order: "", machineId: "", machineLabel: "" });
+    setDates(core.presetRange(""));
+    historySearchQuery = "";
+    $("#historyFilterOrder").value = "";
+    $("#historySearch").value = "";
+    machtileHistoryFilterChanged();
+  });
+  $("#historyTimeline").addEventListener("click", (event) => {
+    if (event.target.closest("[data-history-retry]")) machtileHistoryFilterChanged();
+  });
+}
+
+function machtileSyncHistoryTools() {
+  const options = machtileHistoryMachineOptions();
+  // 換帳號或課別後，原本選的機台已不在可看清單＝取消該條件，不留一個看不見的篩選
+  if (historyFilters.machineId && options.length && !options.some((item) => item.id === historyFilters.machineId)) {
+    Object.assign(historyFilters, { machineId: "", machineLabel: "" });
+    machtileHistoryRealRows = null;
+  }
+  if (historyFilters.machineId && !options.length) options.push({ id: historyFilters.machineId, text: historyFilters.machineLabel });
+  const select = $("#historyFilterMachine");
+  const signature = JSON.stringify(options);
+  if (select.dataset.options !== signature) {
+    select.innerHTML = `<option value="">${escapeHtml(machtileTranslate("history_machine_all"))}</option>${options.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.text)}</option>`).join("")}`;
+    select.dataset.options = signature;
+  }
+  select.value = historyFilters.machineId;
+  const preset = machtileHistoryCore().presetOf(historyFilters.from, historyFilters.to, machtileFactoryDateIso());
+  $$("[data-history-preset]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.historyPreset === preset)));
+  $("[data-history-clear]").disabled = !machtileHistoryFiltersActive() && !historySearchQuery;
+  $$("[data-history-tab]").forEach((button) => {
+    const active = button.dataset.historyTab === activeHistoryTab;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+  });
+  $("#historyPanelTitle").textContent = machtileTranslate(activeHistoryTab === "全部" ? "history_title_all" : historyTabKeys[activeHistoryTab]);
+}
+
+// 條件一改就讓進行中的查詢作廢並清掉舊結果，畫面不會出現「新條件、舊紀錄」
+function machtileHistoryFilterChanged(delay = 0) {
+  clearTimeout(historyFilterTimer);
+  historyFilterTimer = null;
+  machtileCancelHistoryRequest();
+  machtileHistoryRealRows = null;
+  historyLoad.status = "loading";
+  machtileSyncHistoryTools();
   renderHistoryTimeline();
-  if (machtileStrictMode() && machtileSessionActive()) machtileRenderUnifiedHistoryReal().catch(() => {});
+  if (!machtileHistoryUsesServer()) return;
+  if (delay) historyFilterTimer = setTimeout(() => { historyFilterTimer = null; void machtileRenderUnifiedHistoryReal(); }, delay);
+  else void machtileRenderUnifiedHistoryReal();
+}
+
+function renderHistory() {
+  const holder = $("#historyContent");
+  if (!holder) return;
+  if (!$("#historyFilterOrder")) machtileBuildHistoryShell(holder);
+  machtileSyncHistoryTools();
+  renderHistoryTimeline();
+  if (!machtileHistoryUsesServer() || historyFilterTimer) return;
+  // 有設篩選但人不在這一頁：先不查，切回來時 switchView 會重查
+  if (machtileHistoryFiltersActive() && !$("#historyView")?.classList.contains("is-active")) return;
+  void machtileRenderUnifiedHistoryReal();
 }
 
 let machtileUnifiedHistoryRequest = 0;
+let machtileUnifiedHistoryAbort = null;
+
+function machtileCancelHistoryRequest() {
+  machtileUnifiedHistoryRequest += 1;
+  machtileUnifiedHistoryAbort?.abort();
+  machtileUnifiedHistoryAbort = null;
+}
 
 function machtileHistoryDataSummary(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return "-";
@@ -21740,9 +21925,11 @@ function machtileHistoryDataSummary(value) {
   return text || "-";
 }
 
-function machtileUnifiedEventRow(item, userNames) {
-  const order = state.workOrders.find((candidate) => String(candidate.workOrderId) === String(item.work_order_id)
-    || String(candidate.processId) === String(item.process_id));
+function machtileUnifiedEventRow(item, userNames, orderInfo = new Map()) {
+  const known = orderInfo.get(String(item.work_order_id));
+  const order = known ? { id: known.work_order_no, part: known.part_name || "-" }
+    : state.workOrders.find((candidate) => (item.work_order_id && String(candidate.workOrderId) === String(item.work_order_id))
+      || (item.process_id && String(candidate.processId) === String(item.process_id)));
   const machine = state.machineMasters.find((candidate) => String(candidate.id) === String(item.machine_id));
   const typeLabels = {
     workStart: "開工",
@@ -21775,7 +21962,7 @@ function machtileUnifiedEventRow(item, userNames) {
     part: order?.part || "-",
     machine: machtileMachineDisplay(machineName),
     title: item.summary || `${eventType}${order?.id ? ` · ${order.id}` : ""}`,
-    detail: [order?.part, machineName !== "未提供" ? machtileMachineDisplay(machineName) : "", item.reason].filter(Boolean).join(" · ") || "未提供摘要",
+    detail: [order?.id, order?.part, machineName !== "未提供" ? machtileMachineDisplay(machineName) : "", item.reason].filter(Boolean).join(" · ") || "未提供摘要",
     time: machtileFormatAuditTime(item.event_at),
     eventTime: machtileFormatAuditTime(item.event_at),
     writtenAt: machtileFormatAuditTime(item.written_at),
@@ -21788,33 +21975,43 @@ function machtileUnifiedEventRow(item, userNames) {
 }
 
 async function machtileRenderUnifiedHistoryReal() {
-  const requestId = ++machtileUnifiedHistoryRequest;
+  machtileCancelHistoryRequest();
+  const core = machtileHistoryCore();
+  if (core.isRangeInvalid(historyFilters.from, historyFilters.to)) return;
+  const requestId = machtileUnifiedHistoryRequest;
+  const controller = new AbortController();
+  machtileUnifiedHistoryAbort = controller;
+  const read = (path, options = {}) => supabaseFetch(path, { ...options, signal: controller.signal, timeoutMs: 20000 });
+  const list = async (payload) => {
+    const result = await read("rpc/unified_event_list", { method: "POST", body: JSON.stringify({ p_payload: payload }) });
+    return Array.isArray(result?.items) ? result.items : [];
+  };
+  const eventKind = activeHistoryTab === "生產事件" ? "production_event" : activeHistoryTab === "系統操作" ? "system_audit" : "";
+  historyLoad.status = "loading";
+  renderHistoryTimeline();
   try {
-    const eventKind = activeHistoryTab === "生產事件"
-      ? "production_event"
-      : activeHistoryTab === "系統操作"
-        ? "system_audit"
-        : undefined;
-    const payload = { limit: 300 };
-    if (eventKind) payload.event_kind = eventKind;
     const [result, users] = await Promise.all([
-      supabaseFetch("rpc/unified_event_list", {
-        method: "POST",
-        body: JSON.stringify({ p_payload: payload }),
+      core.fetchEvents({ ...historyFilters, eventKind }, {
+        rest: read, list, knownOrderIds: new Set(state.workOrders.map((order) => String(order.workOrderId))),
       }),
       machtileFetchOperatorList(),
     ]);
     if (requestId !== machtileUnifiedHistoryRequest) return;
     const userNames = new Map((Array.isArray(users) ? users : []).map((user) => [String(user.id), user.name || "未提供"]));
-    machtileHistoryRealRows = (Array.isArray(result?.items) ? result.items : []).map((item) => machtileUnifiedEventRow(item, userNames));
-    renderHistoryTimeline();
+    machtileHistoryRealRows = result.items.map((item) => machtileUnifiedEventRow(item, userNames, result.orderInfo));
+    Object.assign(historyLoad, { status: "ready", error: "", capped: result.capped, noOrder: result.noOrder });
   } catch (error) {
     if (requestId !== machtileUnifiedHistoryRequest) return;
-    console.warn("unified history RPC failed", error);
-    machtileHistoryRealRows = [];
-    renderHistoryTimeline();
-    showToast(machtileScheduleErrorMessage(error, "紀錄時間線讀取失敗"));
+    console.warn("unified history query failed", error);
+    controller.abort(); // 其中一筆查詢失敗就停掉同一批其他查詢
+    machtileHistoryRealRows = null;
+    const offline = navigator.onLine === false || (error instanceof TypeError && /fetch|network|load failed/i.test(error.message));
+    Object.assign(historyLoad, {
+      status: "error", capped: "", noOrder: false,
+      error: offline ? "history_offline" : error?.name === "TimeoutError" ? "history_timeout" : "history_failed",
+    });
   }
+  renderHistoryTimeline();
 }
 
 // H2 歷史真做（2026-07-14）：strict 模式下報工/異常/加工履歷三面板改吃真資料；
@@ -27251,6 +27448,8 @@ function switchView(view) {
   if (view === "assembly" && typeof machtileAssemblyOnView === "function") machtileAssemblyOnView();
   // 營運分析：每次進畫面讀（2 分鐘內讀過就用上次的）
   if (view === "reports") machtileLoadAnalytics().catch(() => {});
+  // 紀錄查詢：有設篩選時背景不查，進畫面才照條件重查
+  if (view === "history" && machtileHistoryFiltersActive()) renderHistory();
 }
 
 function machtileTaiwanMinutesNow(now = new Date()) {
@@ -31995,18 +32194,22 @@ function bindEvents() {
     const historyTabButton = event.target.closest("[data-history-tab]");
     if (historyTabButton) {
       activeHistoryTab = historyTabButton.dataset.historyTab;
-      renderHistory();
+      machtileHistoryFilterChanged();
       return;
     }
 
     if (event.target.closest("[data-history-export]")) {
+      if (machtileHistoryBlocked()) {
+        showToast(machtileTranslate("history_export_wait"));
+        return;
+      }
       const rows = filteredHistoryRows();
       machtileCsvDownload(
         `machtile-${activeHistoryTab}-${new Date().toISOString().slice(0, 10)}.csv`,
         ["類型", "事件類別", "工單", "品號／工件", "機台", "摘要", "事件時間", "系統寫入時間", "現場操作員", "系統修改人", "修改前／後", "原因", "資料來源"],
         rows.map((row) => [row.category, row.recordType, row.orderId, row.part, row.machine, row.title, row.eventTime, row.writtenAt, row.operator, row.modifier, row.beforeAfter, row.reason, row.source]),
       );
-      showToast(`已依目前篩選匯出 ${rows.length} 筆`);
+      showToast([machtileTranslate("history_exported", { count: rows.length }), machtileHistoryNotice()].filter(Boolean).join(" "));
       return;
     }
 
