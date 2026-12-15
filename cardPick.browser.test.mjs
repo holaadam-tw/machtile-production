@@ -582,6 +582,129 @@ console.log("== L-113：A01 同一張工單改設到第 5 道（真資料時間�
     ok(realErrors(one.errors).length === 0, `${name}：沒有 JS 錯誤`, realErrors(one.errors).join(" | "));
     await one.context.close();
   }
+
+  console.log("-- 批次頁：以卡片那一道為準，寫第幾道 --");
+  {
+    const opts = l113(); opts.wop[P5].actual_start_at = "2026-12-15T12:50:00Z";
+    const back = makeBackend(opts);
+    const one = await newPage(browser, devices["Pixel 7"], back);
+    const p = one.page;
+    await waitLoaded(p);
+    await p.evaluate(() => { window.__confirms = []; window.confirm = (text) => { window.__confirms.push(text); return true; }; });
+    const pick = (key) => p.evaluate((k) => document.querySelector(`#workOrderGrid [data-card-pick-key="${k}"]`).click(), key);
+    const auto = () => p.evaluate(() => document.querySelector("#workOrderGrid .card-order-auto").click());
+    const chosen = () => p.evaluate(() => machtileBatchSelectedOrder("A01")?.processId);
+    await pick(P3);
+    // 單台報工看過第 3 道會把道次記在批次列
+    await p.evaluate(() => { machtileBatchRow("A01").processId = selectedOrder?.processId || ""; openReport("XX01202609020009", { machine: "A01", processId: machtileCardOrderForMachine("A01").processId, reportType: "noon" }); machtileBatchRow("A01").processId = selectedOrder.processId; closeReport(); });
+    ok(await chosen() === P3, "手動第 3 道：批次也是第 3 道");
+    await auto();
+    ok(await chosen() === P5, "恢復自動：批次跟著回第 5 道", await chosen());
+    await p.evaluate(() => { switchView("batchLathe"); });
+    await p.waitForTimeout(600);
+    const options = (await p.locator('[data-batch-order="A01"] option').allInnerTexts()).join(" | ");
+    ok(options.includes("第 3 道") && options.includes("第 5 道"), "下拉寫第幾道", options);
+    // 填到一半卡片換道：清掉、不送、不搬到另一道
+    await p.evaluate(() => { const i = document.querySelector('[data-batch-current="A01"]'); i.value = "7"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+    ok(await p.evaluate(() => machtileBatchRow("A01").current) === "7", "填數字會留著");
+    await pick(P3);
+    const moved = await p.evaluate(async () => { await machtileSubmitBatchReport(); return { current: machtileBatchRow("A01").current, toast: document.querySelector("#toast")?.textContent || "" }; });
+    ok(back.inserted.size === 0 && moved.current === "" && await chosen() === P3, "填一半卡片換道 → 清掉、不送出", JSON.stringify(moved));
+    await auto();
+    // 在批次頁自己選第 3 道 → 照選的送；封包、確認框都是第 3 道
+    for (const [pid, step, qty] of [[P3, 3, "5"], [P5, 5, "6"]]) {
+      await p.evaluate(async ([id]) => {
+        await machtileLoadBatchReport("lathe");
+        const s = document.querySelector('[data-batch-order="A01"]'); s.value = id; s.dispatchEvent(new Event("change", { bubbles: true }));
+        machtileBatchRow("A01").operatorId = machtileBatchState.users[0].id; machtileBatchState.counterBaselineByProcess.set(id, { qty: 0, source: "report" });
+      }, [pid]);
+      await p.evaluate(([q]) => { const i = document.querySelector('[data-batch-current="A01"]'); i.value = q; i.dispatchEvent(new Event("input", { bubbles: true })); }, [qty]);
+      const before = back.inserted.size;
+      // 送出途中卡片換道（另一道），封包仍是按下當時那一道
+      await p.evaluate(async ([other]) => {
+        const run = machtileSubmitBatchReport();
+        machtileCardPickState.overrideByMachine.set("A01", other); deriveMachines();
+        await run;
+        machtileCardPickState.overrideByMachine.delete("A01"); deriveMachines();
+      }, [pid === P3 ? P5 : P3]);
+      const sent = [...back.inserted.values()].slice(before).map((x) => x.process_id);
+      const text = (await p.evaluate(() => window.__confirms.at(-1))) || "";
+      ok(sent.length === 1 && sent[0] === pid, `批次選第 ${step} 道 → 送第 ${step} 道（途中卡片換道也不變）`, JSON.stringify([sent, await p.evaluate(() => [machtileBatchRow("A01").error, machtileBatchState.formError])]));
+      ok(text.includes(`A01（第 ${step} 道）`), `確認框寫第 ${step} 道`, text);
+    }
+    const commands = await p.evaluate(async () => {
+      const real = machtileBatchCommandChoice, send = machtileBatchSendStationCommand; const out = [];
+      machtileBatchCommandChoice = () => ({ eligible: true, checked: true, reason: "" });
+      machtileBatchSendStationCommand = async (code, type) => { out.push([type, code, machtileBatchSelectedOrder(code).stationStep]); return { view: { title: "ok" } }; };
+      for (const type of ["start", "stop"]) { machtileBatchState.commandType = type; machtileBatchState.commandSelected = new Set(["A01"]); await machtileSubmitBatchStationCommands(); }
+      machtileBatchCommandChoice = real; machtileBatchSendStationCommand = send;
+      return { out, text: window.__confirms.slice(-2) };
+    });
+    ok(JSON.stringify(commands.out) === JSON.stringify([["start", "A01", 5], ["stop", "A01", 5]]), "批次開工／停工都是第 5 道", JSON.stringify(commands.out));
+    ok(commands.text.every((text) => text.includes("A01（第 5 道）")), "批次開工／停工確認框寫第 5 道", commands.text.join(" | "));
+    ok(realErrors(one.errors).length === 0, "批次：沒有 JS 錯誤", realErrors(one.errors).join(" | "));
+    await one.context.close();
+  }
+
+  console.log("-- 報工視窗開著時整包重讀：不換道；那一道不見了就擋送出 --");
+  {
+    const opts = l113();
+    const five = opts.cards.find((c) => c.current_process_id === P5);
+    opts.viewCards = [opts.cards.find((c) => c.current_process_id === P3)];
+    const back = makeBackend(opts);
+    const one = await newPage(browser, devices["Pixel 7"], back);
+    const p = one.page;
+    await waitLoaded(p);
+    const bound = () => p.evaluate(() => selectedOrder?.processId);
+    const reload = () => p.evaluate(async () => { await loadFromSupabase(); deriveMachines(); renderAll(); });
+    await p.evaluate((pid) => openReport("XX01202609020009", { machine: "A01", processId: pid, reportType: "noon" }), P5);
+    await reload();
+    ok(await bound() === P5, "整包重讀後仍綁第 5 道", String(await bound()));
+    opts.cards.splice(opts.cards.indexOf(five), 1);
+    await reload();
+    ok(await bound() === P5, "第 5 道不見了：保留原綁定，不換成第 3 道", String(await bound()));
+    ok((await p.locator("#reportStep").innerText()).includes("已不在這台"), "視窗寫白話原因");
+    const tries = await p.evaluate(async () => {
+      window.prompt = () => "測試"; window.confirm = () => true;
+      const out = [];
+      await handlePauseReport(); out.push(document.querySelector("#reportSubmitError")?.textContent || "");
+      for (const type of ["abnormal", "noon", "finish"]) {
+        setReportType(type); machtileClearReportSubmitError();
+        document.querySelector("#reportForm").dispatchEvent(new Event("submit", { cancelable: true }));
+        await new Promise((done) => setTimeout(done, 400));
+        out.push(document.querySelector("#reportSubmitError")?.textContent || "");
+      }
+      return out;
+    });
+    ok(tries.length === 4 && tries.every((text) => text.includes("已不在這台")), "暫停／異常／報工／完工都擋並寫原因", JSON.stringify(tries));
+    ok(back.inserted.size === 0 && back.writes.length === 0, "沒有任何寫入", back.writes.join(" | "));
+    await p.evaluate(() => { closeReport(); document.querySelector("#workOrderGrid")?.scrollIntoView(); openReport("", { machine: "A01", reportType: "noon" }); });
+    ok(await bound() === P3 && !(await p.locator("#reportStep").innerText()).includes("已不在"), "關掉重開 → 卡片目前那一道，可正常報工");
+    ok(realErrors(one.errors).length === 0, "重讀：沒有 JS 錯誤", realErrors(one.errors).join(" | "));
+    await one.context.close();
+  }
+
+  console.log("-- 同單只有一道：不標、不帶新屬性，批次照舊 --");
+  {
+    const opts = l113();
+    opts.cards.splice(opts.cards.findIndex((c) => c.current_process_id === P5), 1);
+    const back = makeBackend(opts);
+    const one = await newPage(browser, devices["Pixel 7"], back);
+    const p = one.page;
+    await waitLoaded(p);
+    ok(await cardOf(p, "A01").evaluate((e) => !e.outerHTML.includes("data-detail-process")), "卡片沒有多帶屬性");
+    await p.evaluate(() => { window.__confirms = []; window.confirm = (text) => { window.__confirms.push(text); return true; }; switchView("batchLathe"); });
+    await p.waitForTimeout(600);
+    await p.evaluate(async () => {
+      machtileBatchRow("A01").operatorId = machtileBatchState.users[0].id; machtileBatchState.counterBaselineByProcess.set(machtileBatchSelectedOrder("A01").processId, { qty: 0, source: "report" });
+      const i = document.querySelector('[data-batch-current="A01"]'); i.value = "5"; i.dispatchEvent(new Event("input", { bubbles: true }));
+      await machtileSubmitBatchReport();
+    });
+    const sent = [...back.inserted.values()].map((x) => x.process_id);
+    ok(sent.length === 1 && sent[0] === P3, "批次送唯一那一道", JSON.stringify(sent));
+    ok(!(await p.evaluate(() => window.__confirms.join(""))).includes("道）"), "確認框文字照舊", await p.evaluate(() => window.__confirms.join("")));
+    await one.context.close();
+  }
 }
 
 await browser.close();

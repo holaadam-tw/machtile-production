@@ -1348,6 +1348,8 @@
   "station_cmd_daily_qty_status": { "value": "Số lượng bắt đầu hôm nay {{quantity}}: {{status}}", "_draft": true },
   "report_unassigned_entry": { "value": "Máy chưa phân công không có lối vào báo công; hãy phân công máy thực tế trước.", "_draft": true },
   "report_process_moved": { "value": "Công đoạn này không còn ở máy này; hãy tải lại rồi báo công.", "_draft": true },
+  "report_bound_step_gone": { "value": "Công đoạn đang mở trên màn hình này không còn ở máy này nên chưa thể gửi. Hãy đóng màn hình này rồi bấm báo công lại trên thẻ máy.", "_draft": true },
+  "batch_step_changed_refill": { "value": "Thẻ máy {{code}} đã chuyển sang {{step}}. Số vừa nhập thuộc công đoạn cũ nên đã bị xóa; hãy nhập lại.", "_draft": true },
   "report_order_unassigned": { "value": "Lệnh sản xuất này chưa được phân công máy nên không thể mở báo công.", "_draft": true },
   "report_part_unassigned": { "value": "Chưa phân công lệnh sản xuất", "_draft": true },
   "report_pending_assignment": { "value": "Chờ phân công", "_draft": true },
