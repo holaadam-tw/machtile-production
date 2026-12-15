@@ -96,7 +96,7 @@ const legacy = [
 ];
 const cardByPid = Object.fromEntries(cards.map((c) => [c.current_process_id, c]));
 // batch_report_progress：同一張單同機台同步序的舊 MES 數字（照後端 join 規則）
-function progressRow(pid) {
+function progressRow(pid, { cardByPid, wop, legacy }) {
   const c = cardByPid[pid];
   const step = wop[pid]?.process_order;
   const lp = legacy.find((r) => r.work_order_no === c.work_order_no && r.machine_code === c.machine_name && r.process_order === step) || null;
@@ -122,6 +122,8 @@ const testConfig = `window.MACHTILE_CONFIG = {
 // opts.noActivity：活動時間全部讀不到（work_order_processes／legacy_station_progress 500、進度 RPC 500）→ 退回原本規則
 // opts.appReport：{ pid: ISO }＝這道工序 App 報工的最後時間
 function makeBackend(opts = {}) {
+  const activeCards = opts.cards || cards, activeWop = opts.wop || wop, activeLegacy = opts.legacy || legacy;
+  const activeByPid = opts.cards ? Object.fromEntries(activeCards.map((c) => [c.current_process_id, c])) : cardByPid;
   const b = { calls: [], inserted: new Map(), writes: [], reads: [] };
   b.handle = async (route) => {
     const req = route.request();
@@ -131,42 +133,42 @@ function makeBackend(opts = {}) {
     const method = req.method();
     const json = (status, body) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (p.startsWith("/auth/v1/user")) return json(200, { id: users[0].auth, email: "op@test.invalid" });
-    if (p === "/rest/v1/rpc/machine_department_context") return json(200, { tenant_id: T, role: "planner", is_bridge: false, all_departments: true, department_codes: ["LATHE", "MILL"] });
+    if (p === "/rest/v1/rpc/machine_department_context") return json(200, { tenant_id: T, role: opts.role || "planner", is_bridge: false, all_departments: true, department_codes: ["LATHE", "MILL"] });
     // 寫入紀錄：除了讀用的 RPC 以外，任何 POST／PATCH／DELETE 都記下來（切換卡片不可以有任何一筆）
     // 讀用的 RPC（快照／清單／進度）不算寫入
     const readRpc = /^\/rest\/v1\/rpc\/(machine_department_context|batch_report_progress|[a-z_]+_snapshot|[a-z_]+_list)$/.test(p);
     if (method !== "GET" && method !== "HEAD" && !readRpc) b.writes.push(`${method} ${p}`);
-    if (p === "/rest/v1/v_work_order_cards") return json(200, cards);
+    if (p === "/rest/v1/v_work_order_cards") return json(200, activeCards);
     if (p === "/rest/v1/v_machine_management_cards") return json(200, machines);
     if (p === "/rest/v1/app_users") {
       if (url.searchParams.get("auth_user_id")) return json(200, [{ id: users[0].id, name: users[0].name }]);
       return json(200, users.map(({ auth, ...u }) => u));
     }
     if (p === "/rest/v1/work_order_processes") {
-      if ((url.searchParams.get('select') || '').includes('work_orders!inner')) return json(200, assignedCardFixture(cards, machines, wop));
+      if ((url.searchParams.get('select') || '').includes('work_orders!inner')) return json(200, assignedCardFixture(activeCards, machines, activeWop));
       if (q.includes("queue_order=not.is.null")) return json(200, []);
       const m = q.match(/id=in\.\(([^)]*)\)/);
       if (m && q.includes("actual_start_at")) {
         b.reads.push("wop");
         if (q.includes("updated_at")) b.reads.push("wop-asked-updated_at");
-        if (opts.noActivity) return json(500, { message: "simulated outage" });
-        return json(200, m[1].split(",").filter((pid) => wop[pid]).map((pid) => ({ id: pid, ...wop[pid] })));
+        if (opts.noActivity || b.fail) return json(500, { message: "simulated outage" });
+        return json(200, m[1].split(",").filter((pid) => activeWop[pid]).map((pid) => ({ id: pid, ...activeWop[pid] })));
       }
       return json(200, []);
     }
     if (p === "/rest/v1/legacy_station_progress") {
       b.reads.push("legacy");
-      if (opts.noActivity) return json(500, { message: "simulated outage" });
+      if (opts.noActivity || b.fail) return json(500, { message: "simulated outage" });
       const m = q.match(/work_order_no=in\.\(([^)]*)\)/);
       const wanted = m ? m[1].split(",").map((s) => s.replace(/"/g, "")) : [];
-      return json(200, legacy.filter((r) => wanted.includes(r.work_order_no)).map(({ legacy_output, ...r }) => r));
+      return json(200, activeLegacy.filter((r) => wanted.includes(r.work_order_no)).map(({ legacy_output, ...r }) => r));
     }
     if (p === "/rest/v1/rpc/batch_report_progress") {
       b.reads.push("progress");
-      if (opts.noActivity) return json(500, { message: "simulated outage" });
+      if (opts.noActivity || b.fail) return json(500, { message: "simulated outage" });
       const body = JSON.parse(req.postData() || "{}");
-      return json(200, (body.p_process_ids || []).filter((pid) => cardByPid[pid]).map((pid) => {
-        const row = progressRow(pid);
+      return json(200, (body.p_process_ids || []).filter((pid) => activeByPid[pid]).map((pid) => {
+        const row = progressRow(pid, { cardByPid: activeByPid, wop: activeWop, legacy: activeLegacy });
         if (opts.appReport && opts.appReport[pid]) row.last_report_at = opts.appReport[pid];
         return row;
       }));
@@ -264,7 +266,7 @@ console.log("== 手機（Pixel 7）：正式庫 10-02 狀態 ==");
     badge: el.querySelector(".card-order-shown")?.textContent.trim() || "",
     pick: el.querySelector(".card-order-pick")?.textContent.trim() || "",
   })));
-  ok(JSON.stringify(rowInfo.map((r) => [r.part, r.no, r.qty])) === JSON.stringify([["CPDF-16本體", "XX01202609170004", "96/219（44%）"], ["P08九孔座-AR齒 (素材用AR16-R01-04-N)", "XX01202606030002", "120/300（40%）"], ["A37九孔座", "XX01202604140005", "55/165（33%）"]]), "三張依最近活動排序；品名、單號、進度（百分比）各自正確", JSON.stringify(rowInfo));
+  ok(JSON.stringify(rowInfo.map((r) => [r.part, r.no, r.qty])) === JSON.stringify([["CPDF-16本體", "XX01202609170004 · 第 1 道", "96/219（44%）"], ["P08九孔座-AR齒 (素材用AR16-R01-04-N)", "XX01202606030002 · 第 7 道", "120/300（40%）"], ["A37九孔座", "XX01202604140005 · 第 7 道", "55/165（33%）"]]), "三張依最近活動排序；品名、單號＋第幾道、進度（百分比）各自正確", JSON.stringify(rowInfo));
   ok(rowInfo[0].title === "最後活動 10/02 16:14（舊 MES 報工）" && rowInfo[1].title === "最後活動 09/07 16:12（舊 MES 報工）" && rowInfo[2].title === "最後活動 08/27 16:08（舊 MES 報工）", "完整最後活動時間（台灣時間）放在 title", JSON.stringify(rowInfo.map((r) => r.title)));
   const expectWhen = await page.evaluate(() => ["2026-10-02T08:14:47Z", "2026-09-07T08:12:33Z", "2026-08-27T08:08:13Z"].map((t) => `最後活動 ${machtileCardActiveCore.relativeActivityText(t)}`));
   ok(JSON.stringify(rowInfo.map((r) => r.when)) === JSON.stringify(expectWhen), "最後活動改成相對時間（例：3 小時前／昨天 16:57）", JSON.stringify(rowInfo.map((r) => r.when)));
@@ -462,6 +464,61 @@ console.log("== 平板（iPad 810×1080）==");
   ok(be.writes.length === 0, "整個過程沒有任何寫入請求", be.writes.join(" | "));
   ok(realErrors(errors).length === 0, "平板沒有 JS 錯誤", realErrors(errors).join(" | "));
   await context.close();
+}
+
+console.log("== L-113：A01 同一張工單改設到第 5 道（真資料時間）==");
+{
+  const WO = "XX01202609020009", P3 = id(813), P5 = id(815);
+  const l113 = (extra = {}) => ({
+    cards: [card(511, WO, "L113", "A01", "2026-12-31", 1073, { current_process_id: P3, current_process_name: "CNC車床加工", current_process_status: "running" }),
+      card(512, WO, "L113", "A01", "2026-12-31", 1073, { current_process_id: P5, current_process_name: "CNC車床(精車)" })],
+    wop: { [P3]: { process_order: 3, queue_order: 1, created_at: "2026-09-09T08:18:33Z", actual_start_at: "2026-12-11T06:48:50Z" },
+      [P5]: { process_order: 5, queue_order: null, created_at: "2026-12-15T12:38:32Z", actual_start_at: null } },
+    legacy: [], role: "operator", ...extra });
+  // 每次重畫卡片牆都記下 A01 顯示第幾道
+  const watch = (page) => page.evaluate(() => {
+    window.__steps = [];
+    const original = renderWorkOrders;
+    renderWorkOrders = (...args) => { const out = original(...args); window.__steps.push(machtileCardOrderForMachine("A01")?.stationStep ?? null); return out; };
+  });
+  const stepOf = (page) => page.evaluate(() => machtileCardOrderForMachine("A01")?.stationStep);
+  const be = makeBackend(l113());
+  const { context, page, errors } = await newPage(browser, devices["Pixel 7"], be);
+  await waitLoaded(page);
+  ok(await stepOf(page) === 5, "A01 初載顯示第 5 道", String(await stepOf(page)));
+  await watch(page);
+  await page.evaluate(async () => { await loadFromSupabase({ deferSecondary: true }); await machtileBackgroundLoadPromise; });
+  await page.evaluate(async () => { config.enableDataRefreshControls = true; await machtileLightRefreshCards({ automatic: true }); });
+  const steps = await page.evaluate(() => window.__steps);
+  ok(steps.length >= 2 && steps.every((n) => n === 5), "整包重讀＋自動更新，每次重畫都是第 5 道", JSON.stringify(steps));
+  be.fail = true;
+  await page.evaluate(async () => { await loadFromSupabase(); deriveMachines(); renderWorkOrders(); });
+  ok(await stepOf(page) === 5, "活動資料全部讀取失敗 → 仍第 5 道", String(await stepOf(page)));
+  be.fail = false;
+  await cardOf(page, "A01").locator("[data-card-orders-summary]").click();
+  const list = await cardOf(page, "A01").locator(".card-order-list").innerText();
+  ok(list.includes("第 3 道") && list.includes("第 5 道"), "「這台還掛」每列寫第幾道", list);
+  ok((await cardOf(page, "A01").locator(".card-order-note").innerText()).includes("同工單已改設到這一道"), "說明＝同工單已改設到這一道");
+  await cardOf(page, "A01").locator(`[data-card-pick-key="${P3}"]`).click();
+  ok(await stepOf(page) === 3, "手動切換到第 3 道優先");
+  await cardOf(page, "A01").locator(".card-order-auto").click();
+  ok(await stepOf(page) === 5, "恢復自動 → 第 5 道");
+  ok(be.writes.length === 0, "沒有任何寫入", be.writes.join(" | "));
+  ok(realErrors(errors).length === 0, "沒有 JS 錯誤", realErrors(errors).join(" | "));
+  await context.close();
+
+  for (const [name, options, want] of [
+    ["第 5 道建立後第 3 道又有 App 報工 → 第 3 道", { appReport: { [P3]: "2026-12-15T13:00:00Z" } }, 3],
+    ["第 5 道建立前的第 3 道報工不算 → 第 5 道", { appReport: { [P3]: "2026-12-15T12:00:00Z" } }, 5],
+    ["後一道早就建立（情況 C）→ 開工中的前一道", { late: "2026-10-20T03:18:30Z" }, 3],
+  ]) {
+    const opts = l113(options);
+    if (options.late) opts.wop[P5].created_at = options.late;
+    const one = await newPage(browser, devices["Pixel 7"], makeBackend(opts));
+    await waitLoaded(one.page);
+    ok(await stepOf(one.page) === want, name, String(await stepOf(one.page)));
+    await one.context.close();
+  }
 }
 
 await browser.close();
