@@ -50,6 +50,7 @@
       outsource_receipt_multi_step: "連續 {{count}} 道委外，每一道都會收這個數量",
       outsource_receipt_received: "收到了，送出報工",
       outsource_receipt_received_next: "收到了，下一步長按確認",
+      report_sheet_left_not_sent: "{{machine}} 的 {{order}} 這筆沒有送出，請回 {{machine}} 再按一次送出。",
       report_entry_changed_resend: "數字改過了，請再確認後送出。",
       outsource_receipt_preview_title: "只是預覽，還沒有送出",
       outsource_receipt_preview_note: "送出時會一併收貨 {{qty}} 件（會先問你收到了沒）。",
@@ -1324,6 +1325,7 @@
       outsource_receipt_multi_step: "Có {{count}} công đoạn thuê ngoài liên tiếp; mỗi công đoạn sẽ nhận cùng số lượng này",
       outsource_receipt_received: "Đã nhận, gửi báo công",
       outsource_receipt_received_next: "Đã nhận, tiếp theo nhấn giữ để xác nhận",
+      report_sheet_left_not_sent: "Lần báo của {{machine}}, đơn {{order}} chưa được gửi; hãy quay lại {{machine}} và bấm gửi lại.", // _draft
       report_entry_changed_resend: "Số đã được sửa; hãy kiểm tra lại rồi gửi.", // _draft
       outsource_receipt_preview_title: "Chỉ xem trước, chưa gửi",
       outsource_receipt_preview_note: "Khi gửi sẽ đồng thời nhận {{qty}} sản phẩm (sẽ hỏi bạn đã nhận chưa).",

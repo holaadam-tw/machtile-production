@@ -188,6 +188,15 @@ await rootView.locator('[data-batch-row="A04"] [data-batch-reason]').selectOptio
 await rootView.locator("[data-batch-submit]").click();
 ok(upserts.length === 0, "Other without an explanation is blocked before every write");
 await rootView.locator('[data-batch-row="A04"] [data-batch-reason]').selectOption({ index: 1 });
+// 退回洞：名單內機台不准走舊路 → 0 筆、那一列寫明原因、下方統計算進失敗；數字保留可再處理
+await page.evaluate(() => { config.fieldReportBlockedMachines = ["A04"]; machtileBatchRefreshSubmitButton(); });
+await rootView.locator("[data-batch-submit]").evaluate((button) => button.click());
+await page.waitForFunction(() => /已送出 0、待送 0、失敗 1/.test(document.getElementById("toast")?.textContent || ""));
+ok(upserts.length === 0, "blocked batch row sends nothing on the legacy path");
+ok((await rootView.locator('[data-batch-row="A04"] .batch-result').innerText()).includes("沒有送出"), "blocked batch row says why");
+ok(await rootView.locator('[data-batch-row="A04"] [data-batch-current]').inputValue() === "170", "blocked batch row keeps its number");
+await page.evaluate(() => { delete config.fieldReportBlockedMachines; });
+await page.waitForFunction(() => !document.querySelector('[data-batch-root="lathe"] [data-batch-refresh]')?.disabled);
 await page.evaluate(() => machtileBatchRefreshSubmitButton());
 await rootView.locator("[data-batch-submit]").evaluate((button) => button.click());
 await page.waitForFunction(() => document.querySelector('[data-batch-row="A04"] .batch-result')?.textContent.includes("已送出"));

@@ -28905,6 +28905,13 @@ function machtileReportSheetGone(flow) {
   return Boolean(flow?.sheetToken) && flow.sheetToken !== machtileReportSheetOpenToken;
 }
 
+// 這筆沒送出、而且畫面已經不在那台了：講清楚是哪一台、哪一張單。改開了別台 → 另外留一條要自己關的紅色橫幅。
+function machtileReportNotSentNotice(machineCode, orderNo) {
+  const message = machtileTranslate("report_sheet_left_not_sent", { machine: machineCode || "—", order: orderNo || "—" });
+  if (machtileReportSheetOpenToken) machtileSetStationReportBackgroundStatus(message, { error: true });
+  showToast(message);
+}
+
 function machtileCloseOutsourceReceiptDialogForSheet(sheetToken) {
   if (!sheetToken || machtileOutsourceReceiptDialogSheetToken !== sheetToken || !machtileOutsourceReceiptDialogResolve) return;
   const resolve = machtileOutsourceReceiptDialogResolve;
@@ -29023,7 +29030,7 @@ async function machtileHandleOutsourceReceiptResult(code, result, kind, { backgr
     if (quantity === MACHTILE_OUTSOURCE_RECEIPT_SUPERSEDED) return true;
     if (quantity === null) {
       flow.phase = "blocked"; flow.error = machtileTranslate("outsource_receipt_cancelled"); flow.receiptCancelled = true;
-      if (machtileReportSheetGone(flow)) showToast(machtileTranslate("simple_report_cancelled"));
+      if (machtileReportSheetGone(flow)) machtileReportNotSentNotice(code, flow.args?.p_expected_order_no);
       return true;
     }
     if (!askedUuid || flow.args?.p_command_uuid !== askedUuid) { machtileReportEntryChangedBlock(flow); return true; }
@@ -29644,12 +29651,13 @@ async function machtileSimpleReportPrimary(code) {
 
 async function machtileSimpleReportPrimaryRun(code) {
   clearTimeout(machtileBackgroundPreview.timer);
+  const pressedOrderNo = machtileSingleStationReportOrder(code)?.id || "";
   // 按下時背景預覽還在路上：等它結束再接著送，這一下才不會被吃掉（背景預覽已不會自己跳代收貨框）。
   if (machtileBackgroundPreview.inFlight && machtileBackgroundPreview.runningCode === code) {
     const sheetToken = machtileReportSheetOpenToken;
     machtileBackgroundPreview.queued = false;
     await machtileBackgroundPreview.running;
-    if (sheetToken !== machtileReportSheetOpenToken) return;   // 等的時候報工畫面已關掉或換單 → 不送
+    if (sheetToken !== machtileReportSheetOpenToken) { machtileReportNotSentNotice(code, pressedOrderNo); return; }   // 等的時候報工畫面已關掉或換單 → 不送
   }
   const core = machtileStationReportCore();
   // 批次頁的共用列計算會把同一台的 row.good 清掉（例如打備註時）；送出前一律照畫面重新同步。
@@ -29700,7 +29708,7 @@ async function machtileSimpleReportPrimaryRun(code) {
   // 等預覽時已改開另一張報工畫面：不可拿新畫面的單接著送。
   if (machtileReportSheetOpenToken && sheetToken !== machtileReportSheetOpenToken) {
     if (after.phase === "previewed") { after.phase = "idle"; after.preview = null; after.result = null; after.args = null; }
-    showToast(machtileTranslate("report_entry_changed_resend"));
+    machtileReportNotSentNotice(code, pressedOrderNo);
     return;
   }
   if (after.phase === "previewed" && !after.error && after.preview && after.preview.command_uuid !== after.args?.p_command_uuid) {
@@ -31639,6 +31647,7 @@ async function machtileSubmitBatchReport() {
   machtileBatchState.submitting = true;
   machtileRenderBatchReport();
   const smartResults = [];
+  const blockedResults = [];   // 不准走舊路而擋下的列：算進「失敗」，不可顯示成 0 失敗
   const legacyToSend = [];
   for (const item of toSend) {
     const smart = mode !== "dailyStart" && machtileStationReportEnabled()
@@ -31649,6 +31658,7 @@ async function machtileSubmitBatchReport() {
       const row = machtileBatchRow(item.model.machineCode);
       row.result = { status: "failed", message: machtileTranslate(machtilePrevStepCore.fieldReportNotOpen(config, item.model.machineCode, { source: state.source })
         ? "legacy_report_blocked_not_open" : "legacy_report_blocked") };
+      blockedResults.push({ status: "failed" });
     } else legacyToSend.push(item);
   }
   const drafts = machtileBatchReadDrafts();
@@ -31731,6 +31741,7 @@ async function machtileSubmitBatchReport() {
   machtileBatchState.submitting = false;
   const tally = core.summarizeResults([
     ...smartResults,
+    ...blockedResults,
     ...results.map((r) => ({ status: r.failed ? "failed" : machtileBatchRow(r.item.model.machineCode).result?.status })),
   ]);
   showToast(`${meta.label}：已送出 ${tally.sent}、待送 ${tally.queued}、失敗 ${tally.failed}`);
@@ -32843,7 +32854,14 @@ function bindEvents() {
       return;
     }
     if (config.reportTotalSemanticsEnabled === true && ["noon", "finish"].includes(activeReportType)) {
+      const pressedToken = machtileReportSheetOpenToken;
+      const pressed = { machine: selectedOrder.machine, id: selectedOrder.id };
       const fresh = await machtileRefreshReportTotalState(selectedOrder);
+      // 重讀已報數時已改開另一張報工畫面：不可拿新畫面的單接著送。
+      if (machtileReportSheetOpenToken && pressedToken !== machtileReportSheetOpenToken) {
+        machtileReportNotSentNotice(pressed.machine, pressed.id);
+        return;
+      }
       if (!fresh) {
         machtileShowReportSubmitError(machtileTranslate("report_total_unavailable"));
         return;

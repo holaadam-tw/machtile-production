@@ -1430,6 +1430,22 @@ for (const early of [false, true]) {
   await shut.close();
 }
 
+// r4 等待時改開另一張報工：舊的 0 筆、提示寫明哪台哪張沒送出（重讀已報數／等預覽兩個時間點）
+for (const wait of [100, 1000]) {
+  const moved = await openOneTap();
+  await moved.locator("#completedQty").fill("958");
+  await moved.waitForTimeout(1600);
+  tapAt = calls.commands.length; reportProgressDelayMs = 700;
+  await moved.locator("#reportForm .submit-report").click();
+  await moved.waitForTimeout(wait);
+  await moved.evaluate(() => { const o = selectedOrder; closeReport(); openReport(o.id, { machine: o.machine, reportType: "noon" }); });
+  await moved.waitForFunction(() => /A04 的 XX01202604140011 這筆沒有送出，請回 A04 再按一次送出/.test(document.querySelector("#stationReportBackgroundStatus:not([hidden])")?.textContent || ""), null, { timeout: 9000 });
+  await moved.waitForTimeout(800); reportProgressDelayMs = 0;
+  assert.equal(calls.commands.slice(tapAt).filter(c => !c.p_preview || c.p_previous_outsource_receipt_qty).length, 0, `r4 switched after ${wait} ms: nothing sent`);
+  assert.equal(await moved.locator(receiptBox).count(), 0);
+  await moved.close();
+}
+
 // (7) 帶收貨的預覽沒回覆（20 秒逾時）→ 再按一次沿用同一個 command_uuid，然後只送一筆正式報工、不再問一次
 const slow = await openOneTap();
 await slow.locator("#completedQty").fill("958");
