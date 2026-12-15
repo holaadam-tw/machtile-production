@@ -17,7 +17,7 @@ function declaration(name) {
   throw new Error(`unterminated function ${name}`);
 }
 
-test("an uncertain final retry keeps its preview and same UUID instead of stale-step blocking", async () => {
+test("a possibly-applied final skips the stale-step presence recheck", async () => {
   let presenceChecks = 0;
   const flow = { preview: { command_uuid: "same-command" }, phase: "recovery-ready", result: { status: "unknown" } };
   const context = {
