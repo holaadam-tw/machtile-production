@@ -67,7 +67,8 @@ const config = {
   pickStartFlowMachines: [],
   // 暫停接回（B03–B06）：只讓「雲端 paused」的工序在名單內機台留在卡片上、出「開工（接回）／完工」；不開選工單、不開接手。空陣列＝跟以前完全一樣。
   pausedResumeMachines: [],
-  // 手動選的工單重新整理後留在同一張（單號＋道次，記在這台平板）；那張不在了就請人重選，不自動換。空陣列＝跟以前一樣。
+  // 手動選的工單重新整理後留在同一張（單號＋道次，記在這台平板）。掛兩張以上又沒選過、那張不在了、別張有新的報工／開工、
+  // 生管改排第一張、換了一天 → 請人重選，選好前不能報工／開停工／關站；不自動換。空陣列＝跟以前一樣。
   stickyCardPickMachines: [],
   // 派工池接單機台 allowlist。預設全關；首波核准值 ["A01", "A03"] 由部署旗標同步開啟。
   dispatchPoolMachines: [],
@@ -1217,6 +1218,7 @@ function machtileClearDepartmentData() {
   machtileScheduleState.queueOrderByProcess = new Map();
   machtileCardPickState.progressByProcess = new Map();
   machtileCardPickState.activityByKey = new Map();
+  machtileCardPickState.activityReadOnce = false;
   machtileCardPickState.overrideByMachine = new Map();
   machtileCardState.today = new Map(); machtileCardState.todayRows = [];
   machtileCardState.todayLoadedAt = 0; machtileCardState.todayStatus = "idle";
@@ -12735,7 +12737,7 @@ function deriveMachines() {
     const order = pick.order;
     if (!order) {
       // 手動選的那張不在了（stickyCardPickMachines）：不掛別張，卡片請人重選；選好前沒有報工／完工鍵
-      machines.set(name, { ...machine, cardOrders: pick.ranked, cardPickBasis: pick.basis, cardOtherCount: pick.others, cardPickMissing: pick.missingPin });
+      machines.set(name, { ...machine, cardOrders: pick.ranked, cardPickBasis: pick.basis, cardOtherCount: pick.others, cardPickMissing: pick.missing });
       return;
     }
     machines.set(name, {
@@ -12776,6 +12778,9 @@ const machtileCardPickState = {
   progressByProcess: null,
   // 機台名稱 → 手動切換顯示的 orderKey（只在這個畫面、這次開啟有效）
   overrideByMachine: new Map(),
+  // stickyCardPickMachines 用：活動時間至少讀過一次了嗎；這台平板剛送過的單（機台 → { orderKey: [毫秒…] }，只記這次開啟）
+  activityReadOnce: false,
+  ownTouchByMachine: new Map(),
   status: "idle",
 };
 const MACHTILE_CARD_ACTIVITY_CHUNK = 80;
@@ -12815,22 +12820,89 @@ function machtileStickyPickSlot(name) { return `${config.tenantId || ""}|${Strin
 function machtileStickyPickRead(name) {
   return machtileStickyPickEnabled(name) ? machtileStickyPickReadAll()[machtileStickyPickSlot(name)] || null : null;
 }
-function machtileStickyPickWrite(name, pin) {
+// keep＝同一次選擇只是補資料（道次、作廢原因），不算重新選
+function machtileStickyPickWrite(name, pin, { keep = false } = {}) {
   if (!machtileStickyPickEnabled(name)) return;
   const all = { ...machtileStickyPickReadAll() };
-  if (pin?.orderNo) all[machtileStickyPickSlot(name)] = { orderNo: String(pin.orderNo), step: pin.step ?? null, processId: pin.processId || null, notStep: pin.notStep ?? null, userId: pin.userId ?? (machtileAuthState.userId || ""), at: Date.now() };
+  if (pin?.orderNo) all[machtileStickyPickSlot(name)] = keep ? { ...pin } : { orderNo: String(pin.orderNo), step: pin.step ?? null, processId: pin.processId || null, notStep: pin.notStep ?? null, userId: pin.userId ?? (machtileAuthState.userId || ""), at: Date.now(), ...machtileStickyPickSnapshot(name) };
   else delete all[machtileStickyPickSlot(name)];
   machtileStickyPickMemory = all;
   try { window.localStorage.setItem(MACHTILE_STICKY_PICK_KEY, JSON.stringify(all)); } catch { /* 只記在這次開啟 */ }
 }
+function machtileStickyMachine(name) {
+  const key = String(name || "").trim().toUpperCase();
+  return (state.machines || []).find((machine) => [machine.name, machine.code].some((value) => String(value || "").trim().toUpperCase() === key)) || null;
+}
+function machtileStickyOrders(name) {
+  const machine = machtileStickyMachine(name);
+  return machine ? (machine.cardOrders || []).map((item) => item.order) : [];
+}
+// 這張單最近一次在 APP 報工／開工。重新按開工不會改 actual_start_at，所以也看今天的開工指令（伺服器那份）。
+function machtileStickyTouch(order) {
+  const machine = String(order?.machine || "").trim().toUpperCase();
+  let startedAt = null;
+  (Array.isArray(state.dailyStationStartRows) ? state.dailyStationStartRows : []).forEach((row) => {
+    if (row.command_type !== "start" || row.status !== "applied" || String(row.machine_code || "").toUpperCase() !== machine) return;
+    if (String(row.expected_order_no) !== String(order.id) || Number(row.expected_index_sn) !== Number(order.stationStep)) return;
+    if (!startedAt || Date.parse(row.applied_at) > Date.parse(startedAt)) startedAt = row.applied_at;
+  });
+  return machtileCardActiveCore.touchOf(machtileCardActivityOf(order), startedAt);
+}
+function machtileStickyQueued(orders) {
+  return orders.filter((order) => Number.isFinite(machtileQueuePosition(order))).sort(machtileCompareScheduleOrders)[0] || null;
+}
+// 選單當下看到的樣子：各張單的最近報工／開工、生管排第一的那張、這台平板剛送過的
+function machtileStickyPickSnapshot(name) {
+  if (!machtileCardActiveCore) return {};
+  const orders = machtileStickyOrders(name);
+  const queued = machtileStickyQueued(orders);
+  return {
+    seen: Object.fromEntries(orders.map((order) => [machtileCardActiveCore.orderKey(order), machtileStickyTouch(order).ms])),
+    own: { ...(machtileCardPickState.ownTouchByMachine.get(String(name || "").trim().toUpperCase()) || {}) },
+    queueKey: queued ? machtileCardActiveCore.orderKey(queued) : "",
+  };
+}
+function machtileStickyNoteOwn(name, key, times = []) {
+  const code = String(name || "").trim().toUpperCase();
+  if (!key || !machtileStickyPickEnabled(code)) return;
+  const own = machtileCardPickState.ownTouchByMachine.get(code) || {};
+  const ms = [Date.now(), ...times.map((value) => Date.parse(value))].filter(Number.isFinite);
+  machtileCardPickState.ownTouchByMachine.set(code, { ...own, [key]: [...(own[key] || []), ...ms].slice(-6) });
+}
+// 這張是在這台平板按完工關掉的：只剩一張時照常顯示那一張，不多問
+function machtileStickyPickClosed(name, orderNo, step) {
+  const pin = machtileStickyPickRead(name);
+  if (pin && String(pin.orderNo) === String(orderNo) && (pin.step == null || Number(pin.step) === Number(step))) machtileStickyPickWrite(name, { ...pin, closed: true }, { keep: true });
+}
 function machtileStickyPickSetOrder(name, order) {
   machtileStickyPickWrite(name, order ? { orderNo: order.id, step: order.stationStep ?? null, processId: order.processId || null } : null);
 }
-// 記住的那張還在嗎：true＝記過、但現在不在這台（要先重選才可報工）
+// true＝這台還沒選好現在做哪張（沒選過、那張不在了、已作廢），要先選才可報工／開停工／關站
 function machtileStickyPickMissing(name) {
   const key = String(name || "").trim().toUpperCase();
   if (!machtileStickyPickEnabled(key)) return false;
-  return Boolean((state.machines || []).find((machine) => String(machine.name || "").toUpperCase() === key)?.cardPickMissing);
+  const machine = machtileStickyMachine(key);
+  if (!machine) return false;
+  // 畫面開著過了午夜、或資料剛更新還沒重畫：當場再算一次
+  if (!machine.cardPickMissing && machtileCardActiveCore && (machine.cardOrders || []).length > 1
+    && !machtileCardPickForMachine(machine.name, machtileStickyOrders(key)).order) { deriveMachines(); renderWorkOrders(); }
+  return Boolean(machtileStickyMachine(key)?.cardPickMissing);
+}
+function machtileStickyPickBlockMessage(name) {
+  return machtileStickyPickMissing(name) ? machtileTranslate("sticky_pick_block", { machine: String(name || "").trim().toUpperCase() }) : "";
+}
+// 報工視窗打開時卡片上是哪張；送出時已改選別張 → 不送（視窗上的單和現在選的不是同一張）
+let machtileStickyReportOpenKey = null;
+function machtileStickyCardKey(name) {
+  const order = machtileStickyPickEnabled(name) && machtileCardActiveCore ? machtileCardOrderForMachine(name) : null;
+  return order ? machtileCardActiveCore.orderKey(order) : "";
+}
+function machtileStickyReportSheetBlock(name) {
+  if (!machtileStickyPickEnabled(name)) return "";
+  const blocked = machtileStickyPickBlockMessage(name);
+  if (blocked) return blocked;
+  return machtileStickyReportOpenKey !== null && machtileStickyReportOpenKey !== machtileStickyCardKey(name)
+    ? machtileTranslate("sticky_pick_report_changed", { order: machtileCardOrderForMachine(name)?.id || "" }) : "";
 }
 // 在 APP 接了新單：只有「記住的那張已經不在／就是剛做完的那張／整張換掉」才改記新接的；還在做別張就不動。
 function machtileStickyPickClaimed(name, orderNo, { replace = false } = {}) {
@@ -12840,12 +12912,24 @@ function machtileStickyPickClaimed(name, orderNo, { replace = false } = {}) {
   if (!replace && !same && !machtileStickyPickMissing(name)) return;
   machtileStickyPickWrite(name, { orderNo, step: null, notStep: same ? pin.step : null });
 }
+function machtileStickyMissingText(machine, unread) {
+  const { reason, pin, other, kind } = machine.cardPickMissing;
+  const at = pin?.at ? formatDateTime(new Date(pin.at).toISOString()) : "";
+  if (unread) return [machtileTranslate("sticky_pick_unread"), pin?.orderNo || ""];
+  if (reason === "checking") return [machtileTranslate("sticky_pick_checking"), ""];
+  const rule = machtileTranslate("sticky_pick_rule");
+  if (reason === "choose") return [machtileTranslate("sticky_pick_first", { count: (machine.cardOrders || []).length }), rule];
+  if (reason === "activity") return [machtileTranslate(kind === "start" ? "sticky_pick_other_started" : "sticky_pick_other_reported", { order: pin.orderNo, at, other: other || "" }), rule];
+  if (reason === "queue") return [machtileTranslate("sticky_pick_queue_changed", { order: pin.orderNo, at, other: other || "" }), rule];
+  if (reason === "day") return [machtileTranslate("sticky_pick_new_day", { order: pin.orderNo, at }), rule];
+  return [machtileTranslate("sticky_pick_missing"), pin?.step ? machtileTranslate("sticky_pick_missing_detail", { order: pin.orderNo, step: pin.step }) : pin?.orderNo || ""];
+}
 function machtileStickyMissingMarkup(machine) {
-  const pin = machine?.cardPickMissing;
-  if (!pin) return "";
+  if (!machine?.cardPickMissing) return "";
   const unread = Boolean(state.cardProcessError) || (state.source === "supabase" && !Array.isArray(state.assignedCardOrders));
   const keyOf = (order) => (machtileCardActiveCore ? machtileCardActiveCore.orderKey(order) : String(order.processId || order.id || ""));
-  const items = (machine.cardOrders || []).map(({ order, latest }) => `
+  const [title, detail] = machtileStickyMissingText(machine, unread);
+  const items = (machine.cardPickMissing.reason === "checking" ? [] : machine.cardOrders || []).map(({ order, latest }) => `
       <li class="card-order-item" data-card-order-key="${escapeHtml(keyOf(order))}">
         <strong class="card-order-part">${escapeHtml(String(order.part || "").trim() || order.id)}</strong>
         <button type="button" class="card-order-pick" data-card-pick="${escapeHtml(machine.name)}" data-card-pick-key="${escapeHtml(keyOf(order))}">${escapeHtml(machtileTranslate("sticky_pick_choose"))}</button>
@@ -12854,8 +12938,8 @@ function machtileStickyMissingMarkup(machine) {
         ${machtileCardOrderActivityMarkup(latest)}
       </li>`).join("");
   return `<section class="card-pick-missing" data-no-detail data-card-pick-missing="${escapeHtml(machine.name)}" role="alert">
-    <strong>${escapeHtml(machtileTranslate(unread ? "sticky_pick_unread" : "sticky_pick_missing"))}</strong>
-    <p>${escapeHtml(pin.step ? machtileTranslate("sticky_pick_missing_detail", { order: pin.orderNo, step: pin.step }) : pin.orderNo)}</p>
+    <strong>${escapeHtml(title)}</strong>
+    ${detail ? `<p>${escapeHtml(detail)}</p>` : ""}
     <ol class="card-order-list">${items}</ol>
   </section>`;
 }
@@ -12873,13 +12957,36 @@ function machtileCardPickForMachine(name, orders) {
   }
   const queued = list.filter(order => Number.isFinite(machtileQueuePosition(order)))
     .sort(machtileCompareScheduleOrders)[0] || null;
+  const sticky = machtileStickyPickEnabled(name);
   const pin = machtileStickyPickRead(name);
-  const pinned = pin ? machtileCardActiveCore.resolveStickyPick(list, pin) : null;
-  if (pin && !pinned) {
-    const ranked = machtileCardActiveCore.rankOrders(list, machtileCardActivityOf, machtileCompareScheduleOrders);
-    return { order: null, latest: null, basis: "missing", ranked, others: ranked.length, autoKey: "", missingPin: pin };
+  let pinned = pin ? machtileCardActiveCore.resolveStickyPick(list, pin) : null;
+  if (sticky) {
+    const ask = (missing) => {
+      const ranked = machtileCardActiveCore.rankOrders(list, machtileCardActivityOf, machtileCompareScheduleOrders);
+      return { order: null, latest: null, basis: "missing", ranked, others: ranked.length, autoKey: "", missing: { pin, ...missing } };
+    };
+    if (pin && !pinned && !(pin.closed && list.length === 1)) return ask({ reason: "missing" });
+    if (list.length > 1) {
+      // 剛打開、還沒讀到各張單的最近報工：先不給按，免得讀到之前就報到舊單。讀取失敗就不卡，照已知的判斷。
+      if (state.source === "supabase" && !machtileCardPickState.activityReadOnce && !["ready", "error"].includes(machtileDeferredLoadState.get("card-details")?.status)) return ask({ reason: "checking" });
+      if (!pin) return ask({ reason: "choose" });
+      const expired = machtileCardActiveCore.stickyPickExpired(list, pin, pinned, {
+        touch: machtileStickyTouch, queuedKey: queued ? machtileCardActiveCore.orderKey(queued) : "",
+        today: machtileFactoryDateIso(), pinDay: pin.at ? machtileFactoryDateIso(new Date(pin.at).toISOString()) : "",
+      });
+      if (expired) {
+        const other = expired.other || list.find((order) => machtileCardActiveCore.orderKey(order) === expired.otherKey)?.id || "";
+        if (!pin.stale) machtileStickyPickWrite(name, { ...pin, stale: { ...expired, other } }, { keep: true });   // 作廢就是作廢，重新整理後也要重選
+        return ask({ ...expired, other });
+      }
+    }
+    if (pinned) {
+      const filled = { ...pin };
+      if (!pin.step && pinned.stationStep) Object.assign(filled, { step: pinned.stationStep, processId: pinned.processId });
+      if (queued === pinned) filled.queueKey = machtileCardActiveCore.orderKey(pinned);   // 之後生管再改成別張，才認得出是改過
+      if (filled.step !== pin.step || filled.queueKey !== pin.queueKey) machtileStickyPickWrite(name, filled, { keep: true });
+    }
   }
-  if (pinned && !pin.step && pinned.stationStep) machtileStickyPickWrite(name, { orderNo: pinned.id, step: pinned.stationStep, processId: pinned.processId, userId: pin.userId });
   const pick = machtileCardActiveCore.pickActiveOrder(list, {
     activityOf: machtileCardActivityOf,
     fallbackCompare: machtileCompareScheduleOrders,
@@ -12974,6 +13081,7 @@ async function machtileLoadCardActivity() {
     });
   });
   machtileCardPickState.activityByKey = next;
+  machtileCardPickState.activityReadOnce = true;
   machtileCardPickState.status = "ready";
 }
 
@@ -12986,6 +13094,8 @@ function machtileSetCardPick(machineName, key) {
     const chosen = key ? (machine?.cardOrders || []).map((item) => item.order).find((order) => machtileCardActiveCore.orderKey(order) === String(key)) : null;
     if (key && !chosen) { showToast(machtileTranslate("sticky_pick_missing"), "error"); return; }
     machtileStickyPickSetOrder(name, chosen);
+    const row = machtileBatchState.submitting ? null : machtileBatchState.rows.get(String(machine?.code || name).toUpperCase());
+    if (row) Object.assign(row, { processId: "", current: "", legacyGood: null });   // 批次頁跟著卡片選的這張；原本填的是別張的數字，不沿用
   } else if (key) machtileCardPickState.overrideByMachine.set(name, String(key));
   else machtileCardPickState.overrideByMachine.delete(name);
   try { deriveMachines(); renderWorkOrders(); } catch (error) { console.warn("card pick re-render failed", error); }
@@ -13404,7 +13514,7 @@ function machtileHmcPalletStripMarkup(machine) {
     : selectedPallet?.workpieces.map((workpiece) => machtileHmcPalletWorkpieceMarkup(workpiece, selectedPallet, machine, Boolean(doingRead))).join("");
   const panel = !openKey ? "" : `<div class="hmc-pallet-strip-panel" data-hmc-strip-panel="${escapeHtml(openKey)}">${panelContent || `<p>${escapeHtml(machtileTranslate("hmc_pallet_strip_empty_detail"))}</p>`}</div>`;
   const manual = machine.cardPickBasis === "manual";
-  const headerControls = manual ? `<span class="hmc-pallet-strip-controls"><span class="card-orders-manual">${escapeHtml(machtileTranslate("hmc_pallet_strip_manual"))}</span><button type="button" class="card-order-auto" data-card-pick="${escapeHtml(machine.name)}" data-card-pick-key="">${escapeHtml(machtileTranslate("hmc_pallet_strip_restore_auto"))}</button></span>` : "";
+  const headerControls = manual ? `<span class="hmc-pallet-strip-controls"><span class="card-orders-manual">${escapeHtml(machtileTranslate("hmc_pallet_strip_manual"))}</span>${machtileStickyPickEnabled(machine.name) ? "" : `<button type="button" class="card-order-auto" data-card-pick="${escapeHtml(machine.name)}" data-card-pick-key="">${escapeHtml(machtileTranslate("hmc_pallet_strip_restore_auto"))}</button>`}</span>` : "";
   const inferredLabel = !machineMap ? `<span class="hmc-pallet-strip-inferred">${escapeHtml(machtileTranslate("hmc_pallet_strip_inferred"))}</span>` : "";
   const staleHint = !machineMap && cached.failures >= MACHTILE_HMC_PALLET_CARD_STALE_FAILURES ? `<span class="hmc-pallet-strip-stale" role="status">${escapeHtml(machtileTranslate("hmc_pallet_strip_stale"))}</span>` : "";
   return `<section class="hmc-pallet-strip-card" data-no-detail data-hmc-pallet-strip="${escapeHtml(code)}"><header><strong>${escapeHtml(machtileTranslate("hmc_pallet_strip_title"))}</strong>${headerControls}<small>${inferredLabel}${staleHint}${escapeHtml(machtileTranslate("hmc_pallet_strip_hint"))}</small></header>${doingRead ? machtileHmcPalletDoingLegendMarkup() : ""}<div class="hmc-pallet-strip-chips">${chips}${unmatchedChip}</div>${panel}</section>`;
@@ -13522,7 +13632,7 @@ function machtileCardOrdersMarkup(machine) {
     <details class="machine-card-orders${manual ? " is-manual" : ""}" data-no-detail data-card-orders="${escapeHtml(machineKey)}"${open ? " open" : ""}>
       <summary data-card-orders-summary><span class="card-orders-label">${escapeHtml(label)}</span><span class="card-orders-caret" aria-hidden="true"></span>${manual ? `<span class="card-orders-manual">${escapeHtml(machtileTranslate("card_order_manual_switch"))}</span>` : ""}</summary>
       <ol class="card-order-list">${items}</ol>
-      <p class="card-order-note"><span>${escapeHtml(machtileTranslate(machine.cardPickBasis === "queue" ? "card_order_queue_display_note" : "card_order_activity_display_note"))}</span>${manual ? `<button type="button" class="card-order-auto" data-card-pick="${escapeHtml(machineKey)}" data-card-pick-key="">${escapeHtml(machtileTranslate("card_order_restore_auto"))}</button>` : ""}</p>
+      <p class="card-order-note"><span>${escapeHtml(machtileTranslate(machtileStickyPickEnabled(machine.name) ? "sticky_pick_note" : machine.cardPickBasis === "queue" ? "card_order_queue_display_note" : "card_order_activity_display_note"))}</span>${manual && !machtileStickyPickEnabled(machine.name) ? `<button type="button" class="card-order-auto" data-card-pick="${escapeHtml(machineKey)}" data-card-pick-key="">${escapeHtml(machtileTranslate("card_order_restore_auto"))}</button>` : ""}</p>
     </details>`;
 }
 
@@ -17582,6 +17692,7 @@ function machtileStationCmdNewSheet(fields) {
 }
 
 async function machtileStationCmdOpen(type, code, returnFocus) {
+  if (machtileStickyPickMissing(code)) { showToast(machtileStickyPickBlockMessage(code), "error"); return; }
   if (machtileTakeoverActive(code) && type === "stop") { await machtileTakeoverOpenStop(code, returnFocus); return; }
   const core = machtileStationCmdCore;
   if (!core || !core.COMMAND_TYPES.includes(type)) return;
@@ -18356,8 +18467,8 @@ async function machtileStationCmdRunSubmission(options) {
   if (commandType === "close" && recordFields?.finishCloseReportCommandUuid) machtileFinishOverlaySet("pending");
   if (closeKey) machtileStationCmd.submittingClose.add(closeKey);
   try {
-  // 按暫停的那張要留在卡片上：同台還掛別張時，重新整理後不可以自己換成別張
-  if (["stop", "stop_report"].includes(commandType) && fields?.orderNo) machtileStickyPickWrite(machineCode, { orderNo: fields.orderNo, step: fields.step ?? null,
+  // 按暫停的那張要留在卡片上：同台還掛別張時，重新整理後不可以自己換成別張（重送不算重新選）
+  if (attemptNumber === 1 && ["stop", "stop_report"].includes(commandType) && fields?.orderNo) machtileStickyPickWrite(machineCode, { orderNo: fields.orderNo, step: fields.step ?? null,
     processId: (machtileCardOrderForMachine(machineCode)?.id === fields.orderNo && machtileCardOrderForMachine(machineCode)?.processId) || null });
   const payload = payloadOverride || core.submitPayload({ commandUuid, commandType, machineCode, ...fields });
   const controller = typeof AbortController === "function" ? new AbortController() : null;
@@ -18405,6 +18516,10 @@ async function machtileStationCmdRunSubmission(options) {
     machtileStationCmdRerender();
     return { ok: false, error, info, payload, row };
   }
+  if (fields?.orderNo && machtileStickyPickEnabled(machineCode)) {
+    const own = machtileStickyOrders(machineCode).find((order) => String(order.id) === String(fields.orderNo) && Number(order.stationStep) === Number(fields.step));
+    if (own) machtileStickyNoteOwn(machineCode, machtileCardActiveCore.orderKey(own), [row?.requested_at, row?.applied_at]);
+  }
   const acceptedResult = onAccepted ? await onAccepted({ row, previousRecord }) : null;
   const now = Date.now();
   const offset = attemptNumber === 1 && row
@@ -18438,6 +18553,12 @@ async function machtileStationCmdRunSubmission(options) {
 async function machtileStationCmdSubmit() {
   const sheet = machtileStationCmd.sheet;
   if (!machtileStationCmdCanSubmit(sheet)) return;
+  // 視窗開著時別台動了別張、或已改選別張 → 不送；重送（同一個編號）照舊送原本那張
+  if (!sheet.attempts && !sheet.isRetry && machtileStickyPickEnabled(sheet.code)) {
+    const changed = machtileStickyPickBlockMessage(sheet.code)
+      || (sheet.order && machtileStickyCardKey(sheet.code) !== machtileCardActiveCore.orderKey(sheet.order) ? machtileTranslate("sticky_pick_command_changed") : "");
+    if (changed) { showToast(changed, "error"); return; }
+  }
   if (sheet.type === "stop" && sheet.overtimeAnswer == null) {
     const answer = machtileOvertimeAnswer();
     if (answer === undefined) return;
@@ -18516,6 +18637,7 @@ function machtileStationCmdFinish(code, view) {
   if (["stop", "stop_report"].includes(record.commandType) && view?.phase === "applied") state.localStationStartRows.push({ machine_code: code,
     command_type: record.commandType, status: "applied", expected_order_no: record.orderNo, expected_index_sn: record.step, applied_at: new Date().toISOString() });
   if (view?.phase === "applied") machtilePickStartNoteApplied(code, record);
+  if (view?.phase === "applied" && record.commandType === "close") machtileStickyPickClosed(code, record.orderNo, record.step);
   const stopDraft = record.commandType === "stop_report" ? machtileTakeoverStopDrafts.get(record.commandUuid) : null;
   if (record.commandType === "stop_report") machtileTakeoverStopDrafts.delete(record.commandUuid);
   if (record.commandType === "stop_report" && view?.phase === "applied" && stopDraft) {
@@ -20163,9 +20285,10 @@ function machtileReturnClaimBlockMessage(code) {
 
 // 批次報工送出前：要送的機台裡有退回還鎖著的 → 整批不送，紅字說是哪一台、為什麼。回 true＝已擋下。
 function machtileReturnClaimBatchBlock(codes) {
-  const code = (Array.isArray(codes) ? codes : []).find((item) => machtileReturnClaimBlockMessage(item));
+  const messageOf = (item) => machtileReturnClaimBlockMessage(item) || machtileStickyPickBlockMessage(item);
+  const code = (Array.isArray(codes) ? codes : []).find((item) => messageOf(item));
   if (!code) return false;
-  machtileBatchState.formError = `${code}：${machtileReturnClaimBlockMessage(code)}`;
+  machtileBatchState.formError = `${code}：${messageOf(code)}`;
   machtileRenderBatchReport();
   showToast(machtileBatchState.formError);
   return true;
@@ -21173,7 +21296,7 @@ function renderMachineCard(machine) {
         ${machtileCardFooterStatus(order, machine)}
         <div class="machine-tile-actions">
           ${reportAction}${machtileInspectionLinkMarkup(machine, order)}${stationCmd.buttons}${finishAction}
-          ${isHmc ? `<a class="machine-hmc-report-link" data-no-detail href="${escapeHtml(hmcUrl)}">多盤多工件每日盤點</a>` : ""}
+          ${isHmc && !machine.cardPickMissing ? `<a class="machine-hmc-report-link" data-no-detail href="${escapeHtml(hmcUrl)}">多盤多工件每日盤點</a>` : ""}
         </div>
       </footer>
     </article>
@@ -27694,7 +27817,7 @@ function openReport(orderId, options = {}) {
   document.body.classList.remove("finish-sheet-mode");
   resetReportFileInputs();
   const machineName = options.machine || "";
-  if (machineName && machtileStickyPickMissing(machineName)) { showToast(`${machineName}：${machtileTranslate("sticky_pick_missing")}`, "error"); return; }
+  if (machineName && machtileStickyPickMissing(machineName)) { showToast(machtileStickyPickBlockMessage(machineName), "error"); return; }
   // 只帶機台（機台 QR）→ 預設＝卡片目前顯示的那張（這台最近有活動的單），不再是清單裡交期最早的那張
   if (!orderId && machineName) orderId = machtileCardOrderForMachine(machineName)?.id || "";
   activeReportReturnDetailOrderId = options.returnDetailOrderId || "";
@@ -27718,6 +27841,8 @@ function openReport(orderId, options = {}) {
     return;
   }
   const reportMachine = order?.machine || machineName;
+  if (machtileStickyPickMissing(reportMachine)) { showToast(machtileStickyPickBlockMessage(reportMachine), "error"); return; }
+  machtileStickyReportOpenKey = machtileStickyCardKey(reportMachine);
   machtileStationCmdSyncReportTabs(reportMachine);
   const requestedType = options.reportType || "workStart";
   const availableType = machtileStationCmdCore
@@ -30365,6 +30490,8 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
     machtileRenderStationReportSurfaces();
   };
   if (machtileReturnClaimBlockMessage(code)) { block(machtileReturnClaimBlockMessage(code)); return; }
+  const stickyBlock = options.batch ? machtileStickyPickBlockMessage(code) : machtileStickyReportSheetBlock(code);
+  if (stickyBlock) { block(stickyBlock); return; }
   if (!core) { block("智慧報工尚未載入，請重新整理後再試。"); return; }
   if (!context) { block("智慧報工缺少舊 MES 對照資料，本次未送出；請重新整理或通知主管。"); return; }
   if (machtileStationReportFlowBusy(flow)) { block(machtileTranslate("station_report_busy_feedback")); return; }
@@ -30662,6 +30789,8 @@ async function machtileStationReportSubmitFinalRun(code, options = {}) {
   if (!flow.preview) return;
   machtileClaimReportSheet(flow, options.batch === true);
   if (machtileReturnClaimBlockMessage(code)) { flow.error = machtileReturnClaimBlockMessage(code); machtileRenderStationReportSurfaces(); return; }
+  const stickyBlock = options.batch ? machtileStickyPickBlockMessage(code) : machtileStickyReportSheetBlock(code);
+  if (stickyBlock) { flow.error = stickyBlock; machtileRenderStationReportSurfaces(); return; }
   let snapshot;
   try { snapshot = core.buildClientGuardSnapshot(flow.preview, machtileStationReportOptions()); }
   catch (error) { flow.error = error.message; machtileRenderStationReportSurfaces(); return; }
@@ -31211,12 +31340,12 @@ function machtileBatchCandidates(code) {
 function machtileBatchSelectedOrder(code) {
   const candidates = machtileBatchCandidates(code);
   const row = machtileBatchRow(code);
+  if (machtileStickyPickMissing(code)) return null;   // 還沒選好現在做哪張：不拿別張當預設，也不沿用這一列之前選的
   if (row.processId) {
     const chosen = candidates.find((o) => o.processId === row.processId);
     if (chosen) return chosen;
   }
   // 預設＝卡片目前顯示的那張（這台最近有活動的單）；不在候選清單裡才用候選第一張（原本的規則）
-  if (machtileStickyPickMissing(code)) return null;   // 手動選的那張不在了：不拿別張當預設，等人重選
   const cardOrder = machtileCardOrderForMachine(code);
   if (machtileCardActiveCore) return machtileCardActiveCore.defaultCandidate(candidates, cardOrder);
   return candidates[0] || null;
@@ -31273,6 +31402,7 @@ async function machtileLoadBatchReport(groupKey) {
 function machtileBatchCommandChoice(code, type = machtileBatchState.commandType) {
   const order = machtileBatchSelectedOrder(code);
   const base = machtileBatchCore().batchCommandChoice(type, machtileBatchState.stationShiftByMachine.get(code), Boolean(order));
+  if (machtileStickyPickMissing(code)) return { eligible: false, checked: false, reason: machtileStickyPickBlockMessage(code) };
   if (!base.eligible) return base;
   if (machtileReturnClaimBlockMessage(code)) return { eligible: false, checked: false, reason: machtileReturnClaimBlockMessage(code) };
   const pending = machtileStationCmd.pending[code];
@@ -31498,7 +31628,7 @@ function machtileRenderBatchReport() {
     const rawProgress = order ? machtileBatchState.progressByProcess.get(String(order.processId)) || null : null;
     const progress = rawProgress && !rawProgress.fallback ? core.displayProgress(rawProgress) : null;
     const orderCell = !order && candidates.length && machtileStickyPickMissing(code)
-      ? `<select class="batch-order-select is-missing" data-batch-order="${code}" aria-label="${escapeHtml(machtileTranslate("batch_order_aria", { code }))}"${busy ? " disabled" : ""}><option value="" selected>${escapeHtml(machtileTranslate("sticky_pick_missing"))}</option>${candidates.map((o) => `<option value="${escapeHtml(o.processId)}">${escapeHtml(o.id)}・${escapeHtml(o.process)}</option>`).join("")}</select>`
+      ? `<select class="batch-order-select is-missing" data-batch-order="${code}" aria-label="${escapeHtml(machtileTranslate("batch_order_aria", { code }))}"${busy ? " disabled" : ""}><option value="" selected>${escapeHtml(machtileTranslate("sticky_pick_batch"))}</option>${candidates.map((o) => `<option value="${escapeHtml(o.processId)}">${escapeHtml(o.id)}・${escapeHtml(o.process)}</option>`).join("")}</select>`
       : !order
       ? `<span class="batch-muted">${escapeHtml(machtileTranslate("batch_no_dispatch"))}</span>`
       : candidates.length > 1
@@ -31748,6 +31878,7 @@ async function machtileSubmitBatchReportInner() {
   const checks = models.map((m) => ({ model: m, v: core.validateRow(m) }));
   checks.forEach(({ model, v }) => {
     const row = machtileBatchRow(model.machineCode);
+    if (v.error && !model.order) v.error = machtileStickyPickBlockMessage(model.machineCode) || v.error;   // 有派工、只是還沒選：不說「沒有派工」
     row.error = v.error;
     if (v.error) row.result = null;
   });
@@ -32059,8 +32190,8 @@ function machtileHandleBatchInput(event) {
   if (t.dataset.batchOperator) row.operatorId = t.value;
   if (t.dataset.batchOrder) {
     row.processId = t.value; row.current = ""; row.legacyGood = null;
-    // 記住的那張不在了 → 在批次頁重選也算選好，卡片跟著用這張
-    if (t.value && machtileStickyPickMissing(code)) {
+    // 在批次頁選也算選好，卡片跟著用這張
+    if (t.value && machtileStickyPickEnabled(code)) {
       machtileStickyPickSetOrder(code, machtileBatchCandidates(code).find((order) => order.processId === t.value));
       deriveMachines(); renderWorkOrders();
     }
@@ -32184,6 +32315,7 @@ async function submitReport(completed, defects, remark, reportType, options = {}
   if (state.source !== "supabase" || !order?.processId || !isUuid(order.workOrderId)) {
     return { wroteCloud: false, uploaded: 0, uploadFailed: 0 };
   }
+  machtileStickyNoteOwn(order.machine, String(order.processId));
 
   const reportPayload = options.reportPayload || buildReportPayload(reportType);
   const basePayload = {
@@ -33012,6 +33144,7 @@ function bindEvents() {
       return;
     }
     if (machtileReturnClaimBlockMessage(selectedOrder.machine)) { machtileShowReportSubmitError(machtileReturnClaimBlockMessage(selectedOrder.machine)); return; }
+    if (machtileStickyReportSheetBlock(selectedOrder.machine)) { machtileShowReportSubmitError(machtileStickyReportSheetBlock(selectedOrder.machine)); return; }
     // 退回洞：這台不准走舊路（field_report_upsert），而且現在也走不了智慧報工 → 先講清楚，什麼都不問、不送。
     const smartRouteOpen = machtileSingleStationReportAllowlisted(selectedOrder.machine)
       && (machtileBatchState.stationReportSettings.status !== "loaded"

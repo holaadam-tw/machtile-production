@@ -196,5 +196,21 @@ eq("剛接的單（不知道次）→ 同單號", sp({ orderNo: "WO-A", step: nu
 eq("剛接下一道：不認剛關掉的那一道", [sp({ orderNo: "WO-B", step: null, notStep: 2 }), sp({ orderNo: "WO-A", step: null, notStep: 2 })], ["p3", null]);
 eq("沒記過 → null", [sp(null), sp({})], [null, null]);
 
+console.log("== touchOf／stickyPickExpired（記住的單什麼時候作廢）==");
+const H = 3600000, t0 = Date.parse("2026-12-21T01:00:00Z");
+const xp = (pin, opt = {}, list = [{ id: "WO-A", processId: "a" }, { id: "WO-B", processId: "b" }]) => c.stickyPickExpired(list, pin, list[0], {
+  touch: (order) => ({ ms: (opt.touch || {})[order.processId] || 0, kind: "report" }), queuedKey: opt.queued, today: opt.today, pinDay: opt.pinDay })?.reason || null;
+const P = { orderNo: "WO-A", at: t0, seen: { a: 0, b: t0 - H }, own: {}, queueKey: "a" };
+eq("報工、開工、開工指令取最新；不看舊 MES", [c.touchOf({ lastReportAt: t0, actualStartAt: t0 - 1, legacyUpdatedAt: t0 + H }), c.touchOf({ lastReportAt: t0 }, t0 + 5), c.touchOf(null)], [{ ms: t0, kind: "report" }, { ms: t0 + 5, kind: "start" }, { ms: 0, kind: "report" }]);
+eq("沒變 → 算數", xp(P, { touch: { b: t0 - H }, queued: "a", today: "d", pinDay: "d" }), null);
+eq("別張有新報工（就算時間早於平板時鐘）", xp(P, { touch: { b: t0 - H + 1 } }), "activity");
+eq("只有自己這張有新報工 → 算數", xp(P, { touch: { a: t0 + H, b: t0 - H } }), null);
+eq("選單前這台自己送的，晚一步讀回來 → 算數；隔久了 → 作廢", [xp({ ...P, own: { b: [t0 - 1000] } }, { touch: { b: t0 - 500 } }), xp({ ...P, own: { b: [t0 - 1000] } }, { touch: { b: t0 + 10 * 60000 } })], [null, "activity"]);
+eq("選的時候還沒掛上的單：選之前的舊活動不算", [xp({ ...P, seen: { a: 0 } }, { touch: { b: t0 - 1 } }), xp({ ...P, seen: { a: 0 } }, { touch: { b: t0 + 1 } })], [null, "activity"]);
+eq("生管改排第一；改成就是這張不問；沒排程不問", [xp(P, { queued: "b" }), xp({ ...P, queueKey: "b" }, { queued: "a" }), xp(P, {})], ["queue", null, null]);
+eq("跨日", xp(P, { today: "2026-12-22", pinDay: "2026-12-21" }), "day");
+eq("作廢過就一直作廢", xp({ ...P, stale: { reason: "activity" } }), "activity");
+eq("只掛一張都不問", xp({ ...P, stale: { reason: "day" } }, { queued: "z", today: "x", pinDay: "y" }, [{ id: "WO-A", processId: "a" }]), null);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

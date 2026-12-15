@@ -13364,9 +13364,10 @@ body.tv-mode .p0-safe-mode-banner { display: none !important; }
 .wo-step-row:last-child { border-bottom: 0; }
 @media (max-width: 600px) { .wo-step-row { grid-template-columns: 40px 1fr; } .wo-step-row span:nth-child(n+3) { grid-column: 2; } }
 .card-pick-missing { display: grid; gap: 6px; padding: 10px; border: 2px solid #d92d20; border-radius: var(--radius); background: var(--red-soft); white-space: normal; }
-.card-pick-missing > strong { color: #b42318; font-size: 17px; }
-.card-pick-missing > p { margin: 0; color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+.card-pick-missing > strong { color: #b42318; font-size: 22px; line-height: 1.35; overflow-wrap: anywhere; }
+.card-pick-missing > p { margin: 0; color: var(--text); font-size: 15px; overflow-wrap: anywhere; }
 .card-pick-missing .card-order-list { padding: 0; }
+.machine-tile-card:has(.card-pick-missing) .machine-metrics { display: none; }
 .card-pick-missing .card-order-pick { min-height: 44px; }
 .card-pick-other-user { margin: 0 0 8px; padding: 8px 10px; border-radius: var(--radius); background: var(--amber-soft); color: #7a4b00; font-size: 13px; font-weight: 800; }
 .batch-order-select.is-missing { border-color: #d92d20; color: #b42318; }

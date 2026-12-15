@@ -125,6 +125,40 @@
     return exact[0] || null;
   }
 
+  // 這張單最近一次「有人在 APP 動過」：報工、開工（含開工指令）。不看舊 MES 結算時間（會常常誤跳）。
+  function touchOf(activity, startedAt) {
+    const report = toMs(activity?.lastReportAt) || 0;
+    const start = Math.max(toMs(activity?.actualStartAt) || 0, toMs(startedAt) || 0);
+    return report >= start ? { ms: report, kind: "report" } : { ms: start, kind: "start" };
+  }
+
+  // 記住的單還算不算數。回傳 null＝算數；否則 { reason, otherKey?, kind? }，呼叫端要請人重選，不可以自動換。
+  //   activity：選單之後，同台別張有新的報工／開工。比「選的當下看到的時間」，不拿平板時鐘跟伺服器時間比；
+  //             pin.own＝選單前這台平板自己送的（資料晚一步才讀回來），不算別人動過。
+  //   queue：生管把別張改排到第一。  day：已換一天。只掛一張時都不問。
+  const OWN_WRITE_MS = 3 * 60 * 1000;
+  function stickyPickExpired(orders, pin, pinnedOrder, { touch, queuedKey = "", today = "", pinDay = "" } = {}) {
+    const list = (Array.isArray(orders) ? orders : []).filter(Boolean);
+    if (!pin || !pinnedOrder || list.length < 2) return null;
+    if (pin.stale?.reason) return pin.stale;
+    const pinnedKey = orderKey(pinnedOrder);
+    const seen = pin.seen || {};
+    let newest = null;
+    list.forEach((order) => {
+      const key = orderKey(order);
+      if (key === pinnedKey) return;
+      const latest = touch(order);
+      const base = Object.prototype.hasOwnProperty.call(seen, key) ? Number(seen[key]) || 0 : Number(pin.at) || 0;
+      if (!latest || latest.ms <= base) return;
+      if ((pin.own?.[key] || []).some((ms) => Math.abs(latest.ms - ms) <= OWN_WRITE_MS)) return;
+      if (!newest || latest.ms > newest.ms) newest = { ...latest, key };
+    });
+    if (newest) return { reason: "activity", otherKey: newest.key, kind: newest.kind };
+    if (queuedKey && queuedKey !== pinnedKey && queuedKey !== (pin.queueKey || "")) return { reason: "queue", otherKey: queuedKey };
+    if (today && pinDay && today !== pinDay) return { reason: "day" };
+    return null;
+  }
+
   function moreOrdersLabel(others) {
     const n = Math.max(0, Math.floor(Number(others) || 0));
     return n > 0 ? `這台還掛 ${n} 張` : "";
@@ -214,7 +248,7 @@
 
   return {
     SOURCES, SOURCE_LABEL, SOURCE_SHORT, relativeActivityText,
-    orderKey, latestActivity, legacyUpdatedAtFor, rankOrders, pickActiveOrder, resolveStickyPick, moreOrdersLabel, defaultCandidate,
+    orderKey, latestActivity, legacyUpdatedAtFor, rankOrders, pickActiveOrder, resolveStickyPick, touchOf, stickyPickExpired, moreOrdersLabel, defaultCandidate,
     isCardCandidate, overQtyInfo, overQtyLabel, overQtyReportWarning,
   };
 });

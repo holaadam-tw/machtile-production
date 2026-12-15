@@ -54,6 +54,18 @@
       sticky_pick_missing_detail: "原本選的是 {{order}} 第 {{step}} 道，可能已完工、換道次或暫停。選好下面一張才可以報工。",
       sticky_pick_unread: "工單清單還沒讀到，請稍候或按重新整理",
       sticky_pick_choose: "選這張",
+      sticky_pick_first: "這台掛了 {{count}} 張單，請先選現在做哪張",
+      sticky_pick_other_reported: "{{order}} 是 {{at}} 選的，之後 {{other}} 有報工，現在做哪張？",
+      sticky_pick_other_started: "{{order}} 是 {{at}} 選的，之後 {{other}} 有開工，現在做哪張？",
+      sticky_pick_queue_changed: "{{order}} 是 {{at}} 選的，生管已把 {{other}} 改排第一，現在做哪張？",
+      sticky_pick_new_day: "{{order}} 是 {{at}} 選的，已經換一天，今天做哪張？",
+      sticky_pick_rule: "選好之前，報工、開工、停工、完工都不能按。",
+      sticky_pick_checking: "正在確認這台現在做哪張，請稍候",
+      sticky_pick_block: "{{machine}} 還沒選好現在做哪張單，沒有送出。請先到機台卡片選一張。",
+      sticky_pick_report_changed: "這台已改選別張（{{order}}），這張報工沒有送出。請關掉，從機台卡片重新打開。",
+      sticky_pick_command_changed: "這台已改選別張，沒有送出。請關掉，從機台卡片重新按。",
+      sticky_pick_batch: "請先選現在做哪張",
+      sticky_pick_note: "選好的單會留在這台平板；別張有新的報工、生管改排或換一天，會請你再選一次。",
       sticky_pick_other_user: "這張是上一位登入的人選的；要做別張請在下面切換。",
       report_sheet_left_not_sent: "{{machine}} 的 {{order}} 這筆沒有送出，請回 {{machine}} 再按一次送出。",
       report_entry_changed_resend: "數字改過了，請再確認後送出。",
@@ -1365,6 +1377,18 @@
       sticky_pick_missing_detail: "Đơn đã chọn là {{order}} công đoạn {{step}}, có thể đã hoàn thành, đổi công đoạn hoặc tạm dừng. Hãy chọn một đơn bên dưới rồi mới báo cáo.", // _draft
       sticky_pick_unread: "Chưa đọc được danh sách đơn, vui lòng chờ hoặc tải lại", // _draft
       sticky_pick_choose: "Chọn đơn này", // _draft
+      sticky_pick_first: "Máy này có {{count}} đơn, hãy chọn đơn đang làm", // _draft
+      sticky_pick_other_reported: "{{order}} được chọn lúc {{at}}, sau đó {{other}} đã có báo công. Hiện đang làm đơn nào?", // _draft
+      sticky_pick_other_started: "{{order}} được chọn lúc {{at}}, sau đó {{other}} đã bắt đầu. Hiện đang làm đơn nào?", // _draft
+      sticky_pick_queue_changed: "{{order}} được chọn lúc {{at}}, kế hoạch đã xếp {{other}} lên đầu. Hiện đang làm đơn nào?", // _draft
+      sticky_pick_new_day: "{{order}} được chọn lúc {{at}}, đã sang ngày mới. Hôm nay làm đơn nào?", // _draft
+      sticky_pick_rule: "Chưa chọn thì chưa thể báo công, bắt đầu, dừng hoặc hoàn thành.", // _draft
+      sticky_pick_checking: "Đang kiểm tra máy này làm đơn nào, vui lòng chờ", // _draft
+      sticky_pick_block: "{{machine}} chưa chọn đơn đang làm nên chưa gửi. Hãy chọn một đơn trên thẻ máy.", // _draft
+      sticky_pick_report_changed: "Máy này đã đổi sang đơn khác ({{order}}), báo công này chưa gửi. Hãy đóng và mở lại từ thẻ máy.", // _draft
+      sticky_pick_command_changed: "Máy này đã đổi sang đơn khác nên chưa gửi. Hãy đóng và bấm lại từ thẻ máy.", // _draft
+      sticky_pick_batch: "Hãy chọn đơn đang làm", // _draft
+      sticky_pick_note: "Đơn đã chọn được giữ trên máy tính bảng này; khi đơn khác có báo công mới, kế hoạch đổi thứ tự hoặc sang ngày mới, bạn sẽ được hỏi lại.", // _draft
       sticky_pick_other_user: "Đơn này do người đăng nhập trước chọn; nếu làm đơn khác, hãy chuyển ở bên dưới.", // _draft
       report_sheet_left_not_sent: "Lần báo của {{machine}}, đơn {{order}} chưa được gửi; hãy quay lại {{machine}} và bấm gửi lại.", // _draft
       report_entry_changed_resend: "Số đã được sửa; hãy kiểm tra lại rồi gửi.", // _draft
