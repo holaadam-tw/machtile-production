@@ -13708,6 +13708,7 @@ body.hide-admin-menu .mobile-tabs { grid-auto-flow: column; grid-auto-columns: 1
 .outsource-receipt-actions { display: grid; grid-template-columns: 1fr 1.5fr; gap: 14px; margin-top: 24px; }
 .outsource-receipt-actions button { min-height: 64px; font-size: 1.05rem; font-weight: 800; }
 @media (max-width: 560px) { .outsource-receipt-dialog-backdrop { padding: 12px; } .outsource-receipt-actions { grid-template-columns: 1fr; } }
+#reportForm.is-entry-locked .stepper, #reportForm.is-entry-locked #simpleReportOperator, #reportForm.is-entry-locked #simpleReportDefectToggle { opacity: 0.55; } /* 送出中：欄位鎖住 */
 /* 單台報工簡化（owner 2026-10-31「單台報工簡化 照圖做」）：只在作業員報工畫面（#reportForm.is-simple-report）生效 */
 #reportForm.is-simple-report [data-report-section="noon"],
 #reportForm.is-simple-report #reportQtyHelp,

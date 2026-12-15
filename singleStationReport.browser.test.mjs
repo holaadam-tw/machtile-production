@@ -1357,6 +1357,79 @@ for (const wait of [300, 900]) {
   await quick.close();
 }
 
+// r3-1 背景預覽在路上時按送出、又想改數字：欄位鎖住並顯示「送出中」，一次按完，送的是按下當時的數字
+const lockNum = await openOneTap();
+reportProgressDelayMs = 700;
+await lockNum.locator("#completedQty").fill("958");
+await lockNum.waitForTimeout(900);
+assert.equal(await lockNum.evaluate(() => machtileBackgroundPreview.inFlight), true, "r3-1 background preview is on its way");
+tapAt = calls.commands.length;
+await lockNum.evaluate(() => document.getElementById("reportForm").requestSubmit());
+assert.equal(await lockNum.locator("#completedQty").evaluate((el) => el.readOnly), true, "r3-1 number locked at once");
+await lockNum.locator("#completedQty").focus();
+await lockNum.keyboard.type("77");
+await lockNum.evaluate(() => { const b = document.querySelector('.stepper button[data-step="completedQty"][data-delta="1"]').getBoundingClientRect(); window.__hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.dataset?.step || ""; });
+assert.equal(await lockNum.evaluate(() => window.__hit), "", "r3-1 +/- cannot be tapped");
+assert.equal(await lockNum.locator("#completedQty").inputValue(), "958");
+assert.match(await lockNum.locator("#reportForm .submit-report").innerText(), /送出中/);
+await lockNum.screenshot({ path: path.join(receiptShots, "11-sending-locked.png") });
+await lockNum.waitForSelector(receiptBox, { timeout: 8000 });
+await lockNum.locator("[data-outsource-receipt-confirm]").click();
+await doneBanner(lockNum);
+reportProgressDelayMs = 0;
+assert.deepEqual(calls.commands.slice(tapAt).filter(c => !c.p_preview).map(c => c.p_good_qty), [38], "r3-1 one press, one final, the number on screen");
+await lockNum.close();
+
+// r3-2 跳框期間數字被改（觸控碰不到，用程式改）→ 0 筆送出、白話請再確認；再按一次送新數字
+const edited = await openOneTap();
+await edited.locator("#completedQty").fill("958");
+await edited.waitForTimeout(1600);
+await edited.locator("#reportForm .submit-report").click();
+await edited.waitForSelector(receiptBox, { timeout: 5000 });
+tapAt = calls.commands.length;
+await edited.evaluate(() => { const q = document.getElementById("completedQty"); q.value = "960"; q.dispatchEvent(new Event("input", { bubbles: true })); });
+await edited.locator("[data-outsource-receipt-confirm]").click();
+await edited.waitForFunction(() => document.querySelector("[data-simple-report-status]")?.textContent.includes("數字改過了，請再確認後送出"), null, { timeout: 5000 });
+assert.doesNotMatch(await edited.locator("#reportForm").innerText(), /上一筆還沒確認/);
+assert.equal(calls.commands.length, tapAt, "r3-2 nothing sent");
+assert.equal(await edited.locator("#completedQty").evaluate((el) => el.readOnly), false, "r3-2 unlocked again");
+await edited.screenshot({ path: path.join(receiptShots, "12-number-changed.png") });
+await edited.locator("#reportForm .submit-report").click();
+await edited.waitForSelector(receiptBox, { timeout: 5000 });
+await edited.locator("[data-outsource-receipt-confirm]").click();
+await doneBanner(edited);
+assert.deepEqual(calls.commands.slice(tapAt).filter(c => !c.p_preview).map(c => c.p_good_qty), [40], "r3-2 second press sends the new number once");
+await edited.close();
+
+// r3-3 關報工畫面 → 收貨框一起關、0 筆；預覽還在等時關掉 → 之後也不會冒出框；別頁（批次／組裝）的框不受影響
+for (const early of [false, true]) {
+  const shut = await openOneTap();
+  await shut.locator("#completedQty").fill("958");
+  await shut.waitForTimeout(1600);
+  tapAt = calls.commands.length;
+  if (early) reportProgressDelayMs = 700;
+  await shut.locator("#reportForm .submit-report").click();
+  if (early) await shut.waitForTimeout(150); else await shut.waitForSelector(receiptBox, { timeout: 5000 });
+  await shut.evaluate(() => closeReport());
+  assert.equal(await shut.locator(receiptBox).count(), 0, "r3-3 dialog closes with the sheet");
+  await shut.waitForTimeout(early ? 3500 : 1000);
+  reportProgressDelayMs = 0;
+  assert.equal(await shut.locator(receiptBox).count(), 0, "r3-3 no dialog pops up after the sheet is closed");
+  assert.equal(calls.commands.slice(tapAt).filter(c => !c.p_preview || c.p_previous_outsource_receipt_qty).length, 0, "r3-3 nothing received or reported");
+  assert.equal(await shut.evaluate(() => machtileSimpleReportSubmitInFlight || machtileSimpleReportPrimaryInFlight || document.getElementById("completedQty").readOnly), false);
+  if (!early) {
+    const kept = await shut.evaluate(() => {
+      void machtileAskOutsourceReceipt({ receiptMode: "material_confirm", receiptRequiredQty: 5, doc4Numbers: [], receiptSteps: [] });
+      closeReport();
+      const still = document.querySelectorAll("#machtileOutsourceReceiptDialog").length;
+      document.querySelector("[data-outsource-receipt-cancel]").click();
+      return still;
+    });
+    assert.equal(kept, 1, "r3-3 another page's dialog is not closed by closeReport");
+  }
+  await shut.close();
+}
+
 // (7) 帶收貨的預覽沒回覆（20 秒逾時）→ 再按一次沿用同一個 command_uuid，然後只送一筆正式報工、不再問一次
 const slow = await openOneTap();
 await slow.locator("#completedQty").fill("958");
