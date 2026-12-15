@@ -29655,7 +29655,10 @@ function machtileSimpleReportStatus(flow, card) {
     if (card.missingDoc4Defer) {
       return { tone: "warning", text: machtileTranslate("missing_doc4_defer_message", { step: machtileMissingDoc4Step(card) }) };
     }
-    return { tone: "warning", text: machtileTranslate(core.operatorMessageKey(card.guardCode || card.code, true)) };
+    const orderQtyAck = core.orderQtyAckPrompt?.(flow.result);
+    return { tone: "warning", text: orderQtyAck
+      ? machtileTranslate("station_report_over_order_detail", orderQtyAck)
+      : machtileTranslate(core.operatorMessageKey(card.guardCode || card.code, true)) };
   }
   if (["preview-blocked", "preview-invalid", "hard", "rejected", "blocked"].includes(card.kind)) {
     const limit = machtileSimpleReportQtyLimit(flow);
@@ -29716,6 +29719,9 @@ function machtileRenderSimpleStationReportPanel(code, order, row) {
   if (prevStepBlock) parts.push(prevStepBlock);
   if (card?.kind === "preview-soft" && card.missingDoc4Defer && flow.phase === "previewed") {
     parts.push(`<button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(machtileTranslate("missing_doc4_defer_cancel"))}</button>`);
+  }
+  if (card?.kind === "preview-soft" && card.guardCode === "EXCEEDS_ORDER_QTY" && flow.phase === "previewed") {
+    parts.push(`<button type="button" class="secondary-action station-report-action station-report-over-order-edit" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_back_edit_qty"))}</button>`);
   }
   const admin = machtileSingleReportAdminView();
   if (admin) {
@@ -29897,7 +29903,7 @@ function machtileApplySimpleReportChromeRun() {
     const ack = card?.kind === "preview-soft" && flow.phase === "previewed" && !flow.error;
     const fixQty = !busy && !inFlight && machtileSimpleReportFixQtyMode(flow);
     submit.toggleAttribute("data-simple-report-fix-qty", fixQty);
-    machtileSetReportSubmitLabel(busy || inFlight ? "simple_report_sending_button" : ack && card?.missingDoc4Defer ? "missing_doc4_defer_confirm" : ack ? "simple_report_ack_submit" : fixQty ? "simple_report_fix_qty" : retry ? "simple_report_resubmit" : "submit_report");
+    machtileSetReportSubmitLabel(busy || inFlight ? "simple_report_sending_button" : ack && card?.missingDoc4Defer ? "missing_doc4_defer_confirm" : ack && card?.guardCode === "EXCEEDS_ORDER_QTY" ? "station_report_confirm_over_order" : ack ? "simple_report_ack_submit" : fixQty ? "simple_report_fix_qty" : retry ? "simple_report_resubmit" : "submit_report");
   }
 }
 
@@ -30269,6 +30275,10 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
   const reasonOptions = [`<option value="">${escapeHtml(machtileTranslate("station_report_select_defect_reason"))}</option>`, ...reasons.map((reason) =>
     `<option value="${escapeHtml(reason)}"${reason === row.failReasonCode ? " selected" : ""}>${escapeHtml(reason)}</option>`)].join("");
   const result = flow.result ? core.resultCard(flow.result, machtileStationReportOptions()) : null;
+  const orderQtyAck = result && ["preview-soft", "soft"].includes(result.kind)
+    ? core.orderQtyAckPrompt?.(flow.result) : null;
+  const orderQtyAckHtml = orderQtyAck
+    ? `<p class="station-report-order-qty-ack" data-order-qty-ack>${escapeHtml(machtileTranslate("station_report_over_order_detail", orderQtyAck))}</p>` : "";
   // Same sheet/card already shows 「這一道最多只能報 N 件」 → drop the old per-report hint (one number only).
   const qtyMaxShown = Boolean(result) && (simple
     ? Boolean(machtileSimpleReportStatus(flow, result)?.qtyMax)
@@ -30315,7 +30325,7 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
       const missingDoc4Copy = result.missingDoc4Defer
         ? `<p class="batch-notice" data-missing-doc4-defer-message>${escapeHtml(machtileTranslate("missing_doc4_defer_message", { step: missingDoc4Step }))}</p>` : "";
       resultHtml += snapshotReady
-        ? `${missingDoc4Copy}${confirmCard}<div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-station-report-preview-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}><span>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : machtileTranslate("station_report_hold_soft_confirm", { guard: result.guardLabel }))}</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : machtileTranslate("station_report_edit_repreview"))}</button></div>`
+        ? `${missingDoc4Copy}${orderQtyAckHtml}${confirmCard}<div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-station-report-preview-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}><span>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : result.guardCode === "EXCEEDS_ORDER_QTY" ? machtileTranslate("station_report_confirm_over_order") : machtileTranslate("station_report_hold_soft_confirm", { guard: result.guardLabel }))}</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : result.guardCode === "EXCEEDS_ORDER_QTY" ? machtileTranslate("station_report_back_edit_qty") : machtileTranslate("station_report_edit_repreview"))}</button></div>`
         : `<p class="batch-notice is-error" role="alert">${escapeHtml(machtileTranslate("station_report_soft_preview_incomplete"))}</p>`;
     } else if (result.kind === "preview-blocked" && machtileReceiptPreviewNote(flow)) {
       resultHtml = `<div class="station-report-result is-warning" role="status" data-receipt-preview-note><strong>${escapeHtml(machtileTranslate("outsource_receipt_preview_title"))}</strong><p>${escapeHtml(machtileReceiptPreviewNote(flow))}</p></div><div class="station-report-actions"><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_edit_repreview"))}</button></div>`;
@@ -30324,7 +30334,7 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
     } else if (result.kind === "soft") {
       const missingDoc4Copy = result.missingDoc4Defer
         ? `<p class="batch-notice" data-missing-doc4-defer-message>${escapeHtml(machtileTranslate("missing_doc4_defer_message", { step: machtileMissingDoc4Step(result) }))}</p>` : "";
-      resultHtml += `${missingDoc4Copy}<div class="station-report-actions"><button type="button" class="primary-action station-report-action" data-station-report-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : machtileTranslate("station_report_send_new_id"))}</button><button type="button" class="secondary-action station-report-action" data-station-report-cancel="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : machtileTranslate("cancel"))}</button></div>`;
+      resultHtml += `${missingDoc4Copy}${orderQtyAckHtml}<div class="station-report-actions"><button type="button" class="primary-action station-report-action" data-station-report-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : result.code === "EXCEEDS_ORDER_QTY" ? machtileTranslate("station_report_confirm_over_order") : machtileTranslate("station_report_send_new_id"))}</button><button type="button" class="secondary-action station-report-action" data-station-report-cancel="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : result.code === "EXCEEDS_ORDER_QTY" ? machtileTranslate("station_report_back_edit_qty") : machtileTranslate("cancel"))}</button></div>`;
     }
     if (flow.phase === "blocked" && flow.args) resultHtml += `<button type="button" class="secondary-action station-report-action" data-station-report-reconcile="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_query_original"))}</button>`;
     if (result.kind === "applied" || result.kind === "applied-late") resultHtml += `<button type="button" class="secondary-action station-report-action" data-station-report-new="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_next_clear"))}</button>`;

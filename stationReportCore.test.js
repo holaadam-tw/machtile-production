@@ -77,6 +77,20 @@ check("guard config must match the requested machine and exact enabled map", () 
   assert.equal(core.guardConfigReportEnabled(config, "A04"), true);
 });
 
+check("EXCEEDS_ORDER_QTY uses only Factory-returned quantities for the confirmation copy", () => {
+  const prompt = core.orderQtyAckPrompt({
+    guard_code: "EXCEEDS_ORDER_QTY",
+    order_qty: 1073,
+    done_c: 1073,
+    requested: 1,
+    over_order_qty: 1,
+  });
+  assert.deepEqual(prompt, { order: 1073, reported: 1073, requested: 1, over: 1 });
+  assert.deepEqual(core.orderQtyAckPrompt({ preview_result: { guard_code: "EXCEEDS_ORDER_QTY", order_qty: 1073, done_c: 1073, requested: 1, over_order_qty: 1 } }), prompt);
+  assert.equal(core.orderQtyAckPrompt({ guard_code: "EXCEEDS_ORDER_QTY", order_qty: 1073, done_c: 1073, requested: 1 }), null);
+  assert.equal(core.orderQtyAckPrompt({ guard_code: "QTY_EXCEEDS_AVAILABLE", order_qty: 1073, done_c: 1073, requested: 1, over_order_qty: 1 }), null);
+});
+
 check("rate check prioritizes Factory owner time, warns without blocking, and hides without timing", () => {
   const base = { startedAt: "2026-10-13T01:00:00.000Z", serverNow: "2026-10-13T01:10:00.000Z", reportedQty: 7 };
   const owner = core.rateReasonableness({ ...base, previewResult: { rate_check: { FWC_OwnerCycleSeconds: 100, iqr_cycle_seconds: 80 } }, fallbackSeconds: 50 });
