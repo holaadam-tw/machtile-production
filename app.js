@@ -12871,7 +12871,7 @@ function machtileRebindLatheStep(order) {
   const processId = String(order.processId);
   const found = [...(state.assignedCardOrders || []), ...(state.workOrders || [])].find((item) => item?.id === order.id && String(item.processId || "") === processId) || null;
   const open = Boolean(machtileReportSheetOpenToken) && Boolean(document.querySelector("#reportSheet.is-open, #finishSheet.is-open"));
-  machtileReportStaleProcessId = !found && open ? processId : "";
+  machtileReportStaleProcessId = !found && open && Array.isArray(state.assignedCardOrders) && !state.cardProcessError ? processId : "";   // 讀取失敗＝不知道在不在，不擋
   return found || (open ? order : null);
 }
 function machtileReportStaleMessage(order = selectedOrder) {
