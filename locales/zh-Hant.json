@@ -480,7 +480,7 @@
   "takeover_stop_total_less_than_done": "總數不能少於已報 {{done}} 件", "takeover_stop_fail_total_less_than_done": "不良總數不能少於已報 {{done}} 件",
   "takeover_stop_total_below_baseline": "機台數字比系統少，請確認是這張單的數字", "takeover_stop_fail_done_unknown": "暫時無法核對已報不良數，請稍後再按", "takeover_stop_fail_exceeds_added": "不良數比這次多出來的件數還多，請確認",
   "takeover_stop_progress_unavailable": "讀不到這一道的最新進度，請重新整理後再試", "takeover_stop_report_pending": "剛報的還在處理，請稍後再停工",
-  "takeover_stop_dup_question": "這個數量跟剛才報的很像，確定是另外做的嗎？", "takeover_stop_dup_confirm": "確定送出", "takeover_stop_dup_edit": "改數量", "takeover_stop_dup_ack_unsupported": "伺服器還不能接受「確定送出」，請按「改數量」重新填（沒有就填 0）或找生管",
+  "takeover_stop_dup_question": "這個數量跟剛才報的很像，確定是另外做的嗎？", "takeover_stop_dup_confirm": "確定送出", "takeover_stop_dup_edit": "改數量", "takeover_stop_ack_question": "{{reason}} 數量沒錯才確認停工。", "takeover_stop_ack_confirm": "數量沒錯，確認停工", "takeover_stop_ack_edit": "回去改數量", "takeover_stop_dup_ack_unsupported": "伺服器還不能接受「確定送出」，請按「改數量」重新填（沒有就填 0）或找生管", "takeover_stop_ack_unsupported": "雲端尚未更新，這次無法確認停工。請按「回去改數量」，或找生管協助；不要重複按確認。",
   "takeover_good_qty": "良品", "takeover_fail_qty": "不良", "takeover_reason": "停工原因",
   "takeover_allow_question": "允許其他機台接手？", "takeover_must_tap": "請親自按是或否", "takeover_note": "說明", "takeover_missing_required": "請完成紅框標示的必填問題",
   "start_qty_gap_warning": "機台顯示 {{machine}} 件、系統只記 {{reported}} 件，有 {{gap}} 件還沒報；停工或完工時填總數會自動補上",
