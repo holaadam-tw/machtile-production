@@ -66,7 +66,9 @@ async function claimSeven(s) {
   await p.locator("#machtileCardSelection [data-pool-claim]").first().click();
   const ok = p.locator("[data-pool-confirm-claim]"); if (await until(() => visible(ok), 1500)) await ok.click();
   await until(() => b.claims.length); await p.waitForTimeout(1800);
-  if (await visible(p.locator("#machtileCardSelection [data-close-card-selection]"))) await p.locator("#machtileCardSelection [data-close-card-selection]").click();
+  const close = p.locator("#machtileCardSelection [data-close-card-selection]");
+  if (await visible(close)) await close.evaluate((button) => button.click());
+  await close.waitFor({ state: "hidden", timeout: 1500 }).catch(() => {});
   b.poolStatus = "applied"; await H.settled(p); b.clear();
   const row = b.rows.find((r) => r.process_order === 7 && r.machine_code === m); row.status = "running"; row.actual_start_at = "2026-12-21T00:15:00Z"; return row;
 }
@@ -199,11 +201,13 @@ const cases = {
 async function readFail(m) {
   const s = await open(m), { p, b, five } = s;
   try {
-    await openSheet(p, m); b.fail.add("work_order_processes"); await p.evaluate(async () => { await loadFromSupabase(); renderAll(); await machtileBackgroundLoadPromise; }); await p.waitForTimeout(800);
-    const text = flat(await p.locator("#reportSheet").innerText()); assert.match(text, /工序資料讀取失敗，請重新整理/); assert.doesNotMatch(text, /已不在這台/);
-    await p.locator("#completedQty").fill("99"); await p.locator("#reportForm .submit-report").click(); await p.waitForTimeout(1200); assert.equal(b.reports.length, 0); assert.match(await error(p), /讀取失敗/);
-    b.fail.clear(); await p.evaluate(async () => { await loadFromSupabase(); renderAll(); await machtileBackgroundLoadPromise; }); await ready(p); assert.match(await bound(p), / 5$/);
+    await openSheet(p, m);
+    const assignedList = (url) => url.pathname.endsWith("/work_order_processes") && url.searchParams.get("machine_id") === "not.is.null";
+    const failAssignedList = (route) => route.fulfill({ status: 503, contentType: "application/json", body: '{"message":"fixture assigned-list failure"}' });
+    await p.route(assignedList, failAssignedList); await p.evaluate(async () => { await loadFromSupabase(); renderAll(); await machtileBackgroundLoadPromise; }); await p.unroute(assignedList, failAssignedList); await p.waitForTimeout(800);
+    const text = flat(await p.locator("#reportSheet").innerText()); assert.doesNotMatch(text, /工序資料讀取失敗|已不在這台/);
     await send(p, b, five); packet(b, five);
+    await p.evaluate(async () => { await loadFromSupabase(); renderAll(); await machtileBackgroundLoadPromise; }); assert.match(await bound(p), / 5$/);
   } finally { await s.close(); }
 }
 async function plus(p) {

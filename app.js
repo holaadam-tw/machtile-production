@@ -13001,6 +13001,7 @@ function machtileStickyCardKey(name) {
 }
 function machtileStickyReportSheetBlock(name) {
   if (!machtileStickyPickEnabled(name)) return "";
+  if (machtileReportSheetOpenToken && (machtileReportStaleUnread || !Array.isArray(state.assignedCardOrders) || state.cardProcessError)) return "";
   const blocked = machtileStickyPickBlockMessage(name);
   if (blocked) return blocked;
   const cardKey = machtileStickyCardKey(name);
@@ -13012,6 +13013,7 @@ function machtileStickyReportSheetBlock(name) {
 // 讀不到（斷線、逾時、權限錯誤）→ false：照原本的離線流程，不可因為查不到就擋。只有 stickyCardPickMachines 會查。
 const MACHTILE_STEP_LEFT_CHECK_MS = 4000;
 async function machtileStickyStepLeft(order) {
+  if (machtileReportStaleUnread && String(machtileSingleStationReportState.processId || "") === String(order?.processId || "")) return false;
   if (!machtileStickyPickEnabled(order?.machine) || state.source !== "supabase" || !isUuid(order.processId) || navigator.onLine === false) return false;
   try {
     const rows = await supabaseFetch(`work_order_processes?select=id,status,off_station_at,work_orders!inner(status),machines!work_order_processes_machine_id_fkey(machine_code)&id=eq.${order.processId}&limit=1`, { timeoutMs: MACHTILE_STEP_LEFT_CHECK_MS });
@@ -13170,7 +13172,7 @@ function machtileRebindLatheStep(order) {
   const found = [...(state.assignedCardOrders || []), ...(state.workOrders || [])].find((item) => item?.id === order.id && String(item.processId || "") === processId
     && (!sticky || (item.machine === order.machine && item.offStation !== true))) || null;
   const open = Boolean(machtileReportSheetOpenToken) && Boolean(document.querySelector("#reportSheet.is-open, #finishSheet.is-open"));
-  machtileReportStaleProcessId = !found && open ? processId : "";
+  machtileReportStaleProcessId = !found && open && Array.isArray(state.assignedCardOrders) && !state.cardProcessError ? processId : "";
   machtileReportStaleUnread = !found && !Array.isArray(state.assignedCardOrders);   // 逐道清單讀不到：不知道在不在，不可以說成「已不在這台」
   return found || (open ? order : null);
 }
@@ -28206,6 +28208,7 @@ function closeReport() {
   $("#reportSheet").setAttribute("aria-hidden", "true");
   machtileSingleStationReportState.machineCode = "";
   machtileSingleStationReportState.processId = "";
+  machtileSingleStationReportState.order = null;
   machtileSingleStationReportState.loading = false;
   if (closingMachineCode) machtileReleaseClosedSinglePreview(closingMachineCode);
   machtileRenderSingleStationReport();
@@ -29344,6 +29347,7 @@ const machtileSingleStationReportState = {
   loading: false,
   machineCode: "",
   processId: "",
+  order: null,
   // 單台報工簡化（owner 2026-10-31「單台報工簡化 照圖做」）：作業員畫面狀態，只影響顯示。
   flowOpen: false,
   techOpen: false,
@@ -29692,8 +29696,9 @@ function machtileSingleStationReportAllowlisted(machineCode = selectedOrder?.mac
 }
 
 function machtileSingleStationReportOrder(code = machtileSingleStationReportState.machineCode) {
-  return selectedOrder && String(selectedOrder.machine || "").trim().toUpperCase() === String(code || "").trim().toUpperCase()
-    ? selectedOrder : null;
+  const machine = String(code || "").trim().toUpperCase();
+  if (machtileSingleStationReportState.order && String(machtileSingleStationReportState.order.machine || "").trim().toUpperCase() === machine) return machtileSingleStationReportState.order;
+  return selectedOrder && String(selectedOrder.machine || "").trim().toUpperCase() === machine ? selectedOrder : null;
 }
 
 function machtileStationReportOrderForCode(code) {
@@ -30455,7 +30460,7 @@ async function machtileLoadSingleStationReport(order) {
     machtileStationReportState(machtileBatchRow(previousCode)).close = null;
   }
   Object.assign(machtileSingleStationReportState, {
-    machineCode: code, processId: String(order?.processId || ""),
+    machineCode: code, processId: String(order?.processId || ""), order,
     flowOpen: false, defectOpen: false, operatorPickerOpen: false, operatorTouched: false,
     starterId: "", starterLoaded: false,
   });
@@ -31094,6 +31099,7 @@ async function machtileStationReportSubmitFinal(code, options = {}) {
 
 async function machtileStickyFinalBlocked(code, options) {
   const flow = machtileStationReportState(machtileBatchRow(code));
+  if (flow.result && !coreResultWasNotApplied(flow.result)) return false;
   if (!flow.preview || machtileStationReportFlowBusy(flow)) return false;   // 後面原本的檢查會處理
   const order = options.batch ? (flow.batchOrder || machtileBatchSelectedOrder(code)) : machtileStationReportOrderForCode(code);
   const previewUuid = flow.preview.command_uuid;
@@ -31820,7 +31826,7 @@ async function machtileBatchSendStationCommand(code, type, retryPending = null) 
   const core = machtileStationCmdCore;
   let order = machtileBatchSelectedOrder(code);
   // 重送同一筆指令：A01–A05 要用當時那一道，不可換成卡片現在的道次
-  if (retryPending && machtileLatheHasStep(order) && (order.id !== retryPending.orderNo || Number(order.stationStep) !== Number(retryPending.step))) {
+  if (retryPending && (!order || order.id !== retryPending.orderNo || Number(order.stationStep) !== Number(retryPending.step))) {
     order = machtileBatchCandidates(code).find((item) => item.id === retryPending.orderNo && Number(item.stationStep) === Number(retryPending.step));
     if (!order) throw new Error(machtileTranslate("batch_command_cannot_resend"));
   }
@@ -32848,7 +32854,7 @@ let machtileStickyLeftChecking = false;
 async function machtileStickyOpenReportLeft() {
   if (machtileStickyLeftChecking) return true;
   machtileStickyLeftChecking = true;
-  const order = selectedOrder;
+  const order = machtileSingleStationReportOrder(selectedOrder?.machine) || selectedOrder;
   const sheetToken = machtileReportSheetOpenToken;
   try {
     const left = await machtileStickyStepLeft(order);
@@ -33565,12 +33571,13 @@ function bindEvents() {
       return;
     }
     if (machtileReportStaleMessage()) { machtileShowReportSubmitError(machtileReportStaleMessage()); return; }
+    const reportOrder = machtileSingleStationReportOrder(selectedOrder.machine) || selectedOrder;
     const openedProcessStillHere = [...(state.workOrders || []), ...(state.assignedCardOrders || [])].some((order) => (
-      String(order?.processId || "") === String(selectedOrder.processId || "")
-      && String(order?.machine || "").trim().toUpperCase() === String(selectedOrder.machine || "").trim().toUpperCase()
+      String(order?.processId || "") === String(reportOrder.processId || "")
+      && String(order?.machine || "").trim().toUpperCase() === String(reportOrder.machine || "").trim().toUpperCase()
       && order?.offStation !== true
     ));
-    if (machtileStickyPickEnabled(selectedOrder.machine) && !openedProcessStillHere) {
+    if (machtileStickyPickEnabled(reportOrder.machine) && Array.isArray(state.assignedCardOrders) && !openedProcessStillHere) {
       machtileShowReportSubmitError(machtileTranslate("report_order_left_machine"));
       return;
     }
