@@ -183,5 +183,33 @@ eq("沒有時間 → 空字串", c.relativeActivityText(null, NOW), "");
 eq("壞時間 → 空字串", c.relativeActivityText("not-a-date", NOW), "");
 eq("來源短字", [c.SOURCE_SHORT.report, c.SOURCE_SHORT.legacy, c.SOURCE_SHORT.start], ["App 報工", "舊 MES", "開工"]);
 
+// ---- L-113：同一張工單改設到後面那一道（時間照 2026-12-15 正式雲端唯讀實查）----
+if (typeof c.reassignedStepOrder !== "function") c.reassignedStepOrder = () => "尚未實作";
+const step = (stationStep, processCreatedAt, processStartAt = null, extra = {}) => ({ id: "WO", processId: `s${stationStep}`, stationStep, processCreatedAt, processStartAt, ...extra });
+const a3 = step(3, "2026-09-09T08:18:33Z", "2026-12-11T06:48:50Z", { queue: 1 });
+const a5 = step(5, "2026-12-15T12:38:32Z");
+const re = (list, opt = {}) => { const r = c.reassignedStepOrder(list, { machineCode: "A01", baselineOrder: list[0], isQueued: (o) => o.queue != null, ...opt }); return r && r.stationStep ? r.stationStep : r; };
+eq("A01 真單：第 5 道在第 3 道開工後才建立 → 第 5 道", re([a3, a5]), 5);
+eq("第 5 道已開工 → 仍第 5 道", re([a3, { ...a5, processStartAt: "2026-12-16T01:00:00Z" }]), 5);
+eq("報工時間還沒載入／讀不到 → 仍第 5 道", re([a3, a5], { lastReportAtOf: () => null }), 5);
+eq("第 5 道建立前的第 3 道報工不算", re([a3, a5], { lastReportAtOf: () => "2026-12-15T12:00:00Z" }), 5);
+eq("第 5 道建立後第 3 道又報工 → 不換", re([a3, a5], { lastReportAtOf: () => "2026-12-15T13:00:00Z" }), null);
+eq("第 5 道開工前的第 3 道報工不算", re([a3, { ...a5, processStartAt: "2026-12-16T01:00:00Z" }], { lastReportAtOf: () => "2026-12-15T13:00:00Z" }), 5);
+eq("第 5 道開工後第 3 道又報工 → 不換", re([a3, { ...a5, processStartAt: "2026-12-16T01:00:00Z" }], { lastReportAtOf: () => "2026-12-16T02:00:00Z" }), null);
+eq("情況 C A01 …610010007：第 4 道早就建立 → 第 2 道開工後不跳", re([step(2, "2026-10-12T01:32:09Z", "2026-12-16T01:00:00Z"), step(4, "2026-10-20T03:18:30Z")]), null);
+eq("情況 C A02 …610060011：第 2 道早就建立 → 第 1 道開工後不跳", re([step(1, "2026-10-07T01:09:00Z", "2026-12-16T01:00:00Z"), step(2, "2026-10-13T00:06:50Z")], { machineCode: "A02" }), null);
+eq("基準道沒開工時間 → 不換", re([{ ...a3, processStartAt: null }, a5]), null);
+eq("後一道建立時間讀不到 → 不換", re([a3, { ...a5, processCreatedAt: undefined }]), null);
+eq("建立時間剛好等於開工時間 → 不換", re([a3, { ...a5, processCreatedAt: a3.processStartAt }]), null);
+eq("後一道未開工、已有排程順序 → 不換", re([a3, { ...a5, queue: 2 }]), null);
+eq("後一道已開工（晚於基準道）→ 有排程順序也換", re([a3, { ...a5, queue: 2, processStartAt: "2026-12-16T01:00:00Z" }]), 5);
+eq("後一道開工早於基準道、有排程順序 → 不換", re([a3, { ...a5, queue: 2, processStartAt: "2026-12-10T01:00:00Z" }]), null);
+eq("後一道已離站 → 不換", re([a3, { ...a5, offStation: true }]), null);
+eq("兩個後面道次都符合 → 不換", re([a3, a5, step(6, "2026-12-15T12:40:00Z")]), null);
+eq("兩個後面道次只有一個符合 → 換那一個", re([a3, step(4, "2026-12-01T00:00:00Z"), a5]), 5);
+eq("前面的道次不算", re([a5, a3].map((o) => (o === a5 ? { ...a5, processStartAt: "2026-01-01T00:00:00Z" } : o))), null);
+eq("不同工單不算", re([a3, { ...a5, id: "OTHER" }]), null);
+eq("B01／B07／C01／F01／A06 都不套用", ["B01", "B07", "C01", "F01", "A06"].map((m) => re([a3, a5], { machineCode: m })), [null, null, null, null, null]);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
