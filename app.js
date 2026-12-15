@@ -9383,15 +9383,30 @@ function machtileConfirmQtySanity(warning) {
 // 伺服器開了 ReportFirstStepOverrunSanityEnabled 也不會再問第二次。只記「這個工序＋這組良品／不良」，
 // 數字一改就不帶；沒跳確認（旗標關、沒離譜、切換視角）一律清掉。其他 ack 碼不受影響。
 const machtileQtySanityAcked = new Map();
+function machtileQtySanityKey(order, today = machtileFactoryDateIso()) {
+  const orderNo = String(order?.id || "");
+  const processId = String(order?.processId || "");
+  return orderNo && processId && today ? `${orderNo}:${processId}:${today}` : "";
+}
+function machtileQtySanityTodayKey(order) {
+  const today = machtileFactoryDateIso();
+  for (const [key, entry] of machtileQtySanityAcked) {
+    if (entry?.date !== today) machtileQtySanityAcked.delete(key);
+  }
+  return machtileQtySanityKey(order, today);
+}
+function machtileQtySanityConfirmed(order, good, bad) {
+  const entry = machtileQtySanityAcked.get(machtileQtySanityTodayKey(order));
+  return Boolean(entry && entry.good === Number(good) && entry.bad === (Number(bad) || 0));
+}
 function machtileQtySanityRecord(order, good, bad, confirmed) {
-  const key = String(order?.processId || "");
+  const key = machtileQtySanityTodayKey(order);
   if (!key) return;
-  if (confirmed) machtileQtySanityAcked.set(key, { good: Number(good), bad: Number(bad) || 0 });
+  if (confirmed) machtileQtySanityAcked.set(key, { date: machtileFactoryDateIso(), good: Number(good), bad: Number(bad) || 0 });
   else machtileQtySanityAcked.delete(key);
 }
 function machtileQtySanityAcks(order, good, bad) {
-  const entry = machtileQtySanityAcked.get(String(order?.processId || ""));
-  return entry && entry.good === Number(good) && entry.bad === (Number(bad) || 0) ? ["EXCEEDS_ORDER_QTY"] : [];
+  return machtileQtySanityConfirmed(order, good, bad) ? ["EXCEEDS_ORDER_QTY"] : [];
 }
 
 function machtileConfirmReportQtyJump(result = reportCounterCalculation()) {
@@ -16356,7 +16371,8 @@ function machtileTakeoverStopQuantityError(viewState, validation) {
 }
 function machtileTakeoverStopRender(holder, viewState) {
   const validation = machtileTakeoverStopValidation(viewState);
-  const dupConfirm = viewState.dupConfirm === true;
+  const dupConfirm = Array.isArray(viewState.confirmAcks) && viewState.confirmAcks.length > 0;
+  const duplicateOnly = dupConfirm && viewState.confirmAcks.length === 1 && viewState.confirmAcks[0] === "DUPLICATE_SUSPECTED";
   const selected = viewState.policies.find((p) => p.code === viewState.form.reason_code);
   const failReasons = machtileReportFailReasons();
   const failReasonOptions = [`<option value="">${escapeHtml(machtileTranslate("report_fail_reason_placeholder"))}</option>`, ...failReasons.map((reason) => `<option value="${escapeHtml(reason)}"${viewState.form.fail_reason_code === reason ? " selected" : ""}>${escapeHtml(reason)}</option>`)].join("");
@@ -16366,7 +16382,7 @@ function machtileTakeoverStopRender(holder, viewState) {
   const stopTitle = machtileTranslate(stopPause ? "takeover_stop_title_pause" : "takeover_stop_title");
   holder.innerHTML = `<section class="station-cmd-panel takeover-panel" role="dialog" aria-modal="true" aria-label="${escapeHtml(stopTitle)}">
     <header><h2>${escapeHtml(stopTitle)}</h2></header><p class="takeover-question" data-takeover-qty-question>${escapeHtml(machtileTakeoverStopQuestion(viewState))}</p>
-    ${dupConfirm ? `<p class="station-cmd-notice is-warn" role="alert" data-takeover-dup>${escapeHtml(machtileTranslate("takeover_stop_dup_question"))}</p>` : ""}
+    ${dupConfirm ? `<p class="station-cmd-notice is-warn" role="alert" data-takeover-dup>${escapeHtml(viewState.confirmText || machtileTranslate("takeover_stop_dup_question"))}</p>` : ""}
     <div class="takeover-qty"><label data-takeover-field="good_qty">${escapeHtml(machtileTranslate(viewState.totals?.machineTotal === true ? "takeover_machine_total" : "takeover_good_qty_total"))}<input inputmode="numeric" min="0" step="1" data-report-quantity data-takeover-good value="${escapeHtml(viewState.form.good_qty)}" required${dupConfirm ? " readonly" : ""}></label><label data-takeover-field="fail_qty">${escapeHtml(machtileTranslate(viewState.totals?.machineTotal === true ? "takeover_this_fail_qty" : viewState.totals.failDone == null ? "takeover_fail_qty_unreported" : "takeover_fail_qty_total"))}<input inputmode="numeric" min="0" step="1" data-report-quantity data-takeover-fail value="${escapeHtml(viewState.form.fail_qty)}" required${dupConfirm ? " readonly" : ""}></label></div>
     <p class="takeover-question" data-takeover-add-qty>${escapeHtml(delta ? machtileTranslate("takeover_stop_add_qty", { good: delta.good, fail: delta.fail }) : machtileTranslate("takeover_stop_add_qty_waiting"))}</p>
     <label data-takeover-fail-reason-field data-takeover-field="fail_reason_code"${delta?.fail > 0 ? "" : " hidden"}>${escapeHtml(machtileTranslate("report_fail_reason_label"))}<select data-takeover-fail-reason>${failReasonOptions}</select></label>
@@ -16375,7 +16391,7 @@ function machtileTakeoverStopRender(holder, viewState) {
     <label data-takeover-field="note">${escapeHtml(machtileTranslate("takeover_note"))}${selected?.note_required ? " *" : ""}<textarea data-takeover-note>${escapeHtml(viewState.form.note)}</textarea></label>
     <p class="station-cmd-notice is-bad" data-takeover-error ${viewState.error || quantityError ? "" : "hidden"}>${escapeHtml(viewState.error || quantityError || "")}</p>
     <footer class="station-cmd-actions">${dupConfirm
-      ? `<button type="button" class="station-cmd-confirm is-stop" data-takeover-dup-confirm ${validation.ok && !viewState.sending && viewState.order.simulationId ? "" : "disabled"}>${escapeHtml(machtileTranslate("takeover_stop_dup_confirm"))}</button><button type="button" class="station-cmd-secondary" data-takeover-dup-edit ${viewState.sending ? "disabled" : ""}>${escapeHtml(machtileTranslate("takeover_stop_dup_edit"))}</button>`
+      ? `<button type="button" class="station-cmd-confirm is-stop" data-takeover-dup-confirm ${validation.ok && !viewState.sending && viewState.order.simulationId ? "" : "disabled"}>${escapeHtml(machtileTranslate(duplicateOnly ? "takeover_stop_dup_confirm" : "takeover_stop_ack_confirm"))}</button><button type="button" class="station-cmd-secondary" data-takeover-dup-edit ${viewState.sending ? "disabled" : ""}>${escapeHtml(machtileTranslate(duplicateOnly ? "takeover_stop_dup_edit" : "takeover_stop_ack_edit"))}</button>`
       : `<button type="button" class="station-cmd-confirm is-stop" data-takeover-stop-confirm aria-disabled="${validation.ok && !viewState.sending && viewState.order.simulationId ? "false" : "true"}">${escapeHtml(machtileTranslate(stopPause ? "takeover_confirm_stop_pause" : "takeover_confirm_stop"))}</button>`}${!viewState.order.simulationId || viewState.offerLegacyStop ? `<button type="button" class="station-cmd-secondary" data-takeover-legacy-stop>${stopPause ? "改用一般暫停" : "改用一般停工"}</button>` : ""}<button type="button" class="station-cmd-secondary" data-takeover-close>${escapeHtml(machtileTranslate("cancel"))}</button></footer></section>`;
 }
 function machtileTakeoverShowMissing(holder) {
@@ -16576,7 +16592,7 @@ async function machtileTakeoverSubmitStop(holder, { acks = [] } = {}) {
   const payload = machtileTakeoverCore.stopReportPayload({ commandUuid, machineCode: code, ...fields, indexSn: fields.step, form: viewState.form, totals: viewState.totals });
   const ackList = [...new Set(acks)];
   if (ackList.length) payload.p_acks = ackList;
-  machtileTakeoverStopDrafts.set(commandUuid, { form: { ...viewState.form }, totals: { ...viewState.totals }, order: viewState.order, policies: viewState.policies, returnFocus: holder._returnFocus || null });
+  machtileTakeoverStopDrafts.set(commandUuid, { form: { ...viewState.form }, totals: { ...viewState.totals }, order: viewState.order, policies: viewState.policies, returnFocus: holder._returnFocus || null, acks: ackList });
   let ackUnsupported = false;
   const result = await machtileStationCmdRunSubmission({
     commandUuid, commandType: "stop_report", machineCode: code, fields, recordFields: fields, startedAt,
@@ -16589,7 +16605,8 @@ async function machtileTakeoverSubmitStop(holder, { acks = [] } = {}) {
   if (machtileStationCmd.pending[code]?.commandUuid === commandUuid) { machtileTakeoverClose(); showToast(machtileTranslate("takeover_stop_waiting")); return; }
   machtileTakeoverStopDrafts.delete(commandUuid);
   viewState.sending = false; viewState.offerLegacyStop = true;
-  viewState.error = ackUnsupported ? machtileTranslate("takeover_stop_dup_ack_unsupported") : result.error?.message || machtileTranslate("takeover_send_failed");
+  const ackInvalid = ackList.length && String(result.error?.message || "").includes("STOP_REPORT_ACK_INVALID");
+  viewState.error = ackUnsupported || ackInvalid ? machtileTranslate("takeover_stop_ack_unsupported") : result.error?.message || machtileTranslate("takeover_send_failed");
   machtileTakeoverStopRender(holder, viewState);
 }
 // 工廠拒絕 stop_report＝DUPLICATE_SUSPECTED：重開停工對話框（同一份表單、數量先鎖住）問作業員是不是另外做的。
@@ -16600,7 +16617,30 @@ function machtileTakeoverReopenStopDuplicate(code, draft) {
   const policies = draft?.policies?.length ? draft.policies : machtileTakeover.policies.length ? machtileTakeover.policies : machtileTakeoverCore.normalizePolicies([]);
   const holder = machtileTakeoverOverlay(code, "stop", draft?.returnFocus || null);
   holder._state = { policies, form: draft ? { ...draft.form } : machtileTakeoverCore.initialStopForm(policies[0]), totals: draft?.totals || machtileTakeoverStopTotals({ goodDone: machtileTakeoverStopDoneQty(order), failDone: null }), sending: false,
-    error: draft ? "" : machtileTranslate("takeover_stop_dup_question"), offerLegacyStop: false, machine, order, dupConfirm: Boolean(draft) };
+    error: draft ? "" : machtileTranslate("takeover_stop_dup_question"), offerLegacyStop: false, machine, order,
+    confirmAcks: draft ? [...new Set([...(draft.acks || []), "DUPLICATE_SUSPECTED"])] : [], confirmText: machtileTranslate("takeover_stop_dup_question") };
+  machtileTakeoverStopRender(holder, holder._state);
+}
+const machtileStopReportConfirmableAcks = new Set([
+  "AUTO_PULL_ACK", "DUPLICATE_SUSPECTED", "EXCEEDS_ORDER_QTY", "FAIL_ONLY", "GUARD_STATE_CHANGED",
+  "HIGH_FAIL_RATIO", "OLD_ORDER_NEWER_OPEN", "PREV_OUTSOURCE_DOC_MISSING_DEFER", "PREV_OUTSOURCE_UNCONFIRMED",
+]);
+const machtileStopReportAckMessageKeys = Object.freeze({
+  AUTO_PULL_ACK: "simple_soft_auto_pull", EXCEEDS_ORDER_QTY: "simple_soft_exceeds_order", FAIL_ONLY: "simple_soft_high_fail",
+  HIGH_FAIL_RATIO: "simple_soft_high_fail", OLD_ORDER_NEWER_OPEN: "simple_soft_old_order",
+  PREV_OUTSOURCE_DOC_MISSING_DEFER: "simple_soft_receipt", PREV_OUTSOURCE_UNCONFIRMED: "simple_soft_receipt",
+});
+function machtileTakeoverReopenStopConfirmable(code, draft, view, message) {
+  const rejectCode = String(view?.code || "").trim().toUpperCase();
+  const machine = machtileStationCmdMachineByCode(code), order = draft?.order || machine?.order;
+  if (!order) return;
+  const policies = draft?.policies?.length ? draft.policies : machtileTakeover.policies.length ? machtileTakeover.policies : machtileTakeoverCore.normalizePolicies([]);
+  const holder = machtileTakeoverOverlay(code, "stop", draft?.returnFocus || null);
+  const reasonKey = machtileStopReportAckMessageKeys[rejectCode];
+  const reason = reasonKey ? machtileTranslate(reasonKey) : machtileTakeoverStopRejectedText(view, message);
+  holder._state = { policies, form: { ...draft.form }, totals: { ...draft.totals }, sending: false, error: "", offerLegacyStop: false, machine, order,
+    confirmAcks: [...new Set([...(draft.acks || []), rejectCode])], confirmText: machtileTranslate("takeover_stop_ack_question", { reason }) };
+  holder.dataset.takeoverRejected = rejectCode;
   machtileTakeoverStopRender(holder, holder._state);
 }
 // 工廠拒絕 stop_report（DUPLICATE_SUSPECTED／TAKEOVER_DISABLED 以外）：重開同一份停工表單、數量保留可改，
@@ -18708,6 +18748,8 @@ function machtileStationCmdFinish(code, view) {
   }
   if (record.commandType === "stop_report" && view?.phase === "rejected" && view.code === "DUPLICATE_SUSPECTED") {
     machtileTakeoverReopenStopDuplicate(code, stopDraft);
+  } else if (record.commandType === "stop_report" && view?.phase === "rejected" && stopDraft && machtileStopReportConfirmableAcks.has(String(view.code || "").toUpperCase())) {
+    machtileTakeoverReopenStopConfirmable(code, stopDraft, view, "");
   } else if (record.commandType === "stop_report" && view?.phase === "rejected") {
     // NOT_ELIGIBLE text is worded for takeover (target machine not allowed); a rejected stop report gets the generic text.
     const message = view.code === "NOT_ELIGIBLE" ? "" : machtileTakeoverCore?.rejectText(view.code);
@@ -18920,10 +18962,10 @@ function machtileStationCmdHandleClick(event) {
       const reason = event.target.closest("[data-takeover-reason]"); if (reason) { const policy = viewState.policies.find((p) => p.code === reason.dataset.takeoverReason); viewState.form.reason_code = policy.code; viewState.form.allow_takeover = policy.default_allow; viewState.form.allow_takeover_touched = false; machtileTakeoverStopRender(takeoverSheet, viewState); return true; }
       const allow = event.target.closest("[data-takeover-allow]"); if (allow) { viewState.form.allow_takeover = allow.dataset.takeoverAllow === "yes"; viewState.form.allow_takeover_touched = true; machtileTakeoverStopRender(takeoverSheet, viewState); return true; }
       if (event.target.closest("[data-takeover-stop-confirm]")) { if (machtileTakeoverShowMissing(takeoverSheet)) void machtileTakeoverSubmitStop(takeoverSheet); return true; }
-      if (event.target.closest("[data-takeover-dup-confirm]")) { void machtileTakeoverSubmitStop(takeoverSheet, { acks: ["DUPLICATE_SUSPECTED"] }); return true; }
+      if (event.target.closest("[data-takeover-dup-confirm]")) { void machtileTakeoverSubmitStop(takeoverSheet, { acks: viewState.confirmAcks || ["DUPLICATE_SUSPECTED"] }); return true; }
       if (event.target.closest("[data-takeover-dup-edit]")) {
         if (viewState.sending) return true;
-        viewState.dupConfirm = false; viewState.error = ""; machtileTakeoverStopRender(takeoverSheet, viewState);
+        viewState.confirmAcks = []; viewState.confirmText = ""; viewState.error = ""; machtileTakeoverStopRender(takeoverSheet, viewState);
         takeoverSheet.querySelector("[data-takeover-good]")?.focus();
         return true;
       }
@@ -29717,7 +29759,10 @@ function machtileSimpleReportStatus(flow, card) {
     if (card.missingDoc4Defer) {
       return { tone: "warning", text: machtileTranslate("missing_doc4_defer_message", { step: machtileMissingDoc4Step(card) }) };
     }
-    return { tone: "warning", text: machtileTranslate(core.operatorMessageKey(card.guardCode || card.code, true)) };
+    const orderQtyAck = core.orderQtyAckPrompt?.(flow.result);
+    return { tone: "warning", text: orderQtyAck
+      ? machtileTranslate("station_report_over_order_detail", orderQtyAck)
+      : machtileTranslate(core.operatorMessageKey(card.guardCode || card.code, true)) };
   }
   if (["preview-blocked", "preview-invalid", "hard", "rejected", "blocked"].includes(card.kind)) {
     const limit = machtileSimpleReportQtyLimit(flow);
@@ -29778,6 +29823,9 @@ function machtileRenderSimpleStationReportPanel(code, order, row) {
   if (prevStepBlock) parts.push(prevStepBlock);
   if (card?.kind === "preview-soft" && card.missingDoc4Defer && flow.phase === "previewed") {
     parts.push(`<button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(machtileTranslate("missing_doc4_defer_cancel"))}</button>`);
+  }
+  if (card?.kind === "preview-soft" && card.guardCode === "EXCEEDS_ORDER_QTY" && flow.phase === "previewed") {
+    parts.push(`<button type="button" class="secondary-action station-report-action station-report-over-order-edit" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_back_edit_qty"))}</button>`);
   }
   const admin = machtileSingleReportAdminView();
   if (admin) {
@@ -29959,7 +30007,7 @@ function machtileApplySimpleReportChromeRun() {
     const ack = card?.kind === "preview-soft" && flow.phase === "previewed" && !flow.error;
     const fixQty = !busy && !inFlight && machtileSimpleReportFixQtyMode(flow);
     submit.toggleAttribute("data-simple-report-fix-qty", fixQty);
-    machtileSetReportSubmitLabel(busy || inFlight ? "simple_report_sending_button" : ack && card?.missingDoc4Defer ? "missing_doc4_defer_confirm" : ack ? "simple_report_ack_submit" : fixQty ? "simple_report_fix_qty" : retry ? "simple_report_resubmit" : "submit_report");
+    machtileSetReportSubmitLabel(busy || inFlight ? "simple_report_sending_button" : ack && card?.missingDoc4Defer ? "missing_doc4_defer_confirm" : ack && card?.guardCode === "EXCEEDS_ORDER_QTY" ? "station_report_confirm_over_order" : ack ? "simple_report_ack_submit" : fixQty ? "simple_report_fix_qty" : retry ? "simple_report_resubmit" : "submit_report");
   }
 }
 
@@ -30027,6 +30075,11 @@ async function machtileSimpleReportPrimaryRun(code) {
       return;
     }
     await machtileStationReportRetryPreviewAck(code);
+    machtileRenderStationReportSurfaces();
+    return;
+  }
+  if (card?.kind === "soft" && flow.phase === "rejected" && !flow.error) {
+    await machtileStationReportRetryAck(code);
     machtileRenderStationReportSurfaces();
     return;
   }
@@ -30331,6 +30384,10 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
   const reasonOptions = [`<option value="">${escapeHtml(machtileTranslate("station_report_select_defect_reason"))}</option>`, ...reasons.map((reason) =>
     `<option value="${escapeHtml(reason)}"${reason === row.failReasonCode ? " selected" : ""}>${escapeHtml(reason)}</option>`)].join("");
   const result = flow.result ? core.resultCard(flow.result, machtileStationReportOptions()) : null;
+  const orderQtyAck = result && ["preview-soft", "soft"].includes(result.kind)
+    ? core.orderQtyAckPrompt?.(flow.result) : null;
+  const orderQtyAckHtml = orderQtyAck
+    ? `<p class="station-report-order-qty-ack" data-order-qty-ack>${escapeHtml(machtileTranslate("station_report_over_order_detail", orderQtyAck))}</p>` : "";
   // Same sheet/card already shows 「這一道最多只能報 N 件」 → drop the old per-report hint (one number only).
   const qtyMaxShown = Boolean(result) && (simple
     ? Boolean(machtileSimpleReportStatus(flow, result)?.qtyMax)
@@ -30377,7 +30434,7 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
       const missingDoc4Copy = result.missingDoc4Defer
         ? `<p class="batch-notice" data-missing-doc4-defer-message>${escapeHtml(machtileTranslate("missing_doc4_defer_message", { step: missingDoc4Step }))}</p>` : "";
       resultHtml += snapshotReady
-        ? `${missingDoc4Copy}${confirmCard}<div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-station-report-preview-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}><span>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : machtileTranslate("station_report_hold_soft_confirm", { guard: result.guardLabel }))}</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : machtileTranslate("station_report_edit_repreview"))}</button></div>`
+        ? `${missingDoc4Copy}${orderQtyAckHtml}${confirmCard}<div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-station-report-preview-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}><span>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : result.guardCode === "EXCEEDS_ORDER_QTY" ? machtileTranslate("station_report_confirm_over_order") : machtileTranslate("station_report_hold_soft_confirm", { guard: result.guardLabel }))}</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : result.guardCode === "EXCEEDS_ORDER_QTY" ? machtileTranslate("station_report_back_edit_qty") : machtileTranslate("station_report_edit_repreview"))}</button></div>`
         : `<p class="batch-notice is-error" role="alert">${escapeHtml(machtileTranslate("station_report_soft_preview_incomplete"))}</p>`;
     } else if (result.kind === "preview-blocked" && machtileReceiptPreviewNote(flow)) {
       resultHtml = `<div class="station-report-result is-warning" role="status" data-receipt-preview-note><strong>${escapeHtml(machtileTranslate("outsource_receipt_preview_title"))}</strong><p>${escapeHtml(machtileReceiptPreviewNote(flow))}</p></div><div class="station-report-actions"><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_edit_repreview"))}</button></div>`;
@@ -30386,7 +30443,7 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
     } else if (result.kind === "soft") {
       const missingDoc4Copy = result.missingDoc4Defer
         ? `<p class="batch-notice" data-missing-doc4-defer-message>${escapeHtml(machtileTranslate("missing_doc4_defer_message", { step: machtileMissingDoc4Step(result) }))}</p>` : "";
-      resultHtml += `${missingDoc4Copy}<div class="station-report-actions"><button type="button" class="primary-action station-report-action" data-station-report-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : machtileTranslate("station_report_send_new_id"))}</button><button type="button" class="secondary-action station-report-action" data-station-report-cancel="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : machtileTranslate("cancel"))}</button></div>`;
+      resultHtml += `${missingDoc4Copy}${orderQtyAckHtml}<div class="station-report-actions"><button type="button" class="primary-action station-report-action" data-station-report-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : result.code === "EXCEEDS_ORDER_QTY" ? machtileTranslate("station_report_confirm_over_order") : machtileTranslate("station_report_send_new_id"))}</button><button type="button" class="secondary-action station-report-action" data-station-report-cancel="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : result.code === "EXCEEDS_ORDER_QTY" ? machtileTranslate("station_report_back_edit_qty") : machtileTranslate("cancel"))}</button></div>`;
     }
     if (flow.phase === "blocked" && flow.args) resultHtml += `<button type="button" class="secondary-action station-report-action" data-station-report-reconcile="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_query_original"))}</button>`;
     if (result.kind === "applied" || result.kind === "applied-late") resultHtml += `<button type="button" class="secondary-action station-report-action" data-station-report-new="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_next_clear"))}</button>`;

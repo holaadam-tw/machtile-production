@@ -154,9 +154,11 @@ await context.route("**/*", async route => {
       }
       if (body.p_preview && previewSoftCode) {
         const missingDoc4 = previewSoftCode === "PREV_OUTSOURCE_DOC_MISSING_DEFER";
-        const guard = { code: previewSoftCode, hard: false, message: missingDoc4 ? "上一道委外完全沒有委外單" : "同料號已有較新工單", Details: { ...previewResult.legacy_snapshot.report.guard.Details, previous_step_name: missingDoc4 ? "協力研磨" : "車床", previous_vendor_name: missingDoc4 ? "大同研磨" : "" } };
+        const overOrder = previewSoftCode === "EXCEEDS_ORDER_QTY";
+        const guard = { code: previewSoftCode, hard: false, message: missingDoc4 ? "上一道委外完全沒有委外單" : overOrder ? "本次報完會超過工單需求量" : "同料號已有較新工單", Details: { ...previewResult.legacy_snapshot.report.guard.Details, previous_step_name: missingDoc4 ? "協力研磨" : "車床", previous_vendor_name: missingDoc4 ? "大同研磨" : "", ...(overOrder ? { order_qty: 1073, done_c: 1073, requested: 1, over_order_qty: 1 } : {}) } };
         return json({ command_uuid: body.p_command_uuid, command_type: "report_preview", status: "previewed", reject_code: null, reject_message: null, legacy_snapshot: null,
           preview_result: { ...previewResult, command_uuid: body.p_command_uuid, allowed: false, hard: false, guard_code: previewSoftCode, message: guard.message,
+            ...(overOrder ? { order_qty: 1073, done_c: 1073, requested: 1, over_order_qty: 1 } : {}),
             previous_step_name: missingDoc4 ? "協力研磨" : previewResult.previous_step_name, previous_outsource_vendor_name: missingDoc4 ? "大同研磨" : null,
             legacy_snapshot: { report: { guard } } } });
       }
@@ -1488,10 +1490,15 @@ tapAt = calls.commands.length; previewSoftCode = "EXCEEDS_ORDER_QTY";
 await soft.locator("#reportForm .submit-report").click();
 await soft.waitForSelector(receiptBox, { timeout: 5000 });
 await soft.locator("[data-outsource-receipt-confirm]").click();
-await soft.waitForFunction(() => document.querySelector("#reportForm .submit-report")?.textContent.includes("確認沒錯，送出"), null, { timeout: 5000 });
+await soft.waitForFunction(() => document.querySelector("#reportForm .submit-report")?.textContent.includes("確認要報"), null, { timeout: 5000 });
 await soft.waitForTimeout(600);
 assert.deepEqual(since(tapAt), [[true, null], [true, 12]], "(8) soft guard after the receipt still waits for its own confirmation");
-await soft.screenshot({ path: path.join(receiptShots, "05-soft-guard-still-asks.png") });
+assert.equal(await soft.locator('[data-simple-report-status="warning"]').innerText(), "超過工單量：工單 1073、已報 1073、這次 1、多 1 件");
+assert.equal(await soft.locator('[data-station-report-cancel-preview="A04"]:visible').innerText(), "回去改數量");
+await soft.setViewportSize({ width: 390, height: 844 });
+await soft.screenshot({ path: path.join(receiptShots, "l110-over-order-390.png"), fullPage: true });
+await soft.setViewportSize({ width: 1024, height: 768 });
+await soft.screenshot({ path: path.join(receiptShots, "l110-over-order-tablet.png"), fullPage: true });
 await soft.locator("#reportForm .submit-report").click();
 await soft.waitForFunction(() => machtileStationReportState(machtileBatchRow("A04")).result?.status === "applied", null, { timeout: 8000 });
 assert.deepEqual(since(tapAt), [[true, null], [true, 12], [false, 12]]);

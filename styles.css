@@ -13502,6 +13502,9 @@ body.tv-mode .p0-safe-mode-banner { display: none !important; }
 .station-report-confirm-card > strong { font-size: 36px; }
 .station-report-confirm-card b { font-size: 32px; }
 .station-report-actions [data-station-report-confirm], .station-report-actions [data-station-report-preview-ack] { min-height: 64px; font-size: 24px; touch-action: none; }
+.station-report-order-qty-ack { margin: 12px 0; padding: 14px 16px; border: 2px solid #c87500; border-radius: 10px; background: #fff7e6; color: #713f12; font-size: clamp(20px, 4.8vw, 28px); font-weight: 800; line-height: 1.45; }
+.station-report-order-qty-ack + .station-report-confirm-card + .station-report-actions button,
+.station-report-order-qty-ack + .station-report-actions button { min-height: 64px; font-size: clamp(18px, 4vw, 24px); font-weight: 800; }
 .station-report-hold { position: relative; overflow: hidden; }
 .station-report-hold > span { position: relative; z-index: 1; }
 .station-report-hold > i { position: absolute; inset: 0; width: 0; background: rgba(255, 255, 255, .28); pointer-events: none; }
