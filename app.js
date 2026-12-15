@@ -27631,9 +27631,16 @@ function machtileRenderReportStep(order) {
   const step = Number(order?.stationStep);
   const show = machtileLatheHasStep(order) && Number.isInteger(step) && step > 0;
   const text = machtileReportStaleMessage(order) || (show ? `${machtileTranslate("op_cmd_step_n", { n: step })} ${order.process || ""}`.trim() : "");
-  ["#reportStep", "#finishStep"].forEach((selector) => {
-    const node = $(selector);
-    if (node) { node.textContent = text; node.hidden = !text; }
+  // 有字才建立、沒字就移除，其他機台的畫面跟原本完全一樣
+  [["reportStep", "#reportWorkNo"], ["finishStep", "#finishWorkNo"]].forEach(([id, after]) => {
+    let node = document.getElementById(id);
+    if (!text) { node?.remove(); return; }
+    if (!node) {
+      node = document.createElement("strong");
+      node.id = id;
+      $(after)?.insertAdjacentElement("afterend", node);
+    }
+    node.textContent = text;
   });
 }
 
