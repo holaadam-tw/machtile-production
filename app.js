@@ -703,7 +703,10 @@ function machtileDataRefreshCommandsBusy() {
 // 「等工廠回應」狀態。自動更新／手動「重新整理」鈕／輕量更新用這個判斷；新版本提示／更新鈕／TV 自動重載
 // 的閘門 machtileAppIsBusy 不含這些——旗標全關時行為與主線完全一樣（pending 指令不會延後新版本提示）。
 function machtileDataRefreshBusy({ allowOpenReport = false } = {}) {
-  if (!allowOpenReport || !document.getElementById("reportSheet")?.classList.contains("is-open")) {
+  const openReportMayRefresh = allowOpenReport
+    && document.getElementById("reportSheet")?.classList.contains("is-open")
+    && machtileStickyPickEnabled(selectedOrder?.machine);
+  if (!openReportMayRefresh) {
     return machtileAppIsBusy() || machtileDataRefreshCommandsBusy();
   }
   const otherDialogOpen = Array.from(document.querySelectorAll('[role="dialog"]')).some((dialog) => (
@@ -913,9 +916,12 @@ async function machtileLightRefreshCards({ automatic = false } = {}) {
       machtileCarryDeferredCardFields(previousAssignedCardOrders, state.assignedCardOrders);
       state.cardProcessError = stage.cardProcessError;
       if (stage.cardProcessReadAt) state.cardProcessReadAt = stage.cardProcessReadAt;
-      // 輕量更新不跑 renderAll；仍須讓報工選取指向這輪的新物件。工序已消失時清掉，
-      // 避免後續送出沿用已不在畫面／伺服器快照裡的舊物件。
-      if (selectedOrder) {
+      // B01–B07 的開窗自動更新只更新卡片牆；報工視窗永遠綁開窗當時的物件與工序。
+      // 其他機台仍走 busy，不會進到這裡；沒有開窗時則照舊把選取換成新快照。
+      const preserveOpenReportOrder = automatic
+        && document.getElementById("reportSheet")?.classList.contains("is-open")
+        && machtileStickyPickEnabled(selectedOrder?.machine);
+      if (selectedOrder && !preserveOpenReportOrder) {
         const selectedProcessId = String(selectedOrder.processId || "");
         selectedOrder = [...(state.workOrders || []), ...(state.assignedCardOrders || [])]
           .find((order) => selectedProcessId && String(order?.processId || "") === selectedProcessId) || null;
@@ -33198,6 +33204,15 @@ function bindEvents() {
     machtileClearReportSubmitError();
     if (!selectedOrder) {
       machtileShowReportSubmitError(machtileTranslate("report_submit_order_unassigned"));
+      return;
+    }
+    const openedProcessStillHere = [...(state.workOrders || []), ...(state.assignedCardOrders || [])].some((order) => (
+      String(order?.processId || "") === String(selectedOrder.processId || "")
+      && String(order?.machine || "").trim().toUpperCase() === String(selectedOrder.machine || "").trim().toUpperCase()
+      && order?.offStation !== true
+    ));
+    if (machtileStickyPickEnabled(selectedOrder.machine) && !openedProcessStillHere) {
+      machtileShowReportSubmitError("這張單已經不在這台，請重新選工單");
       return;
     }
     if (machtileReturnClaimBlockMessage(selectedOrder.machine)) { machtileShowReportSubmitError(machtileReturnClaimBlockMessage(selectedOrder.machine)); return; }

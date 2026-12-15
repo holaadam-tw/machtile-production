@@ -132,6 +132,44 @@ const cases = {
     const s = await open(null, { autoDataRefreshMs: 4000, stickyCardPickMachines: ["A01"] });
     try { const before = await s.page.evaluate(() => MachTileDataRefresh.state.lastSuccessAt); const reads = s.be.stationStartReads; await waitAutoRefresh(s.page, before); assert.equal(s.be.stationStartReads, reads); } finally { await s.close(); }
   },
+  "r9 A01 open report keeps r4 busy behavior": async () => {
+    const s = await open(null, { autoDataRefreshMs: 4000 }), { page, be } = s;
+    try {
+      const [a01] = mineOf(be, "A01");
+      await fill(s, a01, 6);
+      const selected = await page.evaluate(() => selectedOrder?.processId || "");
+      const before = await page.evaluate(() => MachTileDataRefresh.state.lastSuccessAt);
+      a01.off = true;
+      await page.waitForTimeout(7000);
+      assert.equal(await page.evaluate(() => MachTileDataRefresh.state.lastSuccessAt), before, "A01 open sheet keeps automatic refresh busy");
+      assert.equal(await page.evaluate(() => selectedOrder?.processId || ""), selected, "A01 sheet remains bound to the opened process");
+      assert.equal(await page.locator("#completedQty").inputValue(), "6", "A01 typed quantity remains visible");
+    } finally { await s.close(); }
+  },
+  "r9 B01 B03 B04 stale open report stays bound and explains zero writes": async () => {
+    const s = await open(null, { autoDataRefreshMs: 4000 }), { page, be } = s;
+    try {
+      for (const code of ["B01", "B03", "B04"]) {
+        const [order] = mineOf(be, code);
+        await switchTo(page, code, order);
+        await fill(s, order, 6);
+        const processId = await page.evaluate(() => selectedOrder?.processId || "");
+        const before = await page.evaluate(() => MachTileDataRefresh.state.lastSuccessAt);
+        order.off = true;
+        await waitAutoRefresh(page, before);
+        assert.equal(await page.evaluate(() => selectedOrder?.processId || ""), processId, `${code} remains bound to opened process`);
+        assert.equal(await page.locator("#completedQty").inputValue(), "6", `${code} typed quantity remains visible`);
+        const writes = be.log.length;
+        assert.equal(await send(s, code, () => be.log.length > writes, 3000), false, `${code} stale sheet writes zero rows`);
+        assert.equal(be.log.length, writes, `${code} emitted no station report`);
+        assert.match(squash(await page.locator("#reportSheet").innerText()), /這張單已經不在這台，請重新選工單/);
+        await page.evaluate(() => closeReport());
+        const remaining = mineOf(be, code)[0];
+        await choose(page, code, remaining);
+        await report(s, remaining, 1);
+      }
+    } finally { await s.close(); }
+  },
   "換平板：掛兩張以上要人選，選了報到那張": async () => {
     const s = await open(); try { for (const c of B) { const o = mineOf(s.be, c).at(-1); await locked(s, c, /掛了 [23] 張單，請先選現在做哪張/, "換平板"); await choose(s.page, c, o); await report(s, o, 2); await s.load(); assert.equal(await shown(s.page, c), o.wo, "選過就記住、自己報的不會叫人重選"); } } finally { await s.close(); } },
   "只有一張：照常，不多一步": async () => {
