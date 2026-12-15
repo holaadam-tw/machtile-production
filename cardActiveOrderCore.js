@@ -108,6 +108,30 @@
     return { order: chosen.order, latest: chosen.latest, basis, ranked, others: ranked.length - 1, autoKey };
   }
 
+  // L-113：A01–A05 同一張工單被改設到後面那一道（舊的那道沒關站、仍在佇列①）→ 卡片要顯示後面那一道。
+  // 唯一證據＝後一道是在基準道「開工之後」才建立的（改設當下派工橋才建立那一列）。baselineOrder＝照現行規則選出的那道。
+  // 任何時間讀不到、或符合的後面道次不是剛好一道 → 回 null（維持現行規則）。
+  // 例外：後一道建立（已開工則取開工與建立較晚者）之後，基準道又有 App 報工 → 現場其實還在做基準道，不換。
+  //   lastReportAt 讀不到／還沒載入 → 當作沒有報工，不可因此退回基準道。
+  function reassignedStepOrder(orders, { machineCode, baselineOrder, isQueued, lastReportAtOf } = {}) {
+    if (!/^A0[1-5]$/.test(normCode(machineCode)) || !baselineOrder) return null;
+    const workOrderNo = String(baselineOrder.id || "").trim();
+    const baselineStep = Number(baselineOrder.stationStep);
+    const baselineStart = toMs(baselineOrder.processStartAt);
+    if (!workOrderNo || !(baselineStep > 0) || !Number.isFinite(baselineStart)) return null;
+    const later = (Array.isArray(orders) ? orders : []).filter((order) => order && order !== baselineOrder
+      && String(order.id || "").trim() === workOrderNo && order.offStation !== true
+      && Number(order.stationStep) > baselineStep
+      && !(typeof isQueued === "function" && isQueued(order))
+      && toMs(order.processCreatedAt) > baselineStart);
+    if (later.length !== 1) return null;
+    const created = toMs(later[0].processCreatedAt);
+    const started = toMs(later[0].processStartAt);
+    const since = Number.isFinite(started) ? Math.max(created, started) : created;
+    const reported = toMs(typeof lastReportAtOf === "function" ? lastReportAtOf(baselineOrder) : null);
+    return Number.isFinite(reported) && reported > since ? null : later[0];
+  }
+
   function moreOrdersLabel(others) {
     const n = Math.max(0, Math.floor(Number(others) || 0));
     return n > 0 ? `這台還掛 ${n} 張` : "";
@@ -197,7 +221,7 @@
 
   return {
     SOURCES, SOURCE_LABEL, SOURCE_SHORT, relativeActivityText,
-    orderKey, latestActivity, legacyUpdatedAtFor, rankOrders, pickActiveOrder, moreOrdersLabel, defaultCandidate,
+    orderKey, latestActivity, legacyUpdatedAtFor, rankOrders, reassignedStepOrder, pickActiveOrder, moreOrdersLabel, defaultCandidate,
     isCardCandidate, overQtyInfo, overQtyLabel, overQtyReportWarning,
   };
 });

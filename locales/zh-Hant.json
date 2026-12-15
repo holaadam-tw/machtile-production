@@ -915,6 +915,7 @@
   "card_order_manual_switch": "手動切換中",
   "card_order_queue_display_note": "依排程第①張顯示；切換只影響這個畫面",
   "card_order_activity_display_note": "依最近活動自動挑選；切換只影響這個畫面",
+  "card_order_reassigned_display_note": "同工單已改設到這一道",
   "card_order_restore_auto": "恢復自動",
   "dispatch_return_reason_prompt": "請輸入退回池子的原因（1–500 字）",
   "dispatch_return_reason_invalid": "請填寫 1–500 字退回原因。",

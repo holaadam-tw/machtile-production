@@ -1263,6 +1263,7 @@
   "card_order_manual_switch": { "value": "Đang chuyển thủ công", "_draft": true },
   "card_order_queue_display_note": { "value": "Hiển thị thẻ đầu tiên trong lịch; việc chuyển chỉ ảnh hưởng màn hình này", "_draft": true },
   "card_order_activity_display_note": { "value": "Tự chọn theo hoạt động gần nhất; việc chuyển chỉ ảnh hưởng màn hình này", "_draft": true },
+  "card_order_reassigned_display_note": { "value": "Lệnh này đã được chuyển sang công đoạn này", "_draft": true },
   "card_order_restore_auto": { "value": "Khôi phục tự động", "_draft": true },
   "dispatch_return_reason_prompt": { "value": "Nhập lý do trả về hàng chờ (1–500 ký tự)", "_draft": true },
   "dispatch_return_reason_invalid": { "value": "Vui lòng nhập lý do trả về dài 1–500 ký tự.", "_draft": true },

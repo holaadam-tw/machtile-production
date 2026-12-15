@@ -1214,6 +1214,8 @@ function machtileClearDepartmentData() {
   machtileHistoryRealRows = null;
   machtileScheduleState.queueOrderByProcess = new Map();
   machtileCardPickState.progressByProcess = new Map();
+  machtileCardPickState.lastReportByProcess = new Map();
+  machtileCardPickState.reassignedByMachine = new Map();
   machtileCardPickState.activityByKey = new Map();
   machtileCardPickState.overrideByMachine = new Map();
   machtileCardState.today = new Map(); machtileCardState.todayRows = [];
@@ -12270,6 +12272,10 @@ function machtileAssignedCardProcess(row, existingOrders = null) {
   }
   order.stationStep = row.process_order;
   order.processType = row.process_type;
+  // L-113 改設判斷用（跟卡片同一支查詢讀回來，第一次畫就有）；不沿用 actualStartAt 欄位，免得影響其他讀它的地方。
+  order.processCreatedAt = row.created_at || null;
+  order.processStartAt = row.actual_start_at || null;
+  order.processQueueOrder = row.queue_order ?? null;
   order.manufactureIiId = String(row.manufacture_ii_id || "").trim() || null;
   order.simulationId = String(row.simulation_id || "").trim() || null;
   order.perProcessCard = true;
@@ -12314,7 +12320,7 @@ async function machtileLoadAssignedCardProcesses(stage = null) {
       // Both embedded parents and processes stay behind the caller's tenant RLS.
       // There is also an actual_machine_id FK: select the assigned machine FK
       // explicitly, otherwise PostgREST returns PGRST201 (ambiguous relationship).
-      const rows = await supabaseFetch(`work_order_processes?select=id,tenant_id,process_order,process_name,process_type,status,off_station_at,qty_completed,queue_order,manufacture_ii_id,simulation_id,work_orders!inner(id,work_order_no,part_no,part_name,quantity,due_date,status,legacy_mes_source,external_ref),machines!work_order_processes_machine_id_fkey!inner(id,machine_code)&machine_id=not.is.null&off_station_at=is.null&status=in.(${machtileCardProcessStatusFilter()})&work_orders.status=not.in.(completed,shipped,cancelled)&order=id.asc&limit=${pageSize}&offset=${page * pageSize}`, { signal: controller.signal });
+      const rows = await supabaseFetch(`work_order_processes?select=id,tenant_id,process_order,process_name,process_type,status,off_station_at,qty_completed,queue_order,created_at,actual_start_at,manufacture_ii_id,simulation_id,work_orders!inner(id,work_order_no,part_no,part_name,quantity,due_date,status,legacy_mes_source,external_ref),machines!work_order_processes_machine_id_fkey!inner(id,machine_code)&machine_id=not.is.null&off_station_at=is.null&status=in.(${machtileCardProcessStatusFilter()})&work_orders.status=not.in.(completed,shipped,cancelled)&order=id.asc&limit=${pageSize}&offset=${page * pageSize}`, { signal: controller.signal });
       if (!Array.isArray(rows)) throw new Error("工序資料格式不正確");
       for (const row of rows) {
         const order = machtileAssignedCardProcess(row, stage ? stage.workOrders : null);
@@ -12347,7 +12353,15 @@ async function machtileLoadAssignedCardProcesses(stage = null) {
 }
 
 function machtileMachineCardOrders() {
-  if (state.source !== "supabase" || !Array.isArray(state.assignedCardOrders)) return state.workOrders || [];
+  if (state.source !== "supabase" || !Array.isArray(state.assignedCardOrders)) {
+    // 工序清單重讀中／讀取失敗時只剩「一單一道」的清單：已確認改設的機台沿用上次那一道，不退回舊的那道（L-113）。
+    const kept = machtileCardPickState.reassignedByMachine;
+    if (state.source !== "supabase" || !kept.size) return state.workOrders || [];
+    return (state.workOrders || []).map((order) => {
+      const last = kept.get(order.machine);
+      return last && last.id === order.id ? last : order;
+    });
+  }
   return [...state.assignedCardOrders, ...(state.workOrders || []).filter(order => !order.machine)];
 }
 
@@ -12443,6 +12457,7 @@ async function machtileLoadCardLegacyProgress(generation = machtileDeferredLoadG
   machtileCardProgressAppliedSeq = callSeq;
   if (overlaysChanged) machtileCardQtyOverlaysWrite(overlays);
   machtileCardPickState.progressByProcess = byProcess;
+  byProcess.forEach((row, pid) => machtileCardPickState.lastReportByProcess.set(pid, row.last_report_at || null));
   orders.forEach((order) => {
     order.appDone = appDoneByOrder.get(order);
     delete order.progressSource;
@@ -12769,6 +12784,10 @@ const machtileCardPickState = {
   progressByProcess: null,
   // 機台名稱 → 手動切換顯示的 orderKey（只在這個畫面、這次開啟有效）
   overrideByMachine: new Map(),
+  // L-113：工序 id → 最後一次成功讀到的 App 報工時間（重讀中或讀取失敗時沿用，不清空）
+  lastReportByProcess: new Map(),
+  // L-113：機台名稱 → 自動改設後顯示的那一道（工序清單讀不到時沿用）
+  reassignedByMachine: new Map(),
   status: "idle",
 };
 const MACHTILE_CARD_ACTIVITY_CHUNK = 80;
@@ -12802,7 +12821,29 @@ function machtileCardPickForMachine(name, orders) {
     overrideKey: machtileCardPickState.overrideByMachine.get(name) || (queued ? machtileCardActiveCore.orderKey(queued) : ""),
   });
   if (queued && !machtileCardPickState.overrideByMachine.has(name)) pick.basis = "queue";
-  return pick;
+  return machtileCardPickApplyReassigned(name, list, pick, queued);
+}
+
+// L-113：同一張工單已改設到後面那一道 → 自動顯示後面那一道；手動「切換顯示」仍最優先。
+function machtileCardPickApplyReassigned(name, list, pick, queued) {
+  const core = machtileCardActiveCore;
+  const overrideKey = machtileCardPickState.overrideByMachine.get(name) || "";
+  const manual = overrideKey ? list.find((order) => core.orderKey(order) === overrideKey) || null : null;
+  const reassigned = core.reassignedStepOrder(list, {
+    machineCode: name,
+    baselineOrder: manual ? queued || pick.ranked[0]?.order || null : pick.order,
+    isQueued: (order) => order.processQueueOrder != null || Number.isFinite(machtileQueuePosition(order)),
+    lastReportAtOf: (order) => machtileCardPickState.lastReportByProcess.get(String(order.processId || "")) || null,
+  });
+  if (Array.isArray(state.assignedCardOrders)) {
+    if (reassigned) machtileCardPickState.reassignedByMachine.set(name, reassigned);
+    else machtileCardPickState.reassignedByMachine.delete(name);
+  }
+  if (!reassigned) return pick;
+  const autoKey = core.orderKey(reassigned);
+  if (manual && overrideKey !== autoKey) return { ...pick, basis: "manual", autoKey };
+  const entry = pick.ranked.find((item) => core.orderKey(item.order) === autoKey);
+  return { ...pick, order: reassigned, latest: entry?.latest || null, basis: "reassigned", autoKey };
 }
 
 // 卡片目前顯示的那張（state.machines 已算好）；機台不在畫面上 → null
@@ -13401,6 +13442,12 @@ function machtileCardOrderActivityMarkup(latest) {
         </div>`;
 }
 
+// 同一張工單可能同時掛兩道：每列、停工視窗都寫出第幾道；讀不到道次就不寫（不猜）。
+function machtileCardOrderStepText(order) {
+  const step = Number(order?.stationStep);
+  return Number.isInteger(step) && step > 0 ? ` · ${escapeHtml(machtileTranslate("op_cmd_step_n", { n: step }))}` : "";
+}
+
 function machtileCardOrdersMarkup(machine) {
   const ranked = Array.isArray(machine?.cardOrders) ? machine.cardOrders : [];
   const others = Number(machine?.cardOtherCount || 0);
@@ -13422,7 +13469,7 @@ function machtileCardOrdersMarkup(machine) {
         ${isShown
           ? `<span class="card-order-shown">${escapeHtml(machtileTranslate("card_order_currently_shown"))}</span>`
           : `<button type="button" class="card-order-pick" data-card-pick="${escapeHtml(machineKey)}" data-card-pick-key="${escapeHtml(key)}">${escapeHtml(machtileTranslate("card_order_switch_display"))}</button>`}
-        <span class="card-order-no">${escapeHtml(order.id)}</span>
+        <span class="card-order-no">${escapeHtml(order.id)}${machtileCardOrderStepText(order)}</span>
         ${machtileCardOrderProgressMarkup(order)}
         ${machtileCardOrderActivityMarkup(latest)}
       </li>`;
@@ -13433,7 +13480,7 @@ function machtileCardOrdersMarkup(machine) {
     <details class="machine-card-orders${manual ? " is-manual" : ""}" data-no-detail data-card-orders="${escapeHtml(machineKey)}"${open ? " open" : ""}>
       <summary data-card-orders-summary><span class="card-orders-label">${escapeHtml(label)}</span><span class="card-orders-caret" aria-hidden="true"></span>${manual ? `<span class="card-orders-manual">${escapeHtml(machtileTranslate("card_order_manual_switch"))}</span>` : ""}</summary>
       <ol class="card-order-list">${items}</ol>
-      <p class="card-order-note"><span>${escapeHtml(machtileTranslate(machine.cardPickBasis === "queue" ? "card_order_queue_display_note" : "card_order_activity_display_note"))}</span>${manual ? `<button type="button" class="card-order-auto" data-card-pick="${escapeHtml(machineKey)}" data-card-pick-key="">${escapeHtml(machtileTranslate("card_order_restore_auto"))}</button>` : ""}</p>
+      <p class="card-order-note"><span>${escapeHtml(machtileTranslate(machine.cardPickBasis === "reassigned" ? "card_order_reassigned_display_note" : machine.cardPickBasis === "queue" ? "card_order_queue_display_note" : "card_order_activity_display_note"))}</span>${manual ? `<button type="button" class="card-order-auto" data-card-pick="${escapeHtml(machineKey)}" data-card-pick-key="">${escapeHtml(machtileTranslate("card_order_restore_auto"))}</button>` : ""}</p>
     </details>`;
 }
 
@@ -16101,7 +16148,7 @@ function machtileTakeoverStopRender(holder, viewState) {
   const stopPause = machtileStopIsPause(machtileStationCmdMachineCode(viewState.machine));
   const stopTitle = machtileTranslate(stopPause ? "takeover_stop_title_pause" : "takeover_stop_title");
   holder.innerHTML = `<section class="station-cmd-panel takeover-panel" role="dialog" aria-modal="true" aria-label="${escapeHtml(stopTitle)}">
-    <header><h2>${escapeHtml(stopTitle)}</h2></header><p class="takeover-question" data-takeover-qty-question>${escapeHtml(machtileTakeoverStopQuestion(viewState))}</p>
+    <header><h2>${escapeHtml(stopTitle)}</h2></header><p data-takeover-stop-order><strong>${escapeHtml(machtileStationCmdMachineCode(viewState.machine))} · ${escapeHtml(viewState.order.id)}${machtileCardOrderStepText(viewState.order)}</strong></p><p class="takeover-question" data-takeover-qty-question>${escapeHtml(machtileTakeoverStopQuestion(viewState))}</p>
     ${dupConfirm ? `<p class="station-cmd-notice is-warn" role="alert" data-takeover-dup>${escapeHtml(machtileTranslate("takeover_stop_dup_question"))}</p>` : ""}
     <div class="takeover-qty"><label data-takeover-field="good_qty">${escapeHtml(machtileTranslate(viewState.totals?.machineTotal === true ? "takeover_machine_total" : "takeover_good_qty_total"))}<input inputmode="numeric" min="0" step="1" data-report-quantity data-takeover-good value="${escapeHtml(viewState.form.good_qty)}" required${dupConfirm ? " readonly" : ""}></label><label data-takeover-field="fail_qty">${escapeHtml(machtileTranslate(viewState.totals?.machineTotal === true ? "takeover_this_fail_qty" : viewState.totals.failDone == null ? "takeover_fail_qty_unreported" : "takeover_fail_qty_total"))}<input inputmode="numeric" min="0" step="1" data-report-quantity data-takeover-fail value="${escapeHtml(viewState.form.fail_qty)}" required${dupConfirm ? " readonly" : ""}></label></div>
     <p class="takeover-question" data-takeover-add-qty>${escapeHtml(delta ? machtileTranslate("takeover_stop_add_qty", { good: delta.good, fail: delta.fail }) : machtileTranslate("takeover_stop_add_qty_waiting"))}</p>
