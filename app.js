@@ -9364,15 +9364,30 @@ function machtileConfirmQtySanity(warning) {
 // 伺服器開了 ReportFirstStepOverrunSanityEnabled 也不會再問第二次。只記「這個工序＋這組良品／不良」，
 // 數字一改就不帶；沒跳確認（旗標關、沒離譜、切換視角）一律清掉。其他 ack 碼不受影響。
 const machtileQtySanityAcked = new Map();
+function machtileQtySanityKey(order, today = machtileFactoryDateIso()) {
+  const orderNo = String(order?.id || "");
+  const processId = String(order?.processId || "");
+  return orderNo && processId && today ? `${orderNo}:${processId}:${today}` : "";
+}
+function machtileQtySanityTodayKey(order) {
+  const today = machtileFactoryDateIso();
+  for (const [key, entry] of machtileQtySanityAcked) {
+    if (entry?.date !== today) machtileQtySanityAcked.delete(key);
+  }
+  return machtileQtySanityKey(order, today);
+}
+function machtileQtySanityConfirmed(order, good, bad) {
+  const entry = machtileQtySanityAcked.get(machtileQtySanityTodayKey(order));
+  return Boolean(entry && entry.good === Number(good) && entry.bad === (Number(bad) || 0));
+}
 function machtileQtySanityRecord(order, good, bad, confirmed) {
-  const key = String(order?.processId || "");
+  const key = machtileQtySanityTodayKey(order);
   if (!key) return;
-  if (confirmed) machtileQtySanityAcked.set(key, { good: Number(good), bad: Number(bad) || 0 });
+  if (confirmed) machtileQtySanityAcked.set(key, { date: machtileFactoryDateIso(), good: Number(good), bad: Number(bad) || 0 });
   else machtileQtySanityAcked.delete(key);
 }
 function machtileQtySanityAcks(order, good, bad) {
-  const entry = machtileQtySanityAcked.get(String(order?.processId || ""));
-  return entry && entry.good === Number(good) && entry.bad === (Number(bad) || 0) ? ["EXCEEDS_ORDER_QTY"] : [];
+  return machtileQtySanityConfirmed(order, good, bad) ? ["EXCEEDS_ORDER_QTY"] : [];
 }
 
 function machtileConfirmReportQtyJump(result = reportCounterCalculation()) {
