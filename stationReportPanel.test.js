@@ -37,6 +37,8 @@ const context = {
   workOrderDetailUrl: (id) => `/orders/${id}`,
   // 「上一道擋住」（旗標預設關＝回 ""；prevStepNotifyCore.test.js 測真的內容）
   machtilePrevStepBlockHtml: () => "",
+  // 「先預覽」的代收貨說明（singleStationReport／batchReport 瀏覽器測試測真的內容）
+  machtileReceiptPreviewNote: () => "",
 };
 const render = vm.runInNewContext(`${panelSource}\n machtileRenderStationReportPanel`, context);
 const row = (result, note = "") => ({ operatorId: "u1", good: 1, bad: 0, reportNote: note, stationReport: { phase: "finished", result, preview: result, args: {} } });
