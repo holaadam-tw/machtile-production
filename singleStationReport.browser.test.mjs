@@ -944,7 +944,7 @@ outsourceReceiptEnabled = true; outsourceReceiptRequired = true; receiptFingerpr
 const receiptDialog = await openReceiptPage();
 const receiptCallsBefore = calls.commands.length;
 const receiptReportsBefore = calls.reports.length;
-await receiptDialog.locator('[data-station-report-preview="A04"]').click();
+await receiptDialog.locator("#reportForm .submit-report").click();
 await receiptDialog.waitForSelector("#machtileOutsourceReceiptDialog", { timeout: 5000 }).catch(() => null);
 assert.equal(await receiptDialog.locator("#machtileOutsourceReceiptDialog").count(), 1,
   `receipt dialog missing; calls=${JSON.stringify(calls.commands.slice(receiptCallsBefore))}; errors=${JSON.stringify(errors)}; panel=${await receiptDialog.locator("#singleStationReportPanel").innerText()}`);
@@ -975,7 +975,7 @@ outsourceReceiptRequired = true; receiptFingerprint = "a".repeat(64); finalStale
 const stale = await openReceiptPage();
 const staleBefore = calls.commands.length;
 const staleReportsBefore = calls.reports.length;
-await stale.locator('[data-station-report-preview="A04"]').click();
+await stale.locator("#reportForm .submit-report").click();
 await stale.waitForSelector("#machtileOutsourceReceiptDialog", { timeout: 5000 });
 await stale.locator("[data-outsource-receipt-confirm]").click();
 await stale.waitForSelector("#machtileOutsourceReceiptDialog", { state: "detached", timeout: 5000 });
@@ -1410,6 +1410,49 @@ assert.deepEqual(calls.commands.at(-1).p_acks, ["EXCEEDS_ORDER_QTY"]);
 previewSoftCode = "";
 await soft.close();
 
+// 管理員「先預覽」：一般報工／完工／批次面板都不跳代收貨框、全程 0 筆正式送出
+const peekWrites = () => [calls.commands.filter(c => !c.p_preview).length, calls.reports.length, calls.closeCommands.length];
+const peekCheck = async (p, scope, label) => {
+  const before = peekWrites(); const at = calls.commands.length;
+  await p.locator(`${scope} [data-station-report-preview="A04"]`).click();
+  await p.locator(`${scope} [data-receipt-preview-note]`).waitFor({ timeout: 5000 });
+  assert.match(await p.locator(`${scope} [data-receipt-preview-note]`).innerText(), /只是預覽，還沒有送出[\s\S]*送出時會一併收貨 12 件/, label);
+  await p.waitForTimeout(1500);
+  assert.equal(await p.locator(receiptBox).count(), 0, `${label}: no receipt dialog`);
+  assert.equal(await p.locator(`${scope} [data-station-report-confirm="A04"]`).count(), 0, `${label}: nothing to confirm`);
+  assert.deepEqual(since(at), [[true, null]], `${label}: exactly one preview`);
+  assert.deepEqual(peekWrites(), before, `${label}: 0 final / report / close`);
+};
+const peek = await openOneTap();
+await peek.evaluate(() => { config.reportBackgroundPreviewEnabled = false; machtileAuthState.role = "admin"; machtileRenderStationReportSurfaces(); });
+await peek.locator("#completedQty").fill("958");
+await peek.locator("#singleStationReportPanel [data-station-report-tech] > summary").click();
+await peekCheck(peek, "#singleStationReportPanel", "admin routine preview");
+await peek.screenshot({ path: path.join(receiptShots, "09-admin-preview-only.png") });
+// 預覽後自己按「送出報工」才跳框
+await peek.locator("#reportForm .submit-report").click();
+await peek.waitForSelector(receiptBox, { timeout: 5000 });
+await peek.locator("[data-outsource-receipt-cancel]").click();
+await peek.waitForTimeout(300);
+// 「先預覽」逾時後按重試，也只是預覽
+await peek.evaluate(async () => {
+  const flow = machtileStationReportState(machtileBatchRow("A04"));
+  flow.phase = "idle"; flow.error = ""; flow.receiptCancelled = false; flow.result = null;
+  await machtileStationReportSubmitPreview("A04", { previewOnly: true });
+  flow.phase = "preview-timeout"; flow.result = null; flow.preview = null;
+});
+const retryWrites = peekWrites();
+await peek.evaluate(() => machtileStationReportRetryPreview("A04"));
+await peek.waitForTimeout(500);
+assert.equal(await peek.locator(receiptBox).count(), 0, "preview-only retry never opens the dialog");
+assert.deepEqual(peekWrites(), retryWrites);
+await peek.close();
+const peekFinish = await openGuardFinishPage("");
+await openGuardFinish(peekFinish, 1000);
+await peekCheck(peekFinish, "#singleStationReportPanel", "finish preview");
+await peekFinish.screenshot({ path: path.join(receiptShots, "10-finish-preview-only.png") });
+await peekFinish.close();
+
 // 已報數剛被別人改過 → 系統自己重新預覽：不可自己跳代收貨框；作業員再按一次才問
 const changed = await openOneTap();
 await changed.locator("#completedQty").fill("958");
@@ -1458,15 +1501,22 @@ await finishTap.screenshot({ path: path.join(receiptShots, "07-finish-after-canc
 tapAt = calls.commands.length;
 await finishSubmit.click();
 await finishTap.waitForSelector(receiptBox, { timeout: 5000 });
-reportProgressDelayMs = 900;   // 送出前重讀已報數要等網路：這段時間不可出現可再按的「長按確認」
+assert.equal(await finishTap.locator("[data-outsource-receipt-confirm]").innerText(), "收到了，下一步長按確認", "finish: the button does not promise a send");
 await finishTap.locator("[data-outsource-receipt-confirm]").click();
-await finishTap.waitForSelector("#singleStationReportPanel [data-station-report-receipt-sending]", { timeout: 5000 });
-assert.equal(await finishTap.locator('#singleStationReportPanel [data-station-report-confirm="A04"]').count(), 0, "no second confirm button while the report is being sent");
-await finishTap.screenshot({ path: path.join(receiptShots, "08-finish-sending.png") });
-await finishTap.evaluate(() => machtileStationReportSubmitFinal("A04"));   // 這時硬按第二次正式送出
+const finishHold = finishTap.locator('#singleStationReportPanel [data-station-report-confirm="A04"]');
+await finishHold.waitFor({ timeout: 5000 });
+await finishTap.waitForTimeout(1200);
+assert.deepEqual(since(tapAt), [[true, null], [true, 12]], "(8)(9) finish: after the receipt box the hold confirmation is still required");
+assert.equal(calls.closeCommands.length, tapCloses);
+await finishHold.scrollIntoViewIfNeeded();
+await finishTap.screenshot({ path: path.join(receiptShots, "08-finish-hold-still-required.png") });
+reportProgressDelayMs = 900;   // 送出前重讀已報數要等網路：這段時間再送一次也只能有一筆
+await finishHold.dispatchEvent("pointerdown", { pointerType: "mouse", button: 0 });
+await finishTap.waitForTimeout(1000);
+await finishTap.evaluate(() => machtileStationReportSubmitFinal("A04"));
 await finishTap.waitForFunction(() => machtileBatchRow("A04").stationReport.close?.phase === "applied", null, { timeout: 12000 });
 reportProgressDelayMs = 0;
-assert.deepEqual(since(tapAt), [[true, null], [true, 12], [false, 12]], "(9) finish: one tap sends exactly one final with the receipt");
+assert.deepEqual(since(tapAt), [[true, null], [true, 12], [false, 12]], "(9) finish: hold sends exactly one final with the receipt");
 assert.equal(calls.reports.length, tapReports + 1); assert.equal(calls.closeCommands.length, tapCloses + 1, "(9) closes once");
 assert.deepEqual(calls.closeCommands.at(-1).p_short_completion, { reason_code: "MATERIAL_SHORT", note: "" }, "(8) short completion reason still travels");
 assert.equal(await finishTap.locator(guardDialog).count(), 0);

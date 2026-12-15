@@ -288,6 +288,17 @@ await page.evaluate(() => {
   machtileRenderBatchReport();
 });
 stationScenario = "receipt-a04";
+// 批次面板的「先預覽」只預覽：不跳代收貨框、0 筆正式送出。
+const peekStart = stationSubmits.length;
+await rootView.locator('[data-batch-row="A04"] [data-batch-current]').fill("180");
+await page.evaluate(() => { machtileStationReportState(machtileBatchRow("A04")).expanded = true; machtileRenderBatchReport(); });
+await rootView.locator('[data-batch-row="A04"] [data-station-report-preview="A04"]').click();
+await rootView.locator('[data-batch-row="A04"] [data-receipt-preview-note]').waitFor({ timeout: 8000 });
+await page.waitForTimeout(1500);
+ok(await page.locator("#machtileOutsourceReceiptDialog").count() === 0, "batch panel 先預覽 never opens the receipt dialog");
+ok((await rootView.locator('[data-batch-row="A04"] [data-receipt-preview-note]').innerText()).includes("送出時會一併收貨 30 件"), "batch panel 先預覽 shows the receipt quantity");
+ok(stationSubmits.length === peekStart + 1 && stationSubmits.at(-1).p_preview === true, "batch panel 先預覽 sends one preview and 0 finals");
+await page.evaluate(() => { machtileBatchRow("A04").stationReport = null; machtileRenderBatchReport(); });
 const receiptStart = stationSubmits.length;
 await rootView.locator('[data-batch-row="A04"] [data-batch-current]').fill("180");
 await rootView.locator('[data-batch-row="A05"] [data-batch-current]').fill("");

@@ -28888,7 +28888,18 @@ function machtileRecordReportRecoveryDiagnostic(flow, stage, error) {
 const MACHTILE_OUTSOURCE_RECEIPT_SUPERSEDED = Object.freeze({ superseded: true });
 let machtileOutsourceReceiptDialogResolve = null;
 
-function machtileAskOutsourceReceipt(snapshot, initialError = "") {
+// 「先預覽」結果的代收貨說明；不是這種情況回 ""。件數＝送出時會帶的收貨數。
+function machtileReceiptPreviewNote(flow) {
+  if (!flow?.receiptPreviewOnly || flow.phase !== "previewed") return "";
+  const action = machtileStationReportCore()?.outsourceReceiptAction(flow.result, machtileOutsourceReceiptDialogEnabled());
+  if (action?.kind !== "ask") return "";
+  return action.snapshot.receiptMode === "material_confirm"
+    ? machtileTranslate("outsource_receipt_preview_note", { qty: action.snapshot.receiptRequiredQty })
+    : machtileTranslate("outsource_receipt_preview_note_count");
+}
+
+// sends＝按下確認後會直接正式送出報工；false（完工）＝框後還要長按確認，按鈕不可寫「送出」。
+function machtileAskOutsourceReceipt(snapshot, initialError = "", { sends = true } = {}) {
   return new Promise((resolve) => {
     const previousResolve = machtileOutsourceReceiptDialogResolve;
     machtileOutsourceReceiptDialogResolve = null;
@@ -28917,7 +28928,7 @@ function machtileAskOutsourceReceipt(snapshot, initialError = "") {
       ${material ? "" : `<label><span>${escapeHtml(machtileTranslate("outsource_receipt_quantity"))}</span><input type="number" inputmode="numeric" min="1" max="${snapshot.receiptRequiredQty}" step="1" value="${snapshot.receiptRequiredQty}" data-outsource-receipt-qty></label>`}
       ${countNote}
       <p class="outsource-receipt-error" role="alert"${initialError ? "" : " hidden"}>${escapeHtml(initialError)}</p>
-      <div class="outsource-receipt-actions"><button type="button" class="secondary-action" data-outsource-receipt-cancel>${escapeHtml(machtileTranslate("cancel"))}</button><button type="button" class="primary-action" data-outsource-receipt-confirm>${escapeHtml(machtileTranslate(material ? "outsource_receipt_received" : "outsource_receipt_confirm"))}</button></div>
+      <div class="outsource-receipt-actions"><button type="button" class="secondary-action" data-outsource-receipt-cancel>${escapeHtml(machtileTranslate("cancel"))}</button><button type="button" class="primary-action" data-outsource-receipt-confirm>${escapeHtml(machtileTranslate(!sends ? "outsource_receipt_received_next" : material ? "outsource_receipt_received" : "outsource_receipt_confirm"))}</button></div>
     </section>`;
     document.body.append(holder);
     const input = holder.querySelector("[data-outsource-receipt-qty]");
@@ -28959,6 +28970,8 @@ async function machtileHandleOutsourceReceiptResult(code, result, kind, { backgr
   if (action.kind === "blocked") {
     flow.phase = "blocked"; flow.error = action.message; return true;
   }
+  // 「先預覽」＝只試算：不跳框，結果區寫明送出時會一併收貨幾件（machtileReceiptPreviewNote）。
+  if (kind === "preview" && action.kind === "ask" && flow.receiptPreviewOnly) return true;
   // A final rejected STALE re-runs the whole preview flow (fresh preview → dialog again) instead of
   // sending a preview while the flow is in its report phase.
   if (kind === "report" && action.kind === "refresh-preview") return machtileStationReportRefreshAfterStaleFinal(code);
@@ -28970,11 +28983,10 @@ async function machtileHandleOutsourceReceiptResult(code, result, kind, { backgr
     showToast(machtileTranslate("outsource_receipt_stale"));
     args = core.refreshOutsourceReceiptPreview(flow.args, crypto.randomUUID());
   } else {
-    const quantity = await machtileAskOutsourceReceipt(action.snapshot, action.message);
+    const quantity = await machtileAskOutsourceReceipt(action.snapshot, action.message, { sends: kind === "report" || flow.receiptAutoFinal === true });
     if (quantity === MACHTILE_OUTSOURCE_RECEIPT_SUPERSEDED) return true;
-    if (quantity === null) { flow.phase = "blocked"; flow.error = machtileTranslate("outsource_receipt_cancelled"); flow.receiptCancelled = true; flow.receiptConfirmed = false; return true; }
+    if (quantity === null) { flow.phase = "blocked"; flow.error = machtileTranslate("outsource_receipt_cancelled"); flow.receiptCancelled = true; return true; }
     args = core.withOutsourceReceipt(flow.args, quantity, action.snapshot.expectedDoc4Fingerprint, crypto.randomUUID());
-    flow.receiptConfirmed = true;
   }
   await machtileStationReportRunCommand(code, args, kind);
   return true;
@@ -29019,6 +29031,7 @@ async function machtileStationReportRefreshAfterStaleFinal(code) {
     return true;
   }
   flow.staleAutoRetries = (flow.staleAutoRetries || 0) + 1;
+  flow.receiptPreviewOnly = false; flow.receiptAutoFinal = true;   // 這裡確認後會自動重送正式報工
   await machtileStationReportRunCommand(code, core.refreshOutsourceReceiptPreview(finalArgs, crypto.randomUUID()), "preview");
   // The fresh preview (and the receipt dialog it asked for) must end allowed for this exact preview;
   // anything else (cancel, soft/hard guard, timeout) stays on screen for the operator to redo.
@@ -29316,6 +29329,8 @@ function machtileSimpleReportStatus(flow, card) {
     return { tone: "error", text: machtileSimpleReportPlainError(flow.error) };
   }
   if (!card) return null;
+  const receiptNote = machtileReceiptPreviewNote(flow);
+  if (receiptNote) return { tone: "warning", text: receiptNote };
   if (card.kind === "applied" || card.kind === "applied-late") return { tone: "success", text: machtileTranslate("simple_report_done") };
   const core = machtileStationReportCore();
   if (card.kind === "preview-soft" || card.kind === "soft") {
@@ -29610,7 +29625,7 @@ async function machtileSimpleReportPrimaryRun(code) {
     flow.phase = "idle"; flow.result = null; flow.preview = null; flow.args = null; flow.error = "";
     flow.close = null; flow.receiptCancelled = false;
   }
-  await machtileStationReportSubmitPreview(code);
+  await machtileStationReportSubmitPreview(code, { autoFinal: true });
   const after = machtileStationReportState(machtileBatchRow(code));
   const afterCard = after.result ? core.resultCard(after.result, machtileStationReportOptions()) : null;
   if (after.phase === "previewed" && afterCard?.kind === "previewed" && !after.error
@@ -29930,9 +29945,7 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
       ? `<a class="station-report-previous-step" href="${escapeHtml(workOrderDetailUrl(order?.id))}">${escapeHtml(machtileTranslate("station_report_previous_step", { step: prevIndex }))}</a>` : "";
     resultHtml = `${reportLimitHtml}<div class="station-report-result is-${resultTone}" role="${resultTone === "error" ? "alert" : "status"}"><strong>${escapeHtml(machtileDisplayText(result.title))}</strong><p>${escapeHtml(Array.isArray(result.messageParts) ? result.messageParts.map((part) => machtileDisplayText(part)).join(" ") : machtileDisplayText(result.message))}</p>${previewValues}${previousStep}</div>`;
     if (!simple) resultHtml += machtilePrevStepBlockHtml(code, flow.result, { workOrderNo: order?.id, processOrder: context?.expectedIndexSn });
-    if (result.kind === "previewed" && snapshotReady && flow.receiptConfirmed && flow.phase === "previewed" && !flow.error) {
-      resultHtml += `${confirmCard}<p class="batch-notice" role="status" data-station-report-receipt-sending>${escapeHtml(machtileTranslate("simple_report_sending"))}</p>`;
-    } else if (result.kind === "previewed") {
+    if (result.kind === "previewed") {
       resultHtml += snapshotReady
         ? `${confirmCard}<div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-station-report-confirm="${escapeHtml(code)}"${busy ? " disabled" : ""}><span>${escapeHtml(machtileTranslate("station_report_hold_confirm"))}</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_edit_repreview"))}</button></div>`
         : `<p class="batch-notice is-error" role="alert">${escapeHtml(machtileTranslate("station_report_preview_guard_incomplete"))}</p>`;
@@ -29943,6 +29956,8 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
       resultHtml += snapshotReady
         ? `${missingDoc4Copy}${confirmCard}<div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-station-report-preview-ack="${escapeHtml(code)}"${busy ? " disabled" : ""}><span>${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_confirm") : machtileTranslate("station_report_hold_soft_confirm", { guard: result.guardLabel }))}</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(result.missingDoc4Defer ? machtileTranslate("missing_doc4_defer_cancel") : machtileTranslate("station_report_edit_repreview"))}</button></div>`
         : `<p class="batch-notice is-error" role="alert">${escapeHtml(machtileTranslate("station_report_soft_preview_incomplete"))}</p>`;
+    } else if (result.kind === "preview-blocked" && machtileReceiptPreviewNote(flow)) {
+      resultHtml = `<div class="station-report-result is-warning" role="status" data-receipt-preview-note><strong>${escapeHtml(machtileTranslate("outsource_receipt_preview_title"))}</strong><p>${escapeHtml(machtileReceiptPreviewNote(flow))}</p></div><div class="station-report-actions"><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_edit_repreview"))}</button></div>`;
     } else if (result.kind === "preview-blocked" || result.kind === "preview-invalid") {
       resultHtml += `<p class="batch-notice is-error" role="alert">${escapeHtml(result.guardCode ? `${result.guardLabel}：` : "")}${escapeHtml(machtileTranslate(result.kind === "preview-invalid" ? "station_report_preview_invalid" : "station_report_confirmation_blocked"))}</p><div class="station-report-actions"><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_edit_repreview"))}</button></div>`;
     } else if (result.kind === "soft") {
@@ -30050,9 +30065,10 @@ async function machtileStationReportWait(code, commandUuid, kind, options = {}) 
   if (core.isTerminal(result)) await machtileHandleOutsourceReceiptResult(code, result, kind, options);
 }
 
-async function machtileStationReportRetryPreview(code) {
+async function machtileStationReportRetryPreview(code, { autoFinal = false } = {}) {
   const flow = machtileStationReportState(machtileBatchRow(code));
   if (flow.phase !== "preview-timeout" || !flow.args?.p_command_uuid) return;
+  flow.receiptAutoFinal = autoFinal;
   flow.phase = "submitting-preview";
   flow.previewStartedAt = Date.now();
   machtileStartStationReportPreviewTicker(code);
@@ -30072,32 +30088,6 @@ async function machtileStationReportRetryPreview(code) {
     flow.error = "";
   }
   machtileRenderStationReportSurfaces();
-}
-
-// 代收貨框按「收到了，送出報工」＝收貨＋報工一次送出：帶收貨數的預覽允許後直接正式送出，不用再按一次。
-// 沒有跳過代收貨框（或按取消、仍有其他要確認的防呆）就什麼都不做，照舊等作業員確認。
-// 完工防呆、已報數核對、送出前防呆快照全部仍在 machtileStationReportSubmitFinal 裡跑。
-async function machtileStationReportFinishReceiptConfirm(code, options = {}) {
-  const flow = machtileStationReportState(machtileBatchRow(code));
-  if (!flow.receiptConfirmed) return;
-  const ready = flow.phase === "previewed" && !flow.error && flow.preview?.command_uuid === flow.args?.p_command_uuid
-    && machtileStationReportResultCard(flow.result)?.kind === "previewed";
-  if (!ready) return;
-  try { await machtileStationReportSubmitFinal(code, options); }
-  finally {
-    flow.receiptConfirmed = false;
-    if (flow.phase === "previewed") machtileRenderStationReportSurfaces();
-  }
-}
-
-async function machtileStationReportPreviewByOperator(code, options = {}) {
-  await machtileStationReportSubmitPreview(code, options);
-  await machtileStationReportFinishReceiptConfirm(code, options);
-}
-
-async function machtileStationReportRetryPreviewByOperator(code, options = {}) {
-  await machtileStationReportRetryPreview(code);
-  await machtileStationReportFinishReceiptConfirm(code, options);
 }
 
 const machtileStationReportPreviewEntering = new Set();
@@ -30123,7 +30113,10 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
   // 批次頁不可沿用單台報工留下的 reportType/finish 等狀態（否則可能送出關站）
   if (options.batch) flow.singleReport = null;
   // A timed-out preview must be retried with the same command_uuid, never re-minted.
-  if (flow.phase === "preview-timeout") { await machtileStationReportRetryPreview(code); return; }
+  if (flow.phase === "preview-timeout") {
+    flow.receiptPreviewOnly = options.previewOnly === true; flow.receiptAutoFinal = options.autoFinal === true;
+    await machtileStationReportRetryPreview(code, { autoFinal: options.autoFinal === true }); return;
+  }
   const context = machtileStationReportContext(order, code);
   const block = (message) => {
     if (options.background) return;
@@ -30252,7 +30245,9 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
     flow.previewStartedAt = Date.now();
     flow.error = "";
     flow.receiptCancelled = false;
-    flow.receiptConfirmed = false;
+    // 誰按的決定代收貨框：「先預覽」不跳框；送出報工（會接著正式送出）／完工（框後仍要長按確認）按鈕文字不同。
+    flow.receiptPreviewOnly = options.previewOnly === true;
+    flow.receiptAutoFinal = options.autoFinal === true;
     machtileClearReportSubmitError();
     machtileStartStationReportPreviewTicker(code);
     machtileRenderStationReportSurfaces();
@@ -31427,7 +31422,7 @@ async function machtileBatchSendSmartReport(item) {
   row.error = "";
   row.result = null;
 
-  await machtileStationReportSubmitPreview(code, { batch: true });
+  await machtileStationReportSubmitPreview(code, { batch: true, autoFinal: true });
   const previewKind = machtileStationReportResultCard(flow.result)?.kind;
   if (!flow.error && previewKind === "previewed") {
     await machtileStationReportSubmitFinal(code, { batch: true });
@@ -31669,9 +31664,9 @@ function machtileHandleBatchClick(event) {
   }
   if (event.target.closest("[data-batch-command-submit]")) { machtileSubmitBatchStationCommands(); return true; }
   const previewButton = event.target.closest("[data-station-report-preview]");
-  if (previewButton) { void machtileStationReportPreviewByOperator(previewButton.dataset.stationReportPreview, { batch: Boolean(previewButton.closest("[data-batch-root]")) }); return true; }
+  if (previewButton) { machtileStationReportSubmitPreview(previewButton.dataset.stationReportPreview, { batch: Boolean(previewButton.closest("[data-batch-root]")), previewOnly: true }); return true; }
   const previewRetryButton = event.target.closest("[data-station-report-preview-retry]");
-  if (previewRetryButton) { void machtileStationReportRetryPreviewByOperator(previewRetryButton.dataset.stationReportPreviewRetry, { batch: Boolean(previewRetryButton.closest("[data-batch-root]")) }); return true; }
+  if (previewRetryButton) { machtileStationReportRetryPreview(previewRetryButton.dataset.stationReportPreviewRetry); return true; }
   const reloadGuardButton = event.target.closest("[data-station-report-reload-guard]");
   if (reloadGuardButton) {
     const order = machtileSingleStationReportOrder();
@@ -32760,7 +32755,7 @@ function bindEvents() {
       if (machtileSimpleReportActive()) {
         await machtileSimpleReportPrimary(String(selectedOrder.machine || "").trim().toUpperCase());
       } else if (machtileSingleStationReportActive()) {
-        await machtileStationReportPreviewByOperator(String(selectedOrder.machine || "").trim().toUpperCase());
+        await machtileStationReportSubmitPreview(String(selectedOrder.machine || "").trim().toUpperCase());
       } else {
         machtileShowReportSubmitError(machtileTranslate("report_guard_not_loaded"));
       }
