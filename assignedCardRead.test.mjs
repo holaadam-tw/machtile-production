@@ -13,6 +13,7 @@ const context=vm.createContext({state,Map,AbortController,config:{},machtilePick
   setTimeout:(f,ms)=>{timerMs=ms;return 1},clearTimeout:()=>{},
   normalizeOrder:r=>({id:r.work_order_no,processId:r.current_process_id,machine:r.machine_name,workStatus:r.work_order_status,processStatus:r.current_process_status,done:r.qty_completed}),
   machtileScheduleState:{queueOrderByProcess:new Map()},
+  machtileCardPickState:{reassignedByMachine:new Map()},
   supabaseFetch:async(path,options)=>{calls.push({path,options});if(failure)throw failure;const offset=Number(new URL('http://fixture/'+path).searchParams.get('offset'));return response.slice(offset,offset+200);},
 });
 vm.runInContext(source.slice(start,end),context);
@@ -24,6 +25,7 @@ check(timerMs===20000&&calls[0].options.signal instanceof AbortSignal,'entire bo
 check(calls[0].path.includes('machines!work_order_processes_machine_id_fkey!inner'),'assigned-machine FK disambiguated from actual_machine_id');
 check(calls[0].path.includes('manufacture_ii_id'),'machine-card query selects ManufactureII identity');
 check(calls[0].path.includes('simulation_id'),'machine-card query selects actual SQL simulation_id field');
+check(calls[0].path.includes('created_at,actual_start_at'),'machine-card query selects created/start times (L-113)');
 check(calls[0].path.includes('off_station_at=is.null')&&calls[0].path.includes('work_orders.status=not.in.(completed,shipped,cancelled)'),'server query filters off-station and closed parents');
 response=Array.from({length:201},(_,n)=>row('PID-'+n));calls.length=0;
 await call();check(state.assignedCardOrders.length===201&&calls.length===2,'paginated 201 processes, no truncation at first 200');
