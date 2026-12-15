@@ -12877,6 +12877,12 @@ function machtileRebindLatheStep(order) {
 function machtileReportStaleMessage(order = selectedOrder) {
   return machtileReportStaleProcessId && machtileReportStaleProcessId === String(order?.processId || "") ? machtileTranslate("report_bound_step_gone") : "";
 }
+// 這個完工視窗自己把這一道關站成功 → 這一道離站是正常的（重開視窗後才回來的結果沒有 identity，不算）
+function machtileOwnCloseApplied(order) {
+  if (activeReportType !== "finish" || !machtileReportSheetOpenToken) return false;
+  const close = machtileBatchRow(String(order?.machine || "").trim().toUpperCase()).stationReport?.close;
+  return close?.phase === "applied" && close.identity?.orderNo === order.id && Number(close.identity.indexSn) === Number(order.stationStep);
+}
 // 按鈕帶機台＋工序，報工才會綁同一道
 function machtileLatheStepAttrs(order, machineAttr, processAttr) {
   if (!machtileLatheMultiStep(order)) return "";
@@ -17055,6 +17061,8 @@ function machtileFinishCloseSetResult(code, view, record = null) {
       status: "applied", requested_at: new Date().toISOString(), applied_at: new Date().toISOString(),
     });
   }
+  // 重讀可能比關站結果先回來，先寫了「已不在這台」→ 關站成功後改回「第 N 道」
+  if (applied && machtileReportStaleMessage()) machtileRenderReportStep(selectedOrder);
   if (view?.terminal) void machtileLoadCardLatestCloseForMachines([code], { render: true });
 }
 
@@ -27630,7 +27638,8 @@ async function machtileLoadOvertimeStartSegments(now = new Date()) {
 function machtileRenderReportStep(order) {
   const step = Number(order?.stationStep);
   const show = machtileLatheHasStep(order) && Number.isInteger(step) && step > 0;
-  const text = machtileReportStaleMessage(order) || (show ? `${machtileTranslate("op_cmd_step_n", { n: step })} ${order.process || ""}`.trim() : "");
+  const stale = machtileReportStaleMessage(order);
+  const text = (stale && !machtileOwnCloseApplied(order) ? stale : "") || (show ? `${machtileTranslate("op_cmd_step_n", { n: step })} ${order.process || ""}`.trim() : "");
   // 有字才建立、沒字就移除，其他機台的畫面跟原本完全一樣
   [["reportStep", "#reportWorkNo"], ["finishStep", "#finishWorkNo"]].forEach(([id, after]) => {
     let node = document.getElementById(id);
