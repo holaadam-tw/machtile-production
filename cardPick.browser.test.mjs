@@ -124,7 +124,7 @@ const testConfig = `window.MACHTILE_CONFIG = {
 function makeBackend(opts = {}) {
   const activeCards = opts.cards || cards, activeWop = opts.wop || wop, activeLegacy = opts.legacy || legacy;
   const activeByPid = opts.cards ? Object.fromEntries(activeCards.map((c) => [c.current_process_id, c])) : cardByPid;
-  const b = { calls: [], inserted: new Map(), writes: [], reads: [] };
+  const b = { commands: new Map(), calls: [], inserted: new Map(), writes: [], reads: [] };
   b.handle = async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -138,6 +138,39 @@ function makeBackend(opts = {}) {
     // 讀用的 RPC（快照／清單／進度）不算寫入
     const readRpc = /^\/rest\/v1\/rpc\/(machine_department_context|batch_report_progress|[a-z_]+_snapshot|[a-z_]+_list)$/.test(p);
     if (method !== "GET" && method !== "HEAD" && !readRpc) b.writes.push(`${method} ${p}`);
+    // opts.smart：智慧報工＋完工關站。關站時那一道真的離站（opts.cards 拿掉）；opts.closeStatus 可改成 pending／rejected
+    if (opts.smart) {
+      const body = JSON.parse(req.postData() || "{}");
+      const at = new Date().toISOString();
+      const one = p === "/rest/v1/work_order_processes" && (url.searchParams.get("id") || "").startsWith("eq.") ? url.searchParams.get("id").slice(3) : "";
+      if (p === "/rest/v1/work_order_processes" && (url.searchParams.get("select") || "").includes("legacy_index_sn,manufacture_ii_id")) return json(200, activeCards.filter((c) => q.includes(c.current_process_id))
+        .map((c) => ({ id: c.current_process_id, legacy_index_sn: activeWop[c.current_process_id].process_order, manufacture_ii_id: null, simulation_id: `SIM-${activeWop[c.current_process_id].process_order}`, work_orders: { part_no: c.part_no } })));
+      if (one && (url.searchParams.get("select") || "").includes("qty_completed") && !(url.searchParams.get("select") || "").includes("work_orders")) return json(200, [{ id: one, qty_completed: 0, qty_defect: 0 }]);
+      if (p.endsWith("/machtile_get_station_report_guard_config")) return json(200, { factory_synced: true, machine_code: body.p_machine_code, report_enabled_machines: { A01: true, A02: true }, report_enabled: true, fail_reason_codes: ["其他"] });
+      if (p.endsWith("/machtile_submit_station_report")) {
+        opts.smart.push([body.p_preview ? "preview" : "report", body.p_machine_code, body.p_expected_order_no, body.p_expected_index_sn]);
+        const row = { command_uuid: body.p_command_uuid, requested_at: at, machine_code: body.p_machine_code, expected_order_no: body.p_expected_order_no, expected_index_sn: body.p_expected_index_sn,
+          ...(body.p_preview ? { command_type: "report_preview", status: "previewed", preview_result: { status: "previewed", allowed: true, hard: false, guard_code: "", available: 9999, shown_at: at, legacy_snapshot: { report: { guard: { code: "", hard: false, message: "", Details: { available: 9999 } } } } } }
+            : { command_type: "report", status: "applied", applied_at: at }) };
+        b.commands.set(row.command_uuid, row);
+        return json(200, row);
+      }
+      if (p.endsWith("/machtile_submit_station_command")) {
+        opts.smart.push([body.p_command_type, body.p_machine_code, body.p_expected_order_no, body.p_expected_index_sn]);
+        const row = { command_uuid: body.p_command_uuid, command_type: body.p_command_type, machine_code: body.p_machine_code, expected_order_no: body.p_expected_order_no, expected_index_sn: body.p_expected_index_sn, expected_part_no: body.p_expected_part_no, status: "pending", requested_at: at };
+        b.commands.set(row.command_uuid, row);
+        const gone = activeCards.findIndex((c) => c.machine_name === body.p_machine_code && c.work_order_no === body.p_expected_order_no && activeWop[c.current_process_id]?.process_order === body.p_expected_index_sn);
+        if (gone >= 0) activeCards.splice(gone, 1);
+        return json(200, row);
+      }
+      if (p === "/rest/v1/station_commands") {
+        const uuid = (url.searchParams.get("command_uuid") || "").slice(3);
+        if (!uuid) return json(200, []);
+        const row = b.commands.get(uuid);
+        if (row?.command_type === "close") return json(200, [{ ...row, status: opts.closeStatus || "applied", ...(opts.closeStatus === "pending" ? {} : opts.closeStatus === "rejected" ? { reject_code: "LOCK_TIMEOUT", reject_message: "busy" } : { applied_at: at }) }]);
+        return json(200, row ? [row] : []);
+      }
+    }
     if (p === "/rest/v1/v_work_order_cards") return json(200, opts.viewCards || activeCards);
     if (p === "/rest/v1/v_machine_management_cards") return json(200, machines);
     if (p === "/rest/v1/app_users") {
@@ -704,6 +737,90 @@ console.log("== L-113：A01 同一張工單改設到第 5 道（真資料時間�
     ok(sent.length === 1 && sent[0] === P3, "批次送唯一那一道", JSON.stringify(sent));
     ok(!(await p.evaluate(() => window.__confirms.join(""))).includes("道）"), "確認框文字照舊", await p.evaluate(() => window.__confirms.join("")));
     await one.context.close();
+  }
+
+  console.log("-- 完工關站後：自己關的不提示「已不在這台」；別人關的、關站失敗、還沒結果照舊 --");
+  {
+    const GONE = "已不在這台";
+    const open = async (machine, closeStatus = "") => {
+      const opts = l113({ smart: [], closeStatus });
+      if (machine === "A02") { opts.cards.splice(0, 1); opts.cards[0].machine_name = "A02"; }
+      opts.wop[P5].actual_start_at = "2026-12-15T12:50:00Z";
+      opts.cards.forEach((c) => { c.part_no = "L113-PART"; });
+      Object.keys(opts.wop).forEach((pid) => { opts.wop[pid].simulation_id = `SIM-${opts.wop[pid].process_order}`; });
+      const one = await newPage(browser, devices["Pixel 7"], makeBackend(opts));
+      const p = one.page;
+      await waitLoaded(p);
+      await p.evaluate(() => {
+        const flags = { stationCommandMachines: ["A01", "A02"], enableFinishButton: true, enableFinishClose: true, finishCloseMachines: ["A01", "A02"], enableStandardFinishFlow: true,
+          standardFinishFlowMachines: ["A01", "A02"], enableStationReport: true, stationReportMachines: ["A01", "A02"], reportTotalSemanticsEnabled: true, stationReportTerminalPollMs: 100 };
+        Object.assign(config, flags); Object.assign(window.MACHTILE_CONFIG, flags);
+        window.confirm = () => true;
+      });
+      await p.evaluate(([code, pid]) => openFinishReport("XX01202609020009", { machine: code, processId: pid }), [machine, P5]);
+      await p.waitForFunction(() => machtileSingleStationReportActive() && reportTotalState.status === "ready", null, { timeout: 8000 });
+      const reload = () => p.evaluate(async () => { await loadFromSupabase(); deriveMachines(); renderAll(); });
+      const finish = async () => {
+        await p.evaluate(() => {
+          const q = document.querySelector("#completedQty"); q.value = "1073"; q.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const code = machine;
+        await p.evaluate(async (c) => {
+          await machtileStationReportSubmitPreview(c);
+          await machtileStationReportSubmitFinal(c);
+        }, code);
+      };
+      const text = () => p.evaluate(() => [...document.querySelectorAll("#finishStep, #reportStep")].map((e) => e.textContent).join("|"));
+      const phase = (want) => p.waitForFunction(([c, w]) => machtileStationReportState(machtileBatchRow(c)).close?.phase === w, [machine, want], { timeout: 15000 }).then(() => true, () => false);
+      return { ...one, p, opts, reload, finish, text, phase };
+    };
+    const step5 = (machine) => JSON.stringify(["preview", "report", "close"].map((kind) => [kind, machine, "XX01202609020009", 5]));
+    for (const machine of ["A01", "A02"]) {
+      const t = await open(machine);
+      await t.finish();
+      ok(await t.phase("applied"), `${machine}：完工關站成功`, JSON.stringify([t.opts.smart, await t.p.evaluate((c) => { const f = machtileStationReportState(machtileBatchRow(c)); return [f.phase, f.error, f.close]; }, machine)]));
+      await t.reload();
+      const text = await t.text();
+      ok(!text.includes(GONE) && text.includes("第 5 道"), `${machine}：關站成功、重讀後沒有「先不能送出」，仍寫第 5 道`, text);
+      ok((await t.p.locator("#finishSheet").innerText()).includes("完工成功"), `${machine}：畫面是完工成功`);
+      ok(JSON.stringify(t.opts.smart) === step5(machine), `${machine}：預覽、報工、關站都是第 5 道`, JSON.stringify(t.opts.smart));
+      if (machine === "A01") await t.p.screenshot({ path: path.join(outDir, "A01-finish-applied.png") });
+      ok(realErrors(t.errors).length === 0, `${machine}：沒有 JS 錯誤`, realErrors(t.errors).join(" | "));
+      await t.context.close();
+    }
+    {
+      const t = await open("A01", "pending");
+      await t.finish();
+      ok(await t.phase("pending"), "關站還沒結果");
+      await t.reload();
+      ok((await t.text()).includes(GONE), "關站還沒結果、那一道先離站 → 照舊提示", await t.text());
+      t.opts.closeStatus = "";
+      ok(await t.phase("applied"), "結果回來：關站成功");
+      const text = await t.text();
+      ok(!text.includes(GONE) && text.includes("第 5 道"), "結果回來後提示收掉，改回第 5 道", text);
+      await t.context.close();
+    }
+    {
+      const t = await open("A01", "rejected");
+      await t.finish();
+      ok(await t.phase("rejected"), "關站被拒");
+      await t.reload();
+      ok((await t.text()).includes(GONE), "關站失敗、那一道不在 → 照舊提示", await t.text());
+      await t.context.close();
+    }
+    {
+      const t = await open("A01");
+      t.opts.cards.splice(t.opts.cards.findIndex((c) => c.current_process_id === P5), 1);
+      await t.reload();
+      ok((await t.text()).includes(GONE), "別人關掉 → 提示", await t.text());
+      t.opts.smart.length = 0;
+      await t.finish();
+      await t.p.evaluate(() => document.querySelector("#reportForm").dispatchEvent(new Event("submit", { cancelable: true })));
+      await t.p.waitForTimeout(500);
+      ok(t.opts.smart.length === 0, "別人關掉 → 擋住，沒有送出任何報工或關站", JSON.stringify(t.opts.smart));
+      ok((await t.p.evaluate(() => document.querySelector("#reportSubmitError")?.textContent || "")).includes(GONE), "別人關掉 → 按送出會寫原因");
+      await t.context.close();
+    }
   }
 }
 
