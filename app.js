@@ -12891,6 +12891,14 @@ function machtileStickyPickMissing(name) {
 function machtileStickyPickBlockMessage(name) {
   return machtileStickyPickMissing(name) ? machtileTranslate("sticky_pick_block", { machine: String(name || "").trim().toUpperCase() }) : "";
 }
+function machtileStickyPickBatchBlock(codes) {
+  const code = codes.find((item) => machtileStickyPickMissing(item));
+  if (!code) return false;
+  machtileBatchState.formError = machtileStickyPickBlockMessage(code);
+  machtileRenderBatchReport();
+  showToast(machtileBatchState.formError);
+  return true;
+}
 // 報工視窗打開時卡片上是哪張；送出時已改選別張 → 不送（視窗上的單和現在選的不是同一張）
 let machtileStickyReportOpenKey = null;
 function machtileStickyCardKey(name) {
@@ -20285,10 +20293,9 @@ function machtileReturnClaimBlockMessage(code) {
 
 // 批次報工送出前：要送的機台裡有退回還鎖著的 → 整批不送，紅字說是哪一台、為什麼。回 true＝已擋下。
 function machtileReturnClaimBatchBlock(codes) {
-  const messageOf = (item) => machtileReturnClaimBlockMessage(item) || machtileStickyPickBlockMessage(item);
-  const code = (Array.isArray(codes) ? codes : []).find((item) => messageOf(item));
+  const code = (Array.isArray(codes) ? codes : []).find((item) => machtileReturnClaimBlockMessage(item));
   if (!code) return false;
-  machtileBatchState.formError = `${code}：${messageOf(code)}`;
+  machtileBatchState.formError = `${code}：${machtileReturnClaimBlockMessage(code)}`;
   machtileRenderBatchReport();
   showToast(machtileBatchState.formError);
   return true;
@@ -31892,6 +31899,7 @@ async function machtileSubmitBatchReportInner() {
   }
   if (!toSend.length) { showToast(machtileTranslate(mode === "dailyStart" ? "batch_no_start_selected" : "batch_no_report_rows")); return; }
   if (machtileReturnClaimBatchBlock(toSend.map(({ model }) => model.machineCode))) return;
+  if (machtileStickyPickBatchBlock(toSend.map(({ model }) => model.machineCode))) return;
   if (mode !== "dailyStart") {
     try {
       for (const { model } of toSend) {
