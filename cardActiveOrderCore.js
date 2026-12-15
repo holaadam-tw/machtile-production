@@ -108,6 +108,23 @@
     return { order: chosen.order, latest: chosen.latest, basis, ranked, others: ranked.length - 1, autoKey };
   }
 
+  // 手動選的那張（平板記住的 { orderNo, step, processId, notStep }）在不在這台的在站清單裡。
+  // 單號＋道次都要對；同一張單換了道次、完工離站、不在清單 → null（呼叫端要請人重選，不可以自己換成別張）。
+  // step 空白＝剛接下的單（還不知道道次）：同單號、且不是剛關掉的那一道（notStep）。
+  function resolveStickyPick(orders, pin) {
+    const orderNo = String(pin?.orderNo || "");
+    if (!orderNo) return null;
+    const stepOf = (value) => { const n = Number(value); return Number.isFinite(n) && n > 0 ? n : null; };
+    const want = stepOf(pin.step);
+    const not = stepOf(pin.notStep);
+    const same = (Array.isArray(orders) ? orders : []).filter((order) => order && String(order.id || "") === orderNo);
+    if (want === null) return same.find((order) => not === null || (stepOf(order.stationStep) !== null && stepOf(order.stationStep) !== not)) || null;
+    const exact = same.filter((order) => stepOf(order.stationStep) === want);
+    const byProcess = pin.processId ? same.find((order) => String(order.processId || "") === String(pin.processId)) : null;
+    if (byProcess && (exact.includes(byProcess) || stepOf(byProcess.stationStep) === null)) return byProcess;
+    return exact[0] || null;
+  }
+
   function moreOrdersLabel(others) {
     const n = Math.max(0, Math.floor(Number(others) || 0));
     return n > 0 ? `這台還掛 ${n} 張` : "";
@@ -197,7 +214,7 @@
 
   return {
     SOURCES, SOURCE_LABEL, SOURCE_SHORT, relativeActivityText,
-    orderKey, latestActivity, legacyUpdatedAtFor, rankOrders, pickActiveOrder, moreOrdersLabel, defaultCandidate,
+    orderKey, latestActivity, legacyUpdatedAtFor, rankOrders, pickActiveOrder, resolveStickyPick, moreOrdersLabel, defaultCandidate,
     isCardCandidate, overQtyInfo, overQtyLabel, overQtyReportWarning,
   };
 });

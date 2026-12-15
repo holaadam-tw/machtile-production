@@ -170,6 +170,7 @@ test("config.js: B01-B07 all opened for smart report and still never allowed on 
   for (const key of ["stationReportMachines", "finishCloseMachines", "shortCompletionMachines", "closeShortGuardMachines", "standardFinishFlowMachines"]) {
     for (const code of live.fieldReportBlockedMachines) assert.ok(live[key].includes(code), `${key} ${code}`);
   }
+  assert.deepEqual(live.stickyCardPickMachines, live.fieldReportBlockedMachines);   // 手動選的單留住：只有 B 機，A 機不列
   for (const code of live.fieldReportBlockedMachines) assert.equal(core.fieldReportNotOpen(live, code, { source: "supabase" }), false, code);
   assert.deepEqual([...read("config.example.js").fieldReportBlockedMachines], []);
 });

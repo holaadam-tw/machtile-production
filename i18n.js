@@ -50,6 +50,11 @@
       outsource_receipt_multi_step: "連續 {{count}} 道委外，每一道都會收這個數量",
       outsource_receipt_received: "收到了，送出報工",
       outsource_receipt_received_next: "收到了，下一步長按確認",
+      sticky_pick_missing: "原本那張已不在，請重新選",
+      sticky_pick_missing_detail: "原本選的是 {{order}} 第 {{step}} 道，可能已完工、換道次或暫停。選好下面一張才可以報工。",
+      sticky_pick_unread: "工單清單還沒讀到，請稍候或按重新整理",
+      sticky_pick_choose: "選這張",
+      sticky_pick_other_user: "這張是上一位登入的人選的；要做別張請在下面切換。",
       report_sheet_left_not_sent: "{{machine}} 的 {{order}} 這筆沒有送出，請回 {{machine}} 再按一次送出。",
       report_entry_changed_resend: "數字改過了，請再確認後送出。",
       outsource_receipt_preview_title: "只是預覽，還沒有送出",
@@ -1325,6 +1330,11 @@
       outsource_receipt_multi_step: "Có {{count}} công đoạn thuê ngoài liên tiếp; mỗi công đoạn sẽ nhận cùng số lượng này",
       outsource_receipt_received: "Đã nhận, gửi báo công",
       outsource_receipt_received_next: "Đã nhận, tiếp theo nhấn giữ để xác nhận",
+      sticky_pick_missing: "Đơn đã chọn không còn, vui lòng chọn lại", // _draft
+      sticky_pick_missing_detail: "Đơn đã chọn là {{order}} công đoạn {{step}}, có thể đã hoàn thành, đổi công đoạn hoặc tạm dừng. Hãy chọn một đơn bên dưới rồi mới báo cáo.", // _draft
+      sticky_pick_unread: "Chưa đọc được danh sách đơn, vui lòng chờ hoặc tải lại", // _draft
+      sticky_pick_choose: "Chọn đơn này", // _draft
+      sticky_pick_other_user: "Đơn này do người đăng nhập trước chọn; nếu làm đơn khác, hãy chuyển ở bên dưới.", // _draft
       report_sheet_left_not_sent: "Lần báo của {{machine}}, đơn {{order}} chưa được gửi; hãy quay lại {{machine}} và bấm gửi lại.", // _draft
       report_entry_changed_resend: "Số đã được sửa; hãy kiểm tra lại rồi gửi.", // _draft
       outsource_receipt_preview_title: "Chỉ xem trước, chưa gửi",

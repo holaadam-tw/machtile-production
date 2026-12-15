@@ -13317,6 +13317,13 @@ body.tv-mode .p0-safe-mode-banner { display: none !important; }
 .wo-step-row { display: grid; grid-template-columns: 40px minmax(100px, 1fr) repeat(3, minmax(70px, auto)); gap: 8px; padding: 8px 0; border-bottom: 1px solid #d7dde4; overflow-wrap: anywhere; }
 .wo-step-row:last-child { border-bottom: 0; }
 @media (max-width: 600px) { .wo-step-row { grid-template-columns: 40px 1fr; } .wo-step-row span:nth-child(n+3) { grid-column: 2; } }
+.card-pick-missing { display: grid; gap: 6px; padding: 10px; border: 2px solid #d92d20; border-radius: var(--radius); background: var(--red-soft); white-space: normal; }
+.card-pick-missing > strong { color: #b42318; font-size: 17px; }
+.card-pick-missing > p { margin: 0; color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+.card-pick-missing .card-order-list { padding: 0; }
+.card-pick-missing .card-order-pick { min-height: 44px; }
+.card-pick-other-user { margin: 0 0 8px; padding: 8px 10px; border-radius: var(--radius); background: var(--amber-soft); color: #7a4b00; font-size: 13px; font-weight: 800; }
+.batch-order-select.is-missing { border-color: #d92d20; color: #b42318; }
 .card-select-entry { margin: 8px 0; padding: 9px 12px; border: 1px solid #d7dde4; border-radius: 8px; background: #e3edf8; color: #1f5fa8; font: inherit; cursor: pointer; }
 .card-selection-overlay { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; background: #0007; padding: 12px; }
 .card-selection-panel { width: min(620px, 100%); max-height: 90dvh; overflow: auto; border-radius: 12px; padding: 16px; background: white; color: #17232f; }

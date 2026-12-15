@@ -183,5 +183,18 @@ eq("沒有時間 → 空字串", c.relativeActivityText(null, NOW), "");
 eq("壞時間 → 空字串", c.relativeActivityText("not-a-date", NOW), "");
 eq("來源短字", [c.SOURCE_SHORT.report, c.SOURCE_SHORT.legacy, c.SOURCE_SHORT.start], ["App 報工", "舊 MES", "開工"]);
 
+console.log("== resolveStickyPick（手動選的那張要留住；不在就回 null，不給別張）==");
+const st = [{ id: "WO-A", stationStep: 2, processId: "p1" }, { id: "WO-B", stationStep: 2, processId: "p2" }, { id: "WO-B", stationStep: 3, processId: "p3" }];
+const sp = (pin, list = st) => c.resolveStickyPick(list, pin)?.processId || null;
+eq("單號＋道次＋工序都對", sp({ orderNo: "WO-B", step: 2, processId: "p2" }), "p2");
+eq("工序 id 換了、單號＋道次還在 → 同一張", sp({ orderNo: "WO-B", step: 3, processId: "old" }), "p3");
+eq("同單換了道次 → null", sp({ orderNo: "WO-A", step: 1, processId: "p0" }), null);
+eq("同一列但道次變了 → null", sp({ orderNo: "WO-A", step: 1, processId: "p1" }), null);
+eq("不在清單 → null", sp({ orderNo: "WO-C", step: 1 }), null);
+eq("清單還沒帶道次 → 用工序 id 認", sp({ orderNo: "WO-A", step: 2, processId: "p1" }, [{ id: "WO-A", processId: "p1" }]), "p1");
+eq("剛接的單（不知道次）→ 同單號", sp({ orderNo: "WO-A", step: null }), "p1");
+eq("剛接下一道：不認剛關掉的那一道", [sp({ orderNo: "WO-B", step: null, notStep: 2 }), sp({ orderNo: "WO-A", step: null, notStep: 2 })], ["p3", null]);
+eq("沒記過 → null", [sp(null), sp({})], [null, null]);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
