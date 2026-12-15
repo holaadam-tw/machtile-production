@@ -96,17 +96,17 @@ window.MACHTILE_CONFIG = {
   enableFinishClose: true,
   // 關站送出後擋住全畫面，避免等待 Factory 時再按完工或停工。
   enableFinishOverlay: true,
-  finishCloseMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
+  finishCloseMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 短交完工：cloud 與 Factory 皆驗證；預設關，僅明列機台可顯示與送出。
   enableShortCompletion: true,
-  shortCompletionMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07", "F01", "G01"],
+  shortCompletionMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07", "F01", "G01"],
   // 完工防呆（owner 2026-12-02「完工防呆照建議」；closeShortGuardCore.js）：按完工送出時實做＜工單量 →
   // 先問「還差 N 件，確定這台不再做這張單了嗎？還要做請按停工」（改按停工／確定完工）。預設關；關＝零差異。
   enableCloseShortGuard: true,
-  closeShortGuardMachines: ["A05", "B03", "B04", "B05", "B06"],
+  closeShortGuardMachines: ["A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 標準完工下一步流程：預設關；待 cloud + Factory flags 都驗證後另行開啟。
   enableStandardFinishFlow: true,
-  standardFinishFlowMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
+  standardFinishFlowMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 完工後「接並開工」一顆鈕：owner 2026-10-26 拍板拿掉（選工單≠開工），改兩下：先接、再按開工。
   enableFinishClaimStartCombo: false,
   finishClaimStartComboMachines: [],
@@ -143,9 +143,9 @@ window.MACHTILE_CONFIG = {
   // 換機台接手防呆（B04 已報 108、B07 新機台從 0 接著做）：這些機台「本台還沒有自己的已報列」時，若同道別台已有已報就擋下說明、不猜基準。
   // 只列新接手機台；A/B 其他機台留空＝行為完全不變。
   ownMachineBaselineGuardMachines: ["B07"],
-  stationReportMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
+  stationReportMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 這些機台的「報工／完工」不准走舊路 field_report_upsert（只進雲端、不進舊 MES）。APP 名單或工廠開關任一邊拿掉時也照擋。
-  // B01／B02 12/21 開名單前卡片顯示「還沒開放」；開放＝把它們加進上面的 stationReportMachines，這一行不用改。A 機不列＝行為不變。
+  // B01／B02 2026-12-21 起開放（報工＋完工關站五份名單一起加；工廠與雲端名單要先開）。這一行是防護、不要拿掉。A 機不列＝行為不變。
   fieldReportBlockedMachines: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 組裝站平板報工（owner 2026-10-31）：依客戶開。旗標仍關；開的時候只有這些租戶（大正正式）看得到。
   assemblyReportEnabled: true,

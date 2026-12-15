@@ -163,11 +163,14 @@ test("fieldReportBlockedMachines: listed machines never fall back to field_repor
   assert.equal(core.fieldReportNotOpen(cfg, "A01", cloud), false);
 });
 
-test("config.js blocks exactly B01-B07; B01/B02 are not opened; example stays empty", () => {
+test("config.js: B01-B07 all opened for smart report and still never allowed on the legacy path; example stays empty", () => {
   const read = (file) => { const sandbox = { window: {} }; require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname, file), "utf8"), sandbox); return sandbox.window.MACHTILE_CONFIG; };
   const live = read("config.js");
   assert.deepEqual([...live.fieldReportBlockedMachines], ["B01", "B02", "B03", "B04", "B05", "B06", "B07"]);
-  assert.equal(live.stationReportMachines.some((code) => ["B01", "B02"].includes(code)), false);
+  for (const key of ["stationReportMachines", "finishCloseMachines", "shortCompletionMachines", "closeShortGuardMachines", "standardFinishFlowMachines"]) {
+    for (const code of live.fieldReportBlockedMachines) assert.ok(live[key].includes(code), `${key} ${code}`);
+  }
+  for (const code of live.fieldReportBlockedMachines) assert.equal(core.fieldReportNotOpen(live, code, { source: "supabase" }), false, code);
   assert.deepEqual([...read("config.example.js").fieldReportBlockedMachines], []);
 });
 
