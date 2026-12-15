@@ -28904,12 +28904,14 @@ function machtileAskOutsourceReceipt(snapshot, initialError = "") {
     const vendor = lastStep?.vendorName || "";
     const material = snapshot.receiptMode === "material_confirm";
     const legacyCount = snapshot.receiptMode === "legacy_count";
-    const questionKey = material ? "outsource_receipt_material_question" : (legacyCount ? "outsource_receipt_question" : "outsource_receipt_count_question");
+    // 件數＝按下去真的會送出的收貨數（下面 finish(snapshot.receiptRequiredQty)）；沒有有效數字就不顯示，不猜。
+    const materialQty = material && Number.isInteger(snapshot.receiptRequiredQty) && snapshot.receiptRequiredQty > 0 ? snapshot.receiptRequiredQty : null;
+    const questionKey = material ? (materialQty === null ? "outsource_receipt_material_question" : "outsource_receipt_material_question_qty") : (legacyCount ? "outsource_receipt_question" : "outsource_receipt_count_question");
     const stepsHtml = steps.length ? `<ul class="outsource-receipt-steps">${steps.map(item => `<li>${escapeHtml(item.processName)}${item.vendorName ? `（${escapeHtml(item.vendorName)}）` : ""}</li>`).join("")}</ul>` : "";
     const countNote = legacyCount ? `<p class="outsource-receipt-note">${escapeHtml(machtileTranslate("outsource_receipt_note"))}</p>` : (!material && steps.length > 1 ? `<p class="outsource-receipt-note">${escapeHtml(machtileTranslate("outsource_receipt_multi_step", { count: steps.length }))}</p>` : "");
     const doc4 = snapshot.doc4Numbers.length ? `<p class="outsource-receipt-doc4">${escapeHtml(machtileTranslate("outsource_receipt_doc4", { numbers: snapshot.doc4Numbers.join("、") }))}</p>` : "";
-    holder.innerHTML = `<section class="outsource-receipt-dialog" role="dialog" aria-modal="true" aria-labelledby="outsourceReceiptTitle">
-      <h2 id="outsourceReceiptTitle">${escapeHtml(machtileTranslate(questionKey, { step, vendor }))}</h2>
+    holder.innerHTML = `<section class="outsource-receipt-dialog" role="dialog" aria-modal="true" aria-labelledby="outsourceReceiptTitle" tabindex="-1">
+      <h2 id="outsourceReceiptTitle">${escapeHtml(machtileTranslate(questionKey, { step, vendor, qty: materialQty }))}</h2>
       ${stepsHtml}
       ${doc4}
       ${material ? "" : `<label><span>${escapeHtml(machtileTranslate("outsource_receipt_quantity"))}</span><input type="number" inputmode="numeric" min="1" max="${snapshot.receiptRequiredQty}" step="1" value="${snapshot.receiptRequiredQty}" data-outsource-receipt-qty></label>`}
@@ -28937,15 +28939,23 @@ function machtileAskOutsourceReceipt(snapshot, initialError = "") {
       }
       finish(quantity);
     });
-    if (input) { input.focus(); input.select(); }
+    if (input) { input.focus(); input.select(); } else holder.querySelector(".outsource-receipt-dialog").focus();
   });
 }
 
-async function machtileHandleOutsourceReceiptResult(code, result, kind) {
+async function machtileHandleOutsourceReceiptResult(code, result, kind, { background = false } = {}) {
   const core = machtileStationReportCore();
   const flow = machtileStationReportState(machtileBatchRow(code));
   const action = core?.outsourceReceiptAction(result, machtileOutsourceReceiptDialogEnabled()) || { kind: "none" };
   if (action.kind === "none") return false;
+  // 背景預覽（作業員還在打字）只試算：不跳框、不代收貨、也不留下「還沒收貨」的紅字。
+  // 等作業員按「送出報工」時重新預覽，用當下的委外單事實再問。
+  if (background) {
+    if (!flow.args || flow.args.p_command_uuid === result?.command_uuid) {
+      flow.phase = "idle"; flow.preview = null; flow.result = null; flow.args = null; flow.error = "";
+    }
+    return true;
+  }
   if (action.kind === "blocked") {
     flow.phase = "blocked"; flow.error = action.message; return true;
   }
@@ -28962,8 +28972,9 @@ async function machtileHandleOutsourceReceiptResult(code, result, kind) {
   } else {
     const quantity = await machtileAskOutsourceReceipt(action.snapshot, action.message);
     if (quantity === MACHTILE_OUTSOURCE_RECEIPT_SUPERSEDED) return true;
-    if (quantity === null) { flow.phase = "blocked"; flow.error = machtileTranslate("outsource_receipt_cancelled"); flow.receiptCancelled = true; return true; }
+    if (quantity === null) { flow.phase = "blocked"; flow.error = machtileTranslate("outsource_receipt_cancelled"); flow.receiptCancelled = true; flow.receiptConfirmed = false; return true; }
     args = core.withOutsourceReceipt(flow.args, quantity, action.snapshot.expectedDoc4Fingerprint, crypto.randomUUID());
+    flow.receiptConfirmed = true;
   }
   await machtileStationReportRunCommand(code, args, kind);
   return true;
@@ -29549,6 +29560,13 @@ async function machtileSimpleReportPrimary(code) {
 
 async function machtileSimpleReportPrimaryRun(code) {
   clearTimeout(machtileBackgroundPreview.timer);
+  // 按下時背景預覽還在路上：等它結束再接著送，這一下才不會被吃掉（背景預覽已不會自己跳代收貨框）。
+  if (machtileBackgroundPreview.inFlight && machtileBackgroundPreview.runningCode === code) {
+    const sheetToken = machtileReportSheetOpenToken;
+    machtileBackgroundPreview.queued = false;
+    await machtileBackgroundPreview.running;
+    if (sheetToken !== machtileReportSheetOpenToken) return;   // 等的時候報工畫面已關掉或換單 → 不送
+  }
   const core = machtileStationReportCore();
   // 批次頁的共用列計算會把同一台的 row.good 清掉（例如打備註時）；送出前一律照畫面重新同步。
   machtileSyncSingleStationReportRow();
@@ -29648,7 +29666,7 @@ function machtileHandleSimpleReportChange(event) {
 
 // 單站背景預覽：最多一筆執行中及一筆待送。輸入改變後，舊結果立即失效；
 // 已在路上的回應若 fingerprint 不再相同，也不會留成可正式送出的預覽。
-const machtileBackgroundPreview = { timer: null, inFlight: false, queued: false, fingerprint: "", count: 0, formKey: "" };
+const machtileBackgroundPreview = { timer: null, inFlight: false, running: null, runningCode: "", queued: false, fingerprint: "", count: 0, formKey: "" };
 function machtileBackgroundPreviewFingerprint() {
   const order = selectedOrder;
   if (!order || !machtileSingleStationReportActive() || !machtileSimpleReportActive()) return "";
@@ -29688,6 +29706,9 @@ async function machtileRunBackgroundPreview(fingerprint) {
   const before = { phase: flow.phase, preview: flow.preview, result: flow.result, args: flow.args, error: flow.error };
   machtileBackgroundPreview.count += 1;
   machtileBackgroundPreview.inFlight = true;
+  machtileBackgroundPreview.runningCode = code;
+  let finished;
+  machtileBackgroundPreview.running = new Promise((resolve) => { finished = resolve; });
   try {
     await machtileStationReportSubmitPreview(code, { background: true, backgroundOwner: owner });
     if (fingerprint !== machtileBackgroundPreviewFingerprint()) machtileInvalidateBackgroundPreview();
@@ -29704,6 +29725,7 @@ async function machtileRunBackgroundPreview(fingerprint) {
       machtileRenderStationReportSurfaces();
     }
     machtileBackgroundPreview.inFlight = false;
+    finished();
     if (machtileBackgroundPreview.queued) {
       machtileBackgroundPreview.queued = false;
       const latest = machtileBackgroundPreviewFingerprint();
@@ -29908,7 +29930,9 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
       ? `<a class="station-report-previous-step" href="${escapeHtml(workOrderDetailUrl(order?.id))}">${escapeHtml(machtileTranslate("station_report_previous_step", { step: prevIndex }))}</a>` : "";
     resultHtml = `${reportLimitHtml}<div class="station-report-result is-${resultTone}" role="${resultTone === "error" ? "alert" : "status"}"><strong>${escapeHtml(machtileDisplayText(result.title))}</strong><p>${escapeHtml(Array.isArray(result.messageParts) ? result.messageParts.map((part) => machtileDisplayText(part)).join(" ") : machtileDisplayText(result.message))}</p>${previewValues}${previousStep}</div>`;
     if (!simple) resultHtml += machtilePrevStepBlockHtml(code, flow.result, { workOrderNo: order?.id, processOrder: context?.expectedIndexSn });
-    if (result.kind === "previewed") {
+    if (result.kind === "previewed" && snapshotReady && flow.receiptConfirmed && flow.phase === "previewed" && !flow.error) {
+      resultHtml += `${confirmCard}<p class="batch-notice" role="status" data-station-report-receipt-sending>${escapeHtml(machtileTranslate("simple_report_sending"))}</p>`;
+    } else if (result.kind === "previewed") {
       resultHtml += snapshotReady
         ? `${confirmCard}<div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-station-report-confirm="${escapeHtml(code)}"${busy ? " disabled" : ""}><span>${escapeHtml(machtileTranslate("station_report_hold_confirm"))}</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${escapeHtml(machtileTranslate("station_report_edit_repreview"))}</button></div>`
         : `<p class="batch-notice is-error" role="alert">${escapeHtml(machtileTranslate("station_report_preview_guard_incomplete"))}</p>`;
@@ -30001,7 +30025,7 @@ function machtileFirstStepOverrunText(flow, args) {
   return notice ? machtileTranslate(notice.key, notice.params) : "";
 }
 
-async function machtileStationReportWait(code, commandUuid, kind) {
+async function machtileStationReportWait(code, commandUuid, kind, options = {}) {
   const core = machtileStationReportCore();
   const row = machtileBatchRow(code);
   const flow = machtileStationReportState(row);
@@ -30023,7 +30047,7 @@ async function machtileStationReportWait(code, commandUuid, kind) {
   } else {
     flow.error = core.isTerminal(result) ? "" : machtileTranslate("station_report_result_unconfirmed");
   }
-  if (core.isTerminal(result)) await machtileHandleOutsourceReceiptResult(code, result, kind);
+  if (core.isTerminal(result)) await machtileHandleOutsourceReceiptResult(code, result, kind, options);
 }
 
 async function machtileStationReportRetryPreview(code) {
@@ -30050,7 +30074,35 @@ async function machtileStationReportRetryPreview(code) {
   machtileRenderStationReportSurfaces();
 }
 
+// 代收貨框按「收到了，送出報工」＝收貨＋報工一次送出：帶收貨數的預覽允許後直接正式送出，不用再按一次。
+// 沒有跳過代收貨框（或按取消、仍有其他要確認的防呆）就什麼都不做，照舊等作業員確認。
+// 完工防呆、已報數核對、送出前防呆快照全部仍在 machtileStationReportSubmitFinal 裡跑。
+async function machtileStationReportFinishReceiptConfirm(code, options = {}) {
+  const flow = machtileStationReportState(machtileBatchRow(code));
+  if (!flow.receiptConfirmed) return;
+  const ready = flow.phase === "previewed" && !flow.error && flow.preview?.command_uuid === flow.args?.p_command_uuid
+    && machtileStationReportResultCard(flow.result)?.kind === "previewed";
+  if (!ready) return;
+  try { await machtileStationReportSubmitFinal(code, options); }
+  finally {
+    flow.receiptConfirmed = false;
+    if (flow.phase === "previewed") machtileRenderStationReportSurfaces();
+  }
+}
+
+async function machtileStationReportPreviewByOperator(code, options = {}) {
+  await machtileStationReportSubmitPreview(code, options);
+  await machtileStationReportFinishReceiptConfirm(code, options);
+}
+
+async function machtileStationReportRetryPreviewByOperator(code, options = {}) {
+  await machtileStationReportRetryPreview(code);
+  await machtileStationReportFinishReceiptConfirm(code, options);
+}
+
 const machtileStationReportPreviewEntering = new Set();
+// 正式送出前還要重讀已報數（要等網路）；這段時間內再按一次也不可開第二條正式送出。
+const machtileStationReportFinalEntering = new Set();
 
 function machtileStationReportPreviewLockKey(code) {
   return String(code ?? "").trim().toUpperCase();
@@ -30200,6 +30252,7 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
     flow.previewStartedAt = Date.now();
     flow.error = "";
     flow.receiptCancelled = false;
+    flow.receiptConfirmed = false;
     machtileClearReportSubmitError();
     machtileStartStationReportPreviewTicker(code);
     machtileRenderStationReportSurfaces();
@@ -30212,9 +30265,9 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
       if (item && core.isTerminal(item)) {
         flow.result = item;
         flow.phase = item.command_type === "report_preview" && item.status === "previewed" ? "previewed" : "finished";
-        await machtileHandleOutsourceReceiptResult(code, item, "preview");
+        await machtileHandleOutsourceReceiptResult(code, item, "preview", { background: options.background === true || options.deferReceipt === true });
       }
-      else await machtileStationReportWait(code, args.p_command_uuid, "preview");
+      else await machtileStationReportWait(code, args.p_command_uuid, "preview", { background: options.background === true || options.deferReceipt === true });
     } catch (error) {
       flow.phase = "blocked";
       // 預覽階段沒有寫入任何東西：斷網＝這筆還沒報進去，可以再按一次（正式送出階段的訊息不動）
@@ -30358,6 +30411,14 @@ function machtileSetStationReportBackgroundStatus(message, { error = false, auto
 }
 
 async function machtileStationReportSubmitFinal(code, options = {}) {
+  const lockKey = machtileStationReportPreviewLockKey(code);
+  if (machtileStationReportFinalEntering.has(lockKey)) { machtileStationReportBusyFeedback(); return; }
+  machtileStationReportFinalEntering.add(lockKey);
+  try { return await machtileStationReportSubmitFinalRun(code, options); }
+  finally { machtileStationReportFinalEntering.delete(lockKey); }
+}
+
+async function machtileStationReportSubmitFinalRun(code, options = {}) {
   const core = machtileStationReportCore();
   const row = machtileBatchRow(code);
   const flow = machtileStationReportState(row);
@@ -30576,7 +30637,8 @@ async function machtileStationReportSendFinal(code, args, options = {}) {
       machtileBatchState.freshReportedByProcess.set(String(refreshOrder.processId), totals.goodDone);
       machtileBatchState.freshFailReportedByProcess.set(String(refreshOrder.processId), machtileReportedFailOrNull(totals));
     } catch { /* keep the explicit refresh-required message */ }
-    await machtileStationReportSubmitPreview(code, { batch: Boolean(flow.batchOrder) });
+    // 系統自己重新預覽（不是作業員按的）→ 不跳代收貨框；作業員再按送出時才問。
+    await machtileStationReportSubmitPreview(code, { batch: Boolean(flow.batchOrder), deferReceipt: true });
     flow.error = machtileTranslate("reported_baseline_changed");
     machtileRenderStationReportSurfaces();
     if (options.background) machtileSetStationReportBackgroundStatus(machtileTranslate("reported_baseline_changed"), { error: true });
@@ -31607,9 +31669,9 @@ function machtileHandleBatchClick(event) {
   }
   if (event.target.closest("[data-batch-command-submit]")) { machtileSubmitBatchStationCommands(); return true; }
   const previewButton = event.target.closest("[data-station-report-preview]");
-  if (previewButton) { machtileStationReportSubmitPreview(previewButton.dataset.stationReportPreview, { batch: Boolean(previewButton.closest("[data-batch-root]")) }); return true; }
+  if (previewButton) { void machtileStationReportPreviewByOperator(previewButton.dataset.stationReportPreview, { batch: Boolean(previewButton.closest("[data-batch-root]")) }); return true; }
   const previewRetryButton = event.target.closest("[data-station-report-preview-retry]");
-  if (previewRetryButton) { machtileStationReportRetryPreview(previewRetryButton.dataset.stationReportPreviewRetry); return true; }
+  if (previewRetryButton) { void machtileStationReportRetryPreviewByOperator(previewRetryButton.dataset.stationReportPreviewRetry, { batch: Boolean(previewRetryButton.closest("[data-batch-root]")) }); return true; }
   const reloadGuardButton = event.target.closest("[data-station-report-reload-guard]");
   if (reloadGuardButton) {
     const order = machtileSingleStationReportOrder();
@@ -32658,6 +32720,7 @@ function bindEvents() {
       return;
     }
     machtileSimpleReportSubmitInFlight = true;
+    clearTimeout(machtileBackgroundPreview.timer);   // 按了就走正式流程，不要再開背景預覽來搶
     const submitButton = document.querySelector("#reportForm .submit-report");
     if (submitButton) submitButton.disabled = true;
     try { await machtileReportFormSubmit(event); }
@@ -32697,7 +32760,7 @@ function bindEvents() {
       if (machtileSimpleReportActive()) {
         await machtileSimpleReportPrimary(String(selectedOrder.machine || "").trim().toUpperCase());
       } else if (machtileSingleStationReportActive()) {
-        await machtileStationReportSubmitPreview(String(selectedOrder.machine || "").trim().toUpperCase());
+        await machtileStationReportPreviewByOperator(String(selectedOrder.machine || "").trim().toUpperCase());
       } else {
         machtileShowReportSubmitError(machtileTranslate("report_guard_not_loaded"));
       }
