@@ -1233,6 +1233,7 @@ function machtileClearDepartmentData() {
   state.extraStationOrders = [];
   state.assignedCardOrders = null; state.cardProcessError = "";
   selectedOrder = null;
+  machtileReportPickedMachine = "";
   closeReport();
   $("#detailSheet")?.classList.remove("is-open");
   machtileHistoryRealRows = null;
@@ -1339,6 +1340,7 @@ let activeCameraStream = null;
 let activeCameraReady = false;
 const capturedCameraFiles = new Map();
 let activeReportReturnDetailOrderId = "";
+let machtileReportPickedMachine = "";   // 最近一次由人點開（明細／報工）的機台；「+ 現場回報」只認這台，不拿清單第一張來猜
 let activeReportReturnDetailStep = { machine: "", processId: "" };   // 明細進來的那一道，關報工後回同一道
 let selectedStationId = "";
 
@@ -13001,16 +13003,36 @@ function machtileStickyReportSheetBlock(name) {
   if (!machtileStickyPickEnabled(name)) return "";
   const blocked = machtileStickyPickBlockMessage(name);
   if (blocked) return blocked;
-  return machtileStickyReportOpenKey !== null && machtileStickyReportOpenKey !== machtileStickyCardKey(name)
+  const cardKey = machtileStickyCardKey(name);
+  const sheetOrder = machtileSingleStationReportOrder(name);
+  return machtileStickyReportOpenKey !== null && (machtileStickyReportOpenKey !== cardKey || (sheetOrder && machtileCardActiveCore.orderKey(sheetOrder) !== cardKey))
     ? machtileTranslate("sticky_pick_report_changed", { order: machtileCardOrderForMachine(name)?.id || "" }) : "";
 }
+// 送出前向雲端重查這一道還在不在這台（平板資料可能是舊的）。true＝確定已離站／改派／結掉 → 擋。
+// 讀不到（斷線、逾時、權限錯誤）→ false：照原本的離線流程，不可因為查不到就擋。只有 stickyCardPickMachines 會查。
+const MACHTILE_STEP_LEFT_CHECK_MS = 4000;
+async function machtileStickyStepLeft(order) {
+  if (!machtileStickyPickEnabled(order?.machine) || state.source !== "supabase" || !isUuid(order.processId) || navigator.onLine === false) return false;
+  try {
+    const rows = await supabaseFetch(`work_order_processes?select=id,status,off_station_at,work_orders!inner(status),machines!work_order_processes_machine_id_fkey(machine_code)&id=eq.${order.processId}&limit=1`, { timeoutMs: MACHTILE_STEP_LEFT_CHECK_MS });
+    if (!Array.isArray(rows)) return false;
+    const row = rows[0];
+    if (!row) return true;
+    return Boolean(row.off_station_at) || row.status === "completed" || ["completed", "shipped", "cancelled"].includes(row.work_orders?.status)
+      || String(row.machines?.machine_code || "").trim().toUpperCase() !== String(order.machine).trim().toUpperCase();
+  } catch (error) {
+    console.warn("step presence check unavailable; keep going", error);
+    return false;
+  }
+}
 // 在 APP 接了新單：只有「記住的那張已經不在／就是剛做完的那張／整張換掉」才改記新接的；還在做別張就不動。
-function machtileStickyPickClaimed(name, orderNo, { replace = false } = {}) {
+// 接的是哪一道當場就記下來；之後清單裡找不到那一道就請人重選，不拿同單別道頂替。
+function machtileStickyPickClaimed(name, orderNo, { replace = false, step = null } = {}) {
   const pin = machtileStickyPickRead(name);
   if (!pin || !orderNo) return;
   const same = String(pin.orderNo) === String(orderNo);
   if (!replace && !same && !machtileStickyPickMissing(name)) return;
-  machtileStickyPickWrite(name, { orderNo, step: null, notStep: same ? pin.step : null });
+  machtileStickyPickWrite(name, { orderNo, step: Number(step) > 0 ? Number(step) : null, notStep: same ? pin.step : null });
 }
 function machtileStickyMissingText(machine, unread) {
   const { reason, pin, other, kind } = machine.cardPickMissing;
@@ -13033,7 +13055,7 @@ function machtileStickyMissingMarkup(machine) {
       <li class="card-order-item" data-card-order-key="${escapeHtml(keyOf(order))}">
         <strong class="card-order-part">${escapeHtml(String(order.part || "").trim() || order.id)}</strong>
         <button type="button" class="card-order-pick" data-card-pick="${escapeHtml(machine.name)}" data-card-pick-key="${escapeHtml(keyOf(order))}">${escapeHtml(machtileTranslate("sticky_pick_choose"))}</button>
-        <span class="card-order-no">${escapeHtml(order.id)} · ${escapeHtml(machtileOperationLabel(order))}</span>
+        <span class="card-order-no">${escapeHtml(order.id)}${machtileCardOrderStepText(order)} · ${escapeHtml(machtileOperationLabel(order))}</span>
         ${machtileCardOrderProgressMarkup(order)}
         ${machtileCardOrderActivityMarkup(latest)}
       </li>`).join("");
@@ -13108,10 +13130,14 @@ function machtileReassignedOrderFor(name, list, baselineOrder) {
 
 // L-113：A01–A05 的明細／報工入口若只有工單號，v_work_order_cards 一張單只給一道，會拿到舊的那一道。
 // 有 processId → 精準那一道；沒有 → 卡片正在顯示同一張單就用卡片那一道（含手動切換），再來才是同單在站的那一道。
-// 不是 A01–A05、或沒有逐道的卡片資料 → 回 null，呼叫端照原本的做法。
+// 不是 A01–A05／B 機（stickyCardPickMachines）、或沒有逐道的卡片資料 → 回 null，呼叫端照原本的做法。
+function machtileStepBoundMachine(name) {
+  const code = String(name || "").trim().toUpperCase();
+  return /^A0[1-5]$/.test(code) || machtileStickyPickEnabled(code);
+}
 function machtileLatheStepOrder(orderId, machineName, processId = "") {
   const name = String(machineName || "").trim().toUpperCase();
-  if (!/^A0[1-5]$/.test(name) || !orderId || !machtileCardActiveCore) return null;
+  if (!machtileStepBoundMachine(name) || !orderId || !machtileCardActiveCore) return null;
   const list = machtileMachineCardOrders().filter((item) => item.perProcessCard === true && item.offStation !== true
     && String(item.machine || "").trim().toUpperCase() === name);
   if (processId) return list.find((item) => item.id === orderId && item.processId === processId) || null;
@@ -13122,7 +13148,7 @@ function machtileLatheStepOrder(orderId, machineName, processId = "") {
   return baseline && (machtileReassignedOrderFor(name, list, baseline) || baseline);
 }
 function machtileLatheHasStep(order) {
-  return order?.perProcessCard === true && Boolean(order.processId) && /^A0[1-5]$/.test(String(order.machine || ""));
+  return order?.perProcessCard === true && Boolean(order.processId) && machtileStepBoundMachine(order.machine);
 }
 // 同一張單在這台掛著兩道以上（只有一道時畫面維持原樣，不標、不帶）
 function machtileLatheMultiStep(order) {
@@ -13131,20 +13157,26 @@ function machtileLatheMultiStep(order) {
 }
 function machtileLatheStepText(order) {
   const step = Number(order?.stationStep);
-  return machtileLatheMultiStep(order) && Number.isInteger(step) && step > 0 ? machtileTranslate("op_cmd_step_n", { n: step }) : "";
+  return (machtileLatheMultiStep(order) || (machtileLatheHasStep(order) && machtileStickyPickEnabled(order.machine))) && Number.isInteger(step) && step > 0 ? machtileTranslate("op_cmd_step_n", { n: step }) : "";
 }
 // 資料重讀後，已選定的那一道只用工序 id 對回，不改綁同單別道。
 // 對不到：報工視窗開著 → 保留原綁定並記下來擋送出；沒開 → null。
 let machtileReportStaleProcessId = "";
+let machtileReportStaleUnread = false;
 function machtileRebindLatheStep(order) {
   const processId = String(order.processId);
-  const found = [...(state.assignedCardOrders || []), ...(state.workOrders || [])].find((item) => item?.id === order.id && String(item.processId || "") === processId) || null;
+  const sticky = machtileStickyPickEnabled(order.machine);
+  // B 機：同一道被改派到別台也算不在這台，視窗不可以跟著換機台
+  const found = [...(state.assignedCardOrders || []), ...(state.workOrders || [])].find((item) => item?.id === order.id && String(item.processId || "") === processId
+    && (!sticky || (item.machine === order.machine && item.offStation !== true))) || null;
   const open = Boolean(machtileReportSheetOpenToken) && Boolean(document.querySelector("#reportSheet.is-open, #finishSheet.is-open"));
   machtileReportStaleProcessId = !found && open ? processId : "";
+  machtileReportStaleUnread = !found && !Array.isArray(state.assignedCardOrders);   // 逐道清單讀不到：不知道在不在，不可以說成「已不在這台」
   return found || (open ? order : null);
 }
 function machtileReportStaleMessage(order = selectedOrder) {
-  return machtileReportStaleProcessId && machtileReportStaleProcessId === String(order?.processId || "") ? machtileTranslate("report_bound_step_gone") : "";
+  return machtileReportStaleProcessId && machtileReportStaleProcessId === String(order?.processId || "")
+    ? machtileTranslate(!machtileReportStaleUnread ? "report_bound_step_gone" : state.cardProcessError ? "report_step_read_failed" : "report_step_reading") : "";
 }
 // 這個完工視窗自己把這一道關站成功 → 這一道離站是正常的（重開視窗後才回來的結果沒有 identity，不算）
 function machtileOwnCloseApplied(order) {
@@ -13154,7 +13186,7 @@ function machtileOwnCloseApplied(order) {
 }
 // 按鈕帶機台＋工序，報工才會綁同一道
 function machtileLatheStepAttrs(order, machineAttr, processAttr) {
-  if (!machtileLatheMultiStep(order)) return "";
+  if (!machtileLatheMultiStep(order) && !(machtileLatheHasStep(order) && machtileStickyPickEnabled(order.machine))) return "";
   return ` ${machineAttr}="${escapeHtml(order.machine)}" ${processAttr}="${escapeHtml(order.processId)}"`;
 }
 
@@ -14128,7 +14160,7 @@ async function machtileClaimDispatchPool(sourceKey, machineCode, switchStep = nu
       machtileRecentPoolClaims.set(String(machineCode).trim().toUpperCase(), {
         sourceKey: String(sourceKey), orderNo: String(item?.work_order_no || ""), step: Number(item?.process_order), at: Date.now(),
       });
-      machtileStickyPickClaimed(machineCode, item?.work_order_no);
+      machtileStickyPickClaimed(machineCode, item?.work_order_no, { step: item?.process_order });
     }
     if (switchStep) switchStep.claimed = true;
     await (switchStep ? switchStep.reload() : loadFromSupabase({ preserveDepartmentOnFailure: true }));
@@ -16887,7 +16919,7 @@ function machtilePickStartedToday(machine, order) {
 }
 function machtilePickStartNoteApplied(code, record) {
   if (!code || !record) return;
-  if (record.commandType === "claim_next") machtileStickyPickClaimed(code, record.orderNo, { replace: record.replaceStopped === true });
+  if (record.commandType === "claim_next") machtileStickyPickClaimed(code, record.orderNo, { replace: record.replaceStopped === true, step: record.step });
   if (["takeover", "claim_next"].includes(record.commandType)) { delete machtilePickStartLocal[code]; return; }
   const type = record.commandType === "start" ? "start" : ["stop", "stop_report"].includes(record.commandType) ? "stop" : "";
   if (type && record.orderNo) machtilePickStartLocal[code] = { type, orderNo: record.orderNo, step: record.step, at: Date.now() };
@@ -28052,7 +28084,9 @@ function openReport(orderId, options = {}) {
   $("#finishSheet")?.setAttribute("aria-hidden", "true");
   document.body.classList.remove("finish-sheet-mode");
   resetReportFileInputs();
-  const machineName = options.machine || "";
+  let machineName = options.machine || "";
+  // 「+ 現場回報」沒帶單也沒帶機台：剛才點開的是 B 機 → 用那台卡片上的那一道
+  if (!orderId && !machineName && machtileStickyPickEnabled(machtileReportPickedMachine)) machineName = machtileReportPickedMachine;
   if (machineName && machtileStickyPickMissing(machineName)) { showToast(machtileStickyPickBlockMessage(machineName), "error"); return; }
   // 只帶機台（機台 QR）→ 預設＝卡片目前顯示的那張（這台最近有活動的單），不再是清單裡交期最早的那張
   if (!orderId && machineName) orderId = machtileCardOrderForMachine(machineName)?.id || "";
@@ -28076,12 +28110,19 @@ function openReport(orderId, options = {}) {
   const orderByMachine = machineName ? machtileCardOrderForMachine(machineName) : null;
   const baseOrder = orderById || orderByMachine || (!machineName ? selectedOrder || state.workOrders[0] : null);
   const order = !machineName && baseOrder ? machtileLatheStepOrder(baseOrder.id, baseOrder.machine) || baseOrder : baseOrder;
+  if (!orderId && !machineName && machtileStickyPickEnabled(order?.machine)) { showToast(machtileTranslate("sticky_report_pick_machine"), "error"); return; }
   if (order && !isOrderReportable(order)) {
     showToast(machtileTranslate("report_order_unassigned"));
     return;
   }
   const reportMachine = order?.machine || machineName;
   if (machtileStickyPickMissing(reportMachine)) { showToast(machtileStickyPickBlockMessage(reportMachine), "error"); return; }
+  const stickyCardOrder = order && machtileStickyPickEnabled(reportMachine) ? machtileCardOrderForMachine(reportMachine) : null;
+  if (stickyCardOrder && machtileCardActiveCore.orderKey(stickyCardOrder) !== machtileCardActiveCore.orderKey(order)) {
+    showToast(machtileTranslate("sticky_report_not_card_order", { machine: reportMachine, order: `${stickyCardOrder.id} ${machtileLatheStepText(stickyCardOrder)}`.trim() }), "error");
+    return;
+  }
+  machtileReportPickedMachine = reportMachine || "";
   machtileStickyReportOpenKey = machtileStickyCardKey(reportMachine);
   machtileStationCmdSyncReportTabs(reportMachine);
   const requestedType = options.reportType || "workStart";
@@ -28166,18 +28207,26 @@ function closeReport() {
   machtileSingleStationReportState.machineCode = "";
   machtileSingleStationReportState.processId = "";
   machtileSingleStationReportState.loading = false;
+  if (closingMachineCode) machtileReleaseClosedSinglePreview(closingMachineCode);
   machtileRenderSingleStationReport();
   if (closingMachineCode) void machtileLoadCardLatestCloseForMachines([closingMachineCode], { render: true });
   activeReportReturnDetailOrderId = "";
-  if (returnDetailOrderId) openDetail(returnDetailOrderId, activeReportReturnDetailStep);
+  if (returnDetailOrderId) openDetail(returnDetailOrderId, { ...activeReportReturnDetailStep, returning: true });
 }
 
 function openDetail(orderId, options = {}) {
   const base = state.workOrders.find((item) => item.id === orderId);
-  const order = (options.processId ? machtileLatheStepOrder(orderId, options.machine, options.processId) : null)
+  const exact = options.processId ? machtileLatheStepOrder(orderId, options.machine, options.processId) : null;
+  // 指定了哪一道、那一道卻已經不在 → 不開明細，不可悄悄換成同單別道（完工關窗後回明細會碰到）
+  if (options.processId && !exact && machtileStepBoundMachine(options.machine) && base?.processId !== options.processId) {
+    if (!options.returning) showToast(machtileTranslate("report_process_moved"), "error");
+    return;
+  }
+  const order = exact
     || (base ? machtileLatheStepOrder(orderId, base.machine) || base : null);
   if (!order) return;
   setSelectedOrder(order);
+  machtileReportPickedMachine = order.machine || "";
   $("#detailSheet").classList.toggle("route-sheet", Boolean(options.routeMode));
   document.body.classList.toggle("route-mode", Boolean(options.routeMode));
   $("#detailSheet").classList.add("is-open");
@@ -31036,8 +31085,29 @@ async function machtileStationReportSubmitFinal(code, options = {}) {
   const lockKey = machtileStationReportPreviewLockKey(code);
   if (machtileStationReportFinalEntering.has(lockKey)) { machtileStationReportBusyFeedback(); return; }
   machtileStationReportFinalEntering.add(lockKey);
-  try { return await machtileStationReportSubmitFinalRun(code, options); }
+  try {
+    if (machtileStickyPickEnabled(code) && await machtileStickyFinalBlocked(code, options)) return;
+    return await machtileStationReportSubmitFinalRun(code, options);
+  }
   finally { machtileStationReportFinalEntering.delete(lockKey); }
+}
+
+async function machtileStickyFinalBlocked(code, options) {
+  const flow = machtileStationReportState(machtileBatchRow(code));
+  if (!flow.preview || machtileStationReportFlowBusy(flow)) return false;   // 後面原本的檢查會處理
+  const order = options.batch ? (flow.batchOrder || machtileBatchSelectedOrder(code)) : machtileStationReportOrderForCode(code);
+  const previewUuid = flow.preview.command_uuid;
+  const sheetToken = machtileReportSheetOpenToken;
+  const left = await machtileStickyStepLeft(order);
+  // 等的時候畫面關掉、換單、或預覽已作廢 → 這一下不算，不可拿別張接著送
+  if (!options.batch && sheetToken !== machtileReportSheetOpenToken) { machtileReportNotSentNotice(code, order?.id); return true; }
+  if (flow.preview?.command_uuid !== previewUuid) return true;
+  if (!left) return false;
+  flow.phase = "blocked"; flow.preview = null;
+  flow.error = machtileTranslate("report_order_left_machine");
+  if (!options.batch) machtileShowReportSubmitError(flow.error);
+  machtileRenderStationReportSurfaces();
+  return true;
 }
 
 async function machtileStationReportSubmitFinalRun(code, options = {}) {
@@ -31614,8 +31684,9 @@ function machtileBatchForgetStep(code, row) {
 }
 function machtileBatchFollowCard(code, row, chosen) {
   const card = machtileCardOrderForMachine(code);
-  if (!machtileLatheHasStep(chosen) || !machtileLatheHasStep(card) || chosen.id !== card.id || chosen.processId === card.processId) return false;
-  if (row.pinnedCardProcessId === card.processId || machtileBatchHoldsStep(row)) return false;
+  const sticky = machtileStickyPickEnabled(code);   // B 機：批次一律跟卡片選的那張（接單、換單後也一樣），連別張單也跟
+  if (!machtileLatheHasStep(chosen) || !machtileLatheHasStep(card) || (!sticky && chosen.id !== card.id) || chosen.processId === card.processId) return false;
+  if ((!sticky && row.pinnedCardProcessId === card.processId) || machtileBatchHoldsStep(row)) return false;
   if (machtileBatchForgetStep(code, row)) {
     Object.assign(row, { current: "", good: "", legacyGood: null, bad: "", selected: false, finished: false, failReasonCode: "", reportNote: "", result: null });
     showToast(machtileTranslate("batch_step_changed_refill", { code, step: machtileLatheStepText(card) }));
@@ -31646,8 +31717,20 @@ function machtileBatchSelectedOrder(code) {
   }
   // 預設＝卡片目前顯示的那張（這台最近有活動的單）；不在候選清單裡才用候選第一張（原本的規則）
   const cardOrder = machtileCardOrderForMachine(code);
+  if (machtileCardActiveCore && cardOrder && machtileStickyPickEnabled(code)) {
+    return candidates.find((o) => machtileCardActiveCore.orderKey(o) === machtileCardActiveCore.orderKey(cardOrder)) || null;   // 不拿別張頂替
+  }
   if (machtileCardActiveCore) return machtileCardActiveCore.defaultCandidate(candidates, cardOrder);
   return candidates[0] || null;
+}
+
+// 單台報工預覽完就關窗：那份預覽已經沒有畫面可以送，留著會讓批次頁那一列一直鎖住不能填。只處理 stickyCardPickMachines。
+function machtileReleaseClosedSinglePreview(code) {
+  if (!machtileStickyPickEnabled(code)) return;
+  if (machtileReportSheetOpenToken && machtileSingleStationReportState.machineCode === code) return;
+  const flow = machtileStationReportState(machtileBatchRow(code));
+  if (!flow.singleReport || !["previewed", "blocked"].includes(flow.phase)) return;
+  Object.assign(flow, { phase: "idle", result: null, preview: null, args: null, error: "", receiptCancelled: false });
 }
 
 async function machtileLoadBatchReport(groupKey) {
@@ -31656,9 +31739,10 @@ async function machtileLoadBatchReport(groupKey) {
   if (!group) return;
   machtileBatchState.group = group.key;
   group.machines.forEach((code) => {
+    machtileReleaseClosedSinglePreview(code);
     const row = machtileBatchRow(code);
     const chosen = row.processId && !machtileBatchHoldsStep(row) ? machtileBatchCandidates(code).find((o) => o.processId === row.processId) : null;
-    if (machtileLatheMultiStep(chosen) && String(row.current ?? "").trim() === "" && String(row.bad ?? "").trim() === "") machtileBatchForgetStep(code, row);
+    if (machtileLatheMultiStep(chosen) && [row.current, row.legacyGood, row.bad].every((value) => String(value ?? "").trim() === "")) machtileBatchForgetStep(code, row);
   });
   machtileBatchState.stationReportIdentityByProcess = new Map();
   machtileBatchState.loading = true;
@@ -32759,12 +32843,32 @@ async function submitPauseReport(reason) {
   return { wroteCloud: true, queuedOffline: false };
 }
 
+// 報工視窗（報工／異常／暫停）送出前的重查。true＝不送（已寫出原因，或等的時候畫面換了、重複按）。
+let machtileStickyLeftChecking = false;
+async function machtileStickyOpenReportLeft() {
+  if (machtileStickyLeftChecking) return true;
+  machtileStickyLeftChecking = true;
+  const order = selectedOrder;
+  const sheetToken = machtileReportSheetOpenToken;
+  try {
+    const left = await machtileStickyStepLeft(order);
+    if (sheetToken !== machtileReportSheetOpenToken) { machtileReportNotSentNotice(order.machine, order.id); return true; }
+    const message = left ? machtileTranslate("report_order_left_machine") : machtileReportStaleMessage() || machtileStickyReportSheetBlock(order.machine);
+    if (message) machtileShowReportSubmitError(message);
+    return Boolean(message);
+  } finally { machtileStickyLeftChecking = false; }
+}
+
 async function handlePauseReport() {
   if (!selectedOrder) {
     showToast(machtileTranslate("pause_order_unassigned"));
     return;
   }
   if (machtileReportStaleMessage()) { machtileShowReportSubmitError(machtileReportStaleMessage()); return; }
+  if (machtileStickyPickEnabled(selectedOrder.machine)) {
+    if (machtileStickyReportSheetBlock(selectedOrder.machine)) { machtileShowReportSubmitError(machtileStickyReportSheetBlock(selectedOrder.machine)); return; }
+    if (await machtileStickyOpenReportLeft()) return;
+  }
   const reason = window.prompt(machtileTranslate("pause_reason_prompt"));
   if (!reason?.trim()) return;
   try {
@@ -33467,11 +33571,12 @@ function bindEvents() {
       && order?.offStation !== true
     ));
     if (machtileStickyPickEnabled(selectedOrder.machine) && !openedProcessStillHere) {
-      machtileShowReportSubmitError("這張單已經不在這台，請重新選工單");
+      machtileShowReportSubmitError(machtileTranslate("report_order_left_machine"));
       return;
     }
     if (machtileReturnClaimBlockMessage(selectedOrder.machine)) { machtileShowReportSubmitError(machtileReturnClaimBlockMessage(selectedOrder.machine)); return; }
     if (machtileStickyReportSheetBlock(selectedOrder.machine)) { machtileShowReportSubmitError(machtileStickyReportSheetBlock(selectedOrder.machine)); return; }
+    if (machtileStickyPickEnabled(selectedOrder.machine) && await machtileStickyOpenReportLeft()) return;
     // 退回洞：這台不准走舊路（field_report_upsert），而且現在也走不了智慧報工 → 先講清楚，什麼都不問、不送。
     const smartRouteOpen = machtileSingleStationReportAllowlisted(selectedOrder.machine)
       && (machtileBatchState.stationReportSettings.status !== "loaded"

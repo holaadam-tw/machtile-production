@@ -110,7 +110,7 @@
 
   // 手動選的那張（平板記住的 { orderNo, step, processId, notStep }）在不在這台的在站清單裡。
   // 單號＋道次都要對；同一張單換了道次、完工離站、不在清單 → null（呼叫端要請人重選，不可以自己換成別張）。
-  // step 空白＝剛接下的單（還不知道道次）：同單號、且不是剛關掉的那一道（notStep）。
+  // step 空白＝剛接下的單（還不知道道次）：同單號、且不是剛關掉的那一道（notStep）；剛好只剩一道才算。
   function resolveStickyPick(orders, pin) {
     const orderNo = String(pin?.orderNo || "");
     if (!orderNo) return null;
@@ -118,7 +118,10 @@
     const want = stepOf(pin.step);
     const not = stepOf(pin.notStep);
     const same = (Array.isArray(orders) ? orders : []).filter((order) => order && String(order.id || "") === orderNo);
-    if (want === null) return same.find((order) => not === null || (stepOf(order.stationStep) !== null && stepOf(order.stationStep) !== not)) || null;
+    if (want === null) {   // 可能是好幾道 → 不自己挑，請人重選
+      const rest = same.filter((order) => not === null || (stepOf(order.stationStep) !== null && stepOf(order.stationStep) !== not));
+      return rest.length === 1 ? rest[0] : null;
+    }
     const exact = same.filter((order) => stepOf(order.stationStep) === want);
     const byProcess = pin.processId ? same.find((order) => String(order.processId || "") === String(pin.processId)) : null;
     if (byProcess && (exact.includes(byProcess) || stepOf(byProcess.stationStep) === null)) return byProcess;
