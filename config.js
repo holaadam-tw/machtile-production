@@ -131,7 +131,7 @@ window.MACHTILE_CONFIG = {
   overtimeStartCardEnabled: false,
   pickStartFlowMachines: ["A01", "A02", "A03", "A04", "A05"],
   // 暫停接回（只收雲端 paused 的工序、出「開工／完工」；不開選工單／接手）。空陣列＝跟以前一樣。
-  pausedResumeMachines: [],
+  pausedResumeMachines: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 手動選的工單（或剛按暫停的那張）重新整理、換人登入後都留在同一張；那張不在了就請人重選，不自動換成別張。A 機不列＝行為不變。
   stickyCardPickMachines: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   inspectionLinkBaseUrl: "https://holaadam-tw.github.io/I-Reporter/",
