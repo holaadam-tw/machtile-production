@@ -138,7 +138,7 @@ function makeBackend(opts = {}) {
     // 讀用的 RPC（快照／清單／進度）不算寫入
     const readRpc = /^\/rest\/v1\/rpc\/(machine_department_context|batch_report_progress|[a-z_]+_snapshot|[a-z_]+_list)$/.test(p);
     if (method !== "GET" && method !== "HEAD" && !readRpc) b.writes.push(`${method} ${p}`);
-    if (p === "/rest/v1/v_work_order_cards") return json(200, activeCards);
+    if (p === "/rest/v1/v_work_order_cards") return json(200, opts.viewCards || activeCards);
     if (p === "/rest/v1/v_machine_management_cards") return json(200, machines);
     if (p === "/rest/v1/app_users") {
       if (url.searchParams.get("auth_user_id")) return json(200, [{ id: users[0].id, name: users[0].name }]);
@@ -517,6 +517,69 @@ console.log("== L-113：A01 同一張工單改設到第 5 道（真資料時間�
     const one = await newPage(browser, devices["Pixel 7"], makeBackend(opts));
     await waitLoaded(one.page);
     ok(await stepOf(one.page) === want, name, String(await stepOf(one.page)));
+    await one.context.close();
+  }
+
+  console.log("-- 預排下一張單把第 5 道補成 queue=2 --");
+  for (const [name, start, want] of [["第 5 道已開工", "2026-12-16T01:00:00Z", 5], ["第 5 道未開工", null, 3]]) {
+    const opts = l113();
+    opts.wop[P5].actual_start_at = start;
+    const one = await newPage(browser, devices["Pixel 7"], makeBackend(opts));
+    await waitLoaded(one.page);
+    ok(await stepOf(one.page) === 5, `${name}、還沒有順序 → 第 5 道`);
+    opts.wop[P5].queue_order = 2;
+    opts.cards.push(card(513, "XX01202612160001", "NEXT", "A01", "2026-12-31", 10, { current_process_id: id(816) }));
+    opts.wop[id(816)] = { process_order: 1, queue_order: 3, created_at: "2026-12-16T02:00:00Z", actual_start_at: null };
+    await one.page.evaluate(async () => { config.enableDataRefreshControls = true; await machtileLightRefreshCards({ automatic: true }); });
+    ok(await stepOf(one.page) === want, `${name}、queue=2，自動更新後 → 第 ${want} 道`, String(await stepOf(one.page)));
+    await one.page.evaluate(async () => { await loadFromSupabase(); deriveMachines(); renderAll(); });
+    ok(await stepOf(one.page) === want, `${name}、queue=2，整包重讀後 → 第 ${want} 道`, String(await stepOf(one.page)));
+    await one.context.close();
+  }
+
+  console.log("-- 明細 → 今日開工：綁卡片目前那一道 --");
+  for (const [name, manual, pid, step] of [["自動第 5 道", false, P5, 5], ["手動切到第 3 道", true, P3, 3]]) {
+    const opts = l113();
+    // 真的 view 一張單只給一道（進行中優先＝第 3 道）
+    opts.viewCards = [opts.cards[0]];
+    const back = makeBackend(opts);
+    const one = await newPage(browser, devices["Pixel 7"], back);
+    const p = one.page;
+    await waitLoaded(p);
+    if (manual) {
+      await cardOf(p, "A01").locator("[data-card-orders-summary]").click();
+      await cardOf(p, "A01").locator(`[data-card-pick-key="${P3}"]`).click();
+    }
+    // 跟正式設定一樣：開了卡片開工的機台，「今日開工」會轉成「報工」
+    await p.evaluate(() => { config.stationCommandMachines = ["A01"]; });
+    await p.evaluate(() => document.querySelector('#workOrderGrid [data-detail="XX01202609020009"] h2').click());
+    await p.locator('#detailContent [data-open-report-type="dailyStart"]').click();
+    await p.locator("#reportSheet.is-open").waitFor();
+    const bound = () => p.evaluate(() => [selectedOrder?.processId, selectedOrder?.stationStep]);
+    ok(JSON.stringify(await bound()) === JSON.stringify([pid, step]), `${name}：報工視窗綁第 ${step} 道`, JSON.stringify(await bound()));
+    const stepText = await p.locator("#reportStep").count() ? await p.locator("#reportStep").innerText() : "";
+    ok(stepText.includes(`第 ${step} 道`), `${name}：報工視窗寫第 ${step} 道`, stepText);
+    await p.evaluate(() => renderAll());
+    ok((await bound())[0] === pid, `${name}：視窗開著時整頁重畫，仍綁第 ${step} 道`, JSON.stringify(await bound()));
+    await p.evaluate(() => { window.confirm = () => true; });
+    await p.locator("#completedQty").fill("3");
+    for (const input of await p.locator("#reportForm input:visible").all()) if (/^(number|text)$/.test(await input.getAttribute("type") || "text") && !(await input.inputValue())) await input.fill("0");
+    const operator = p.locator("#reportForm label", { hasText: "王小明" }).locator("input");
+    if (!(await operator.isChecked())) await operator.check({ force: true });
+    await p.locator("#reportForm button[type=submit]").click();
+    for (let i = 0; i < 50 && back.inserted.size === 0; i++) await p.waitForTimeout(100);
+    const sent = [...back.inserted.values()].map((x) => [x.report_type, x.process_id]);
+    ok(sent.length === 1 && sent[0][0] === "noon" && sent[0][1] === pid, `${name}：送出的報工掛在第 ${step} 道`, JSON.stringify(sent.length ? sent : (await p.locator("#reportSheet").innerText()).slice(-300)));
+    await p.evaluate(() => closeReport());
+    await p.evaluate(() => { closeDetail(); openReport("", { machine: "A01", reportType: "dailyStart" }); });
+    ok((await bound())[0] === pid, `${name}：只帶機台開報工也是第 ${step} 道`, JSON.stringify(await bound()));
+    await p.evaluate(() => { closeReport(); openReport("XX01202609020009", { machine: "A01", reportType: "dailyStart" }); });
+    ok((await bound())[0] === pid, `${name}：帶機台＋單號也是第 ${step} 道`, JSON.stringify(await bound()));
+    await p.evaluate(() => { closeReport(); openReport("XX01202609020009", { reportType: "dailyStart" }); });
+    ok((await bound())[0] === pid, `${name}：只帶單號也是第 ${step} 道`, JSON.stringify(await bound()));
+    await p.evaluate(() => { closeReport(); openReport("XX01202609020009", { machine: "A01", processId: "00000000-0000-4000-8000-000000009999", reportType: "dailyStart" }); });
+    ok(!(await p.locator("#reportSheet").evaluate((e) => e.classList.contains("is-open"))), `${name}：找不到指定那一道 → 不開視窗、不改綁別道`);
+    ok(realErrors(one.errors).length === 0, `${name}：沒有 JS 錯誤`, realErrors(one.errors).join(" | "));
     await one.context.close();
   }
 }

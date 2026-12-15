@@ -1314,6 +1314,7 @@ let activeCameraStream = null;
 let activeCameraReady = false;
 const capturedCameraFiles = new Map();
 let activeReportReturnDetailOrderId = "";
+let activeReportReturnDetailStep = { machine: "", processId: "" };   // 明細進來的那一道，關報工後回同一道
 let selectedStationId = "";
 
 const UNASSIGNED_MACHINE = "未排機";
@@ -12824,17 +12825,43 @@ function machtileCardPickForMachine(name, orders) {
   return machtileCardPickApplyReassigned(name, list, pick, queued);
 }
 
+// 同一張單在這台以 baselineOrder 為準，有沒有改設到後面那一道（沒有 → null）
+function machtileReassignedOrderFor(name, list, baselineOrder) {
+  return machtileCardActiveCore.reassignedStepOrder(list, {
+    machineCode: name,
+    baselineOrder,
+    isQueued: (order) => order.processQueueOrder != null || Number.isFinite(machtileQueuePosition(order)),
+    lastReportAtOf: (order) => machtileCardPickState.lastReportByProcess.get(String(order.processId || "")) || null,
+  });
+}
+
+// L-113：A01–A05 的明細／報工入口若只有工單號，v_work_order_cards 一張單只給一道，會拿到舊的那一道。
+// 有 processId → 精準那一道；沒有 → 卡片正在顯示同一張單就用卡片那一道（含手動切換），再來才是同單在站的那一道。
+// 不是 A01–A05、或沒有逐道的卡片資料 → 回 null，呼叫端照原本的做法。
+function machtileLatheStepOrder(orderId, machineName, processId = "") {
+  const name = String(machineName || "").trim().toUpperCase();
+  if (!/^A0[1-5]$/.test(name) || !orderId || !machtileCardActiveCore) return null;
+  const list = machtileMachineCardOrders().filter((item) => item.perProcessCard === true && item.offStation !== true
+    && String(item.machine || "").trim().toUpperCase() === name);
+  if (processId) return list.find((item) => item.id === orderId && item.processId === processId) || null;
+  const shown = machtileCardOrderForMachine(name);
+  if (shown?.id === orderId && shown.perProcessCard === true) return shown;
+  const base = state.workOrders.find((item) => item.id === orderId && item.machine === name);
+  const baseline = list.find((item) => item.id === orderId && item.processId === base?.processId) || list.find((item) => item.id === orderId) || null;
+  return baseline && (machtileReassignedOrderFor(name, list, baseline) || baseline);
+}
+// 只給 A01–A05 有逐道資料的工單：按鈕帶機台＋工序，報工才會綁同一道
+function machtileLatheStepAttrs(order, machineAttr, processAttr) {
+  if (order?.perProcessCard !== true || !order.processId || !/^A0[1-5]$/.test(String(order.machine || ""))) return "";
+  return ` ${machineAttr}="${escapeHtml(order.machine)}" ${processAttr}="${escapeHtml(order.processId)}"`;
+}
+
 // L-113：同一張工單已改設到後面那一道 → 自動顯示後面那一道；手動「切換顯示」仍最優先。
 function machtileCardPickApplyReassigned(name, list, pick, queued) {
   const core = machtileCardActiveCore;
   const overrideKey = machtileCardPickState.overrideByMachine.get(name) || "";
   const manual = overrideKey ? list.find((order) => core.orderKey(order) === overrideKey) || null : null;
-  const reassigned = core.reassignedStepOrder(list, {
-    machineCode: name,
-    baselineOrder: manual ? queued || pick.ranked[0]?.order || null : pick.order,
-    isQueued: (order) => order.processQueueOrder != null || Number.isFinite(machtileQueuePosition(order)),
-    lastReportAtOf: (order) => machtileCardPickState.lastReportByProcess.get(String(order.processId || "")) || null,
-  });
+  const reassigned = machtileReassignedOrderFor(name, list, manual ? queued || pick.ranked[0]?.order || null : pick.order);
   if (Array.isArray(state.assignedCardOrders)) {
     if (reassigned) machtileCardPickState.reassignedByMachine.set(name, reassigned);
     else machtileCardPickState.reassignedByMachine.delete(name);
@@ -20980,7 +21007,7 @@ function renderMachineCard(machine) {
   const profile = order ? getProgramProfile(order) : null;
   const delta = profile ? cycleDelta(profile) : null;
   const dailyQty = profile ? dailyPureCapacity(profile) : null;
-  const detailAttr = order ? `data-detail="${escapeHtml(order.id)}"` : "";
+  const detailAttr = order ? `data-detail="${escapeHtml(order.id)}"${machtileLatheStepAttrs(order, "data-detail-machine", "data-detail-process")}` : "";
   const isHmc = isHmcMachine(machine);
   const hmcUrl = isHmc ? hmcReportRouteUrl(machine) : "";
   const canReport = isReportableMachineName(machine.name) && (!order || isOrderReportable(order));
@@ -27431,7 +27458,11 @@ function renderAll() {
   machtileSyncViewAsUi();
   deriveMachines();
   applyDashboardFilterParams();
-  selectedOrder = state.workOrders.find((order) => order.id === selectedOrder?.id) || state.workOrders[0] || null;
+  // L-113：A01–A05 已選定某一道（例如報工視窗開著）→ 重畫後仍是那一道；那一道不在了就清掉，不改綁同單別道。
+  const selectedStep = machtileLatheStepAttrs(selectedOrder, "m", "p") && Array.isArray(state.assignedCardOrders) ? selectedOrder : null;
+  const keptStep = selectedStep && machtileLatheStepOrder(selectedStep.id, selectedStep.machine, selectedStep.processId);
+  selectedOrder = keptStep || (selectedStep && machtileReportSheetOpenToken ? null
+    : state.workOrders.find((order) => order.id === selectedOrder?.id) || state.workOrders[0] || null);
   if (selectedOrder) setSelectedOrder(selectedOrder);
   machtileUpdateDataSourceLabel();
   ensureHmcDashboardEntry();
@@ -27570,6 +27601,17 @@ async function machtileLoadOvertimeStartSegments(now = new Date()) {
   if (overtimeEnabled) state.overtimeStartSegments = machtileStationCmdCore.overtimeStartSegments(rows, now);
 }
 
+// 報工／完工視窗標出第幾道（只有 A01–A05 的逐道卡片資料；其他機台維持原樣）
+function machtileRenderReportStep(order) {
+  const step = Number(order?.stationStep);
+  const show = Boolean(machtileLatheStepAttrs(order, "m", "p")) && Number.isInteger(step) && step > 0;
+  const text = show ? `${machtileTranslate("op_cmd_step_n", { n: step })} ${order.process || ""}`.trim() : "";
+  ["#reportStep", "#finishStep"].forEach((selector) => {
+    const node = $(selector);
+    if (node) { node.textContent = text; node.hidden = !text; }
+  });
+}
+
 function setSelectedOrder(order) {
   selectedOrder = order;
   $("#reportMachine").textContent = order.machine || UNASSIGNED_MACHINE;
@@ -27580,6 +27622,7 @@ function setSelectedOrder(order) {
     reportPartNo.parentElement.hidden = !reportPartNo.textContent;
   }
   $("#reportWorkNo").textContent = order.id;
+  machtileRenderReportStep(order);
   setReportDefaults(order);
 }
 
@@ -27597,11 +27640,14 @@ function openReport(orderId, options = {}) {
   // 只帶機台（機台 QR）→ 預設＝卡片目前顯示的那張（這台最近有活動的單），不再是清單裡交期最早的那張
   if (!orderId && machineName) orderId = machtileCardOrderForMachine(machineName)?.id || "";
   activeReportReturnDetailOrderId = options.returnDetailOrderId || "";
+  activeReportReturnDetailStep = { machine: machineName, processId: options.processId || "" };
   if (machineName && !isReportableMachineName(machineName)) {
     showToast(machtileTranslate("report_unassigned_entry"));
     return;
   }
-  const orderById = machineName
+  // L-113：A01–A05 只帶機台／單號時用卡片那一道；不可拿同單號的第一筆（可能是改設前的舊道次）
+  const latheStep = !options.processId && machineName ? machtileLatheStepOrder(orderId, machineName) : null;
+  const orderById = latheStep ? latheStep : machineName
     ? machtileMachineCardOrders().find(item => item.id === orderId && item.machine === machineName && item.offStation !== true
       && (!options.processId || item.processId === options.processId))
     : state.workOrders.find((item) => item.id === orderId);
@@ -27611,7 +27657,8 @@ function openReport(orderId, options = {}) {
   }
   // Off-station orders (old MES moved them off this machine) are not picked for a machine QR/report.
   const orderByMachine = machineName ? machtileCardOrderForMachine(machineName) : null;
-  const order = orderById || orderByMachine || (!machineName ? selectedOrder || state.workOrders[0] : null);
+  const baseOrder = orderById || orderByMachine || (!machineName ? selectedOrder || state.workOrders[0] : null);
+  const order = !machineName && baseOrder ? machtileLatheStepOrder(baseOrder.id, baseOrder.machine) || baseOrder : baseOrder;
   if (order && !isOrderReportable(order)) {
     showToast(machtileTranslate("report_order_unassigned"));
     return;
@@ -27630,6 +27677,7 @@ function openReport(orderId, options = {}) {
     $("#reportMachine").textContent = machineName;
     $("#reportPart").textContent = machtileTranslate("report_part_unassigned");
     $("#reportWorkNo").textContent = machtileTranslate("report_pending_assignment");
+    machtileRenderReportStep(null);
   }
   setReportType(availableType);
   if (config.reportTotalSemanticsEnabled === true && ["noon", "finish"].includes(availableType)) void machtileRefreshReportTotalState(order, { prefill: true });
@@ -27699,11 +27747,13 @@ function closeReport() {
   machtileRenderSingleStationReport();
   if (closingMachineCode) void machtileLoadCardLatestCloseForMachines([closingMachineCode], { render: true });
   activeReportReturnDetailOrderId = "";
-  if (returnDetailOrderId) openDetail(returnDetailOrderId);
+  if (returnDetailOrderId) openDetail(returnDetailOrderId, activeReportReturnDetailStep);
 }
 
 function openDetail(orderId, options = {}) {
-  const order = state.workOrders.find((item) => item.id === orderId);
+  const base = state.workOrders.find((item) => item.id === orderId);
+  const order = (options.processId ? machtileLatheStepOrder(orderId, options.machine, options.processId) : null)
+    || (base ? machtileLatheStepOrder(orderId, base.machine) || base : null);
   if (!order) return;
   setSelectedOrder(order);
   $("#detailSheet").classList.toggle("route-sheet", Boolean(options.routeMode));
@@ -28088,7 +28138,7 @@ function renderSimplifiedDetail(order, detail) {
   const percent = pct(order);
   const processes = detail.processes || [];
   const reports = detail.reports || [];
-  const currentProcess = processes.find((process) => ["running", "waiting_inspection", "abnormal", "paused"].includes(process.status)) || processes[0];
+  const currentProcess = (machtileLatheStepAttrs(order, "m", "p") && processes.find((process) => process.id === order.processId)) || processes.find((process) => ["running", "waiting_inspection", "abnormal", "paused"].includes(process.status)) || processes[0];
   const profile = getProgramProfile(order);
   const delta = cycleDelta(profile);
   const dailyQty = dailyPureCapacity(profile);
@@ -28155,7 +28205,7 @@ function renderLegacyDetail(order, detail) {
   const processes = detail.processes || [];
   const reports = detail.reports || [];
   const abnormalities = detail.abnormalities || [];
-  const currentProcess = processes.find((process) => ["running", "waiting_inspection", "abnormal", "paused"].includes(process.status)) || processes[0];
+  const currentProcess = (machtileLatheStepAttrs(order, "m", "p") && processes.find((process) => process.id === order.processId)) || processes.find((process) => ["running", "waiting_inspection", "abnormal", "paused"].includes(process.status)) || processes[0];
   const profile = getProgramProfile(order);
   const delta = cycleDelta(profile);
   const dailyQty = dailyPureCapacity(profile);
@@ -28198,8 +28248,8 @@ function renderLegacyDetail(order, detail) {
 
     <div class="detail-action-row detail-action-row-primary">
       ${reportable
-        ? `<button type="button" data-open-report="${escapeHtml(order.id)}" data-open-report-type="workStart">首次開工</button>
-           <button type="button" data-open-report="${escapeHtml(order.id)}" data-open-report-type="dailyStart">今日開工</button>
+        ? `<button type="button" data-open-report="${escapeHtml(order.id)}" data-open-report-type="workStart"${machtileLatheStepAttrs(order, "data-report-machine", "data-report-process")}>首次開工</button>
+           <button type="button" data-open-report="${escapeHtml(order.id)}" data-open-report-type="dailyStart"${machtileLatheStepAttrs(order, "data-report-machine", "data-report-process")}>今日開工</button>
            <a class="detail-link-button" data-no-detail href="${escapeHtml(fullOrderUrl)}" target="_blank" rel="noopener">查看完整工單 ↗</a>`
         : `<button type="button" class="disabled-action" disabled>未指派機台</button>
            <span class="detail-link-button disabled-action">無報工 QR</span>
@@ -32530,7 +32580,7 @@ function bindEvents() {
 
     const detailButton = event.target.closest("[data-detail]");
     if (detailButton) {
-      openDetail(detailButton.dataset.detail);
+      openDetail(detailButton.dataset.detail, { machine: detailButton.dataset.detailMachine || "", processId: detailButton.dataset.detailProcess || "" });
       return;
     }
 

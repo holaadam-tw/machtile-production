@@ -111,6 +111,8 @@
   // L-113：A01–A05 同一張工單被改設到後面那一道（舊的那道沒關站、仍在佇列①）→ 卡片要顯示後面那一道。
   // 唯一證據＝後一道是在基準道「開工之後」才建立的（改設當下派工橋才建立那一列）。baselineOrder＝照現行規則選出的那道。
   // 任何時間讀不到、或符合的後面道次不是剛好一道 → 回 null（維持現行規則）。
+  // 後一道還沒開工而已有排程順序 → 不換。已開工（晚於基準道開工）就不看順序：預排下一張單時，
+  //   machine_queue_append 會替同機台所有在站工序補順序，已在做的那道也會被補上。
   // 例外：後一道建立（已開工則取開工與建立較晚者）之後，基準道又有 App 報工 → 現場其實還在做基準道，不換。
   //   lastReportAt 讀不到／還沒載入 → 當作沒有報工，不可因此退回基準道。
   function reassignedStepOrder(orders, { machineCode, baselineOrder, isQueued, lastReportAtOf } = {}) {
@@ -122,7 +124,7 @@
     const later = (Array.isArray(orders) ? orders : []).filter((order) => order && order !== baselineOrder
       && String(order.id || "").trim() === workOrderNo && order.offStation !== true
       && Number(order.stationStep) > baselineStep
-      && !(typeof isQueued === "function" && isQueued(order))
+      && (toMs(order.processStartAt) > baselineStart || !(typeof isQueued === "function" && isQueued(order)))
       && toMs(order.processCreatedAt) > baselineStart);
     if (later.length !== 1) return null;
     const created = toMs(later[0].processCreatedAt);

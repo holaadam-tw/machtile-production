@@ -13482,6 +13482,7 @@ body.tv-mode .p0-safe-mode-banner { display: none !important; }
 
 /* 卡片完工是獨立、精簡畫面；表單節點本身沿用，確保仍走同一套 submit / station preview / poll。 */
 .finish-panel { width: min(680px, calc(100vw - 24px)); max-height: 94dvh; overflow: auto; }
+#reportStep[hidden], #finishStep[hidden] { display: none; }
 .finish-machine-card { display: grid; gap: 4px; margin-bottom: 10px; padding: 14px; border: 1px solid #d9d2ef; border-left: 6px solid #6f42c1; border-radius: var(--radius); background: #faf8ff; }
 .finish-machine-card strong { color: #4d2787; font-size: 24px; }
 .finish-machine-card span { color: var(--text); font-weight: 800; }

@@ -201,7 +201,9 @@ eq("情況 C A02 …610060011：第 2 道早就建立 → 第 1 道開工後不�
 eq("基準道沒開工時間 → 不換", re([{ ...a3, processStartAt: null }, a5]), null);
 eq("後一道建立時間讀不到 → 不換", re([a3, { ...a5, processCreatedAt: undefined }]), null);
 eq("建立時間剛好等於開工時間 → 不換", re([a3, { ...a5, processCreatedAt: a3.processStartAt }]), null);
-eq("後一道已排進佇列 → 不換", re([a3, { ...a5, queue: 2 }]), null);
+eq("後一道未開工、已有排程順序 → 不換", re([a3, { ...a5, queue: 2 }]), null);
+eq("後一道已開工（晚於基準道）→ 有排程順序也換", re([a3, { ...a5, queue: 2, processStartAt: "2026-12-16T01:00:00Z" }]), 5);
+eq("後一道開工早於基準道、有排程順序 → 不換", re([a3, { ...a5, queue: 2, processStartAt: "2026-12-10T01:00:00Z" }]), null);
 eq("後一道已離站 → 不換", re([a3, { ...a5, offStation: true }]), null);
 eq("兩個後面道次都符合 → 不換", re([a3, a5, step(6, "2026-12-15T12:40:00Z")]), null);
 eq("兩個後面道次只有一個符合 → 換那一個", re([a3, step(4, "2026-12-01T00:00:00Z"), a5]), 5);
