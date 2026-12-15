@@ -1228,6 +1228,37 @@
       history_export: "依篩選匯出",
       history_export_wait: "紀錄還沒讀好，請稍後再匯出",
       history_exported: "已依目前篩選匯出 {{count}} 筆",
+      history_type_work_start: "開工",
+      history_type_daily_start: "今日開工",
+      history_type_report: "報工",
+      history_type_afternoon: "下午盤點",
+      history_type_finish: "完工",
+      history_type_abnormal: "異常",
+      history_type_pause: "暫停",
+      history_type_abnormal_event: "異常事件",
+      history_type_schedule_input: "標準工時更新",
+      history_type_schedule_override: "主管修正工時",
+      history_type_schedule_clear: "撤銷工時修正",
+      history_type_schedule_hold: "排程停等",
+      history_type_schedule_release: "解除排程停等",
+      history_summary_report: "現場報工",
+      history_qty_good: "良品",
+      history_qty_bad: "不良",
+      history_meta: "事件 {{event}} · 寫入 {{written}} · 現場 {{operator}} · 修改人 {{modifier}} · 來源 {{source}}",
+      history_col_kind: "類型",
+      history_col_type: "事件類別",
+      history_col_order: "工單",
+      history_col_part: "品號／工件",
+      history_col_machine: "機台",
+      history_col_title: "摘要",
+      history_col_event: "事件時間",
+      history_col_written: "系統寫入時間",
+      history_col_operator: "現場操作員",
+      history_col_modifier: "系統修改人",
+      history_col_change: "修改前／後",
+      history_col_reason: "原因",
+      history_col_source: "資料來源",
+      history_col_source_id: "來源編號",
       op_rej_replace_stopped_forbidden: "只有管理員或經理可以改掛已停機工單。",
       op_rej_replace_stopped_not_stopped: "機台必須先停機，才能改掛工單。",
       op_rej_replace_stopped_already_reported: "這張單已有報工，請先處理。",
@@ -2539,6 +2570,37 @@
       history_export: "Xuất theo bộ lọc", // _draft
       history_export_wait: "Lịch sử chưa tải xong, vui lòng xuất sau", // _draft
       history_exported: "Đã xuất {{count}} mục theo bộ lọc", // _draft
+      history_type_work_start: "Bắt đầu", // _draft
+      history_type_daily_start: "Bắt đầu hôm nay", // _draft
+      history_type_report: "Báo công", // _draft
+      history_type_afternoon: "Kiểm tra buổi chiều", // _draft
+      history_type_finish: "Hoàn thành", // _draft
+      history_type_abnormal: "Bất thường", // _draft
+      history_type_pause: "Tạm dừng", // _draft
+      history_type_abnormal_event: "Sự cố bất thường", // _draft
+      history_type_schedule_input: "Cập nhật giờ chuẩn", // _draft
+      history_type_schedule_override: "Quản lý sửa giờ công", // _draft
+      history_type_schedule_clear: "Hủy sửa giờ công", // _draft
+      history_type_schedule_hold: "Tạm giữ lịch", // _draft
+      history_type_schedule_release: "Bỏ tạm giữ lịch", // _draft
+      history_summary_report: "Báo công tại xưởng", // _draft
+      history_qty_good: "Hàng tốt", // _draft
+      history_qty_bad: "Hàng lỗi", // _draft
+      history_meta: "Sự kiện {{event}} · Ghi {{written}} · Người làm {{operator}} · Người sửa {{modifier}} · Nguồn {{source}}", // _draft
+      history_col_kind: "Loại", // _draft
+      history_col_type: "Loại sự kiện", // _draft
+      history_col_order: "Lệnh sản xuất", // _draft
+      history_col_part: "Mã hàng / chi tiết", // _draft
+      history_col_machine: "Máy", // _draft
+      history_col_title: "Tóm tắt", // _draft
+      history_col_event: "Thời gian sự kiện", // _draft
+      history_col_written: "Thời gian ghi hệ thống", // _draft
+      history_col_operator: "Người thao tác", // _draft
+      history_col_modifier: "Người sửa trên hệ thống", // _draft
+      history_col_change: "Trước / sau khi sửa", // _draft
+      history_col_reason: "Lý do", // _draft
+      history_col_source: "Nguồn dữ liệu", // _draft
+      history_col_source_id: "Mã nguồn", // _draft
     }
   };
 
