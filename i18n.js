@@ -1183,6 +1183,43 @@
       op_unit_minute: "分",
       op_unit_second: "秒",
       op_unit_second_per_piece: "秒 / 件",
+      // 紀錄查詢篩選
+      history_filter_order: "工單",
+      history_filter_order_hint: "輸入部分工單號",
+      history_filter_machine: "機台",
+      history_machine_all: "全部機台",
+      history_filter_from: "起日",
+      history_filter_to: "迄日",
+      history_presets: "日期快捷",
+      history_preset_today: "今天",
+      history_preset_yesterday: "昨天",
+      history_preset_last7: "近 7 天",
+      history_clear: "清除篩選",
+      history_search: "在結果中搜尋",
+      history_search_hint: "品號、人員或關鍵字",
+      history_note: "缺事件時間、寫入時間或操作員的舊資料會顯示「未提供」，不以推測值補齊。",
+      history_tabs: "紀錄類型",
+      history_tab_all: "全部",
+      history_tab_production: "生產事件",
+      history_tab_system: "系統操作",
+      history_title_all: "全部紀錄",
+      history_count: "符合 {{count}} 筆",
+      history_count_capped: "超過 {{limit}} 筆",
+      history_capped: "符合的紀錄太多，只顯示前 {{limit}} 筆（最新的）。請縮小日期或加條件。",
+      history_scan_capped: "符合的工單太多，只比對了最新 {{limit}} 筆紀錄，更舊的沒有列出。請多打幾碼工單號或縮小日期。",
+      history_system_note: "部分系統操作沒有記工單或機台，用這兩個條件時不會列出。",
+      history_loading: "紀錄讀取中…",
+      history_range_invalid: "起日不能晚於迄日，請重新選日期。",
+      history_offline: "網路斷線，紀錄沒有讀到。請確認網路後按「重試」。",
+      history_timeout: "讀取逾時，請按「重試」或縮小日期範圍。",
+      history_failed: "紀錄讀取失敗，請按「重試」。",
+      history_retry: "重試",
+      history_empty_filtered: "目前篩選條件沒有紀錄。",
+      history_empty_system: "目前沒有系統修改事件；不以生產摘要冒充稽核紀錄。",
+      history_no_order: "找不到符合的工單，或不在你可以看的範圍。",
+      history_export: "依篩選匯出",
+      history_export_wait: "紀錄還沒讀好，請稍後再匯出",
+      history_exported: "已依目前篩選匯出 {{count}} 筆",
       op_rej_replace_stopped_forbidden: "只有管理員或經理可以改掛已停機工單。",
       op_rej_replace_stopped_not_stopped: "機台必須先停機，才能改掛工單。",
       op_rej_replace_stopped_already_reported: "這張單已有報工，請先處理。",
@@ -2450,6 +2487,42 @@
       op_unit_minute: "phút", // _draft
       op_unit_second: "giây", // _draft
       op_unit_second_per_piece: "giây / cái", // _draft
+      history_filter_order: "Lệnh sản xuất", // _draft
+      history_filter_order_hint: "Một phần số", // _draft
+      history_filter_machine: "Máy", // _draft
+      history_machine_all: "Tất cả máy", // _draft
+      history_filter_from: "Từ ngày", // _draft
+      history_filter_to: "Đến ngày", // _draft
+      history_presets: "Chọn nhanh ngày", // _draft
+      history_preset_today: "Hôm nay", // _draft
+      history_preset_yesterday: "Hôm qua", // _draft
+      history_preset_last7: "7 ngày gần đây", // _draft
+      history_clear: "Xóa bộ lọc", // _draft
+      history_search: "Tìm trong kết quả", // _draft
+      history_search_hint: "Mã hàng, người hoặc từ khóa", // _draft
+      history_note: "Dữ liệu cũ thiếu thời gian hoặc người thao tác sẽ được ghi là chưa có, không tự suy đoán.", // _draft
+      history_tabs: "Loại lịch sử", // _draft
+      history_tab_all: "Tất cả", // _draft
+      history_tab_production: "Sự kiện sản xuất", // _draft
+      history_tab_system: "Thao tác hệ thống", // _draft
+      history_title_all: "Tất cả lịch sử", // _draft
+      history_count: "Khớp {{count}} mục", // _draft
+      history_count_capped: "Hơn {{limit}} mục", // _draft
+      history_capped: "Quá nhiều kết quả, chỉ hiển thị {{limit}} mục đầu (mới nhất). Hãy thu hẹp ngày hoặc thêm điều kiện.", // _draft
+      history_scan_capped: "Quá nhiều lệnh khớp, chỉ đối chiếu {{limit}} mục mới nhất; mục cũ hơn không được liệt kê. Hãy nhập thêm số lệnh hoặc thu hẹp ngày.", // _draft
+      history_system_note: "Một số thao tác hệ thống không ghi lệnh hoặc máy nên không hiện khi lọc theo hai mục này.", // _draft
+      history_loading: "Đang tải lịch sử…", // _draft
+      history_range_invalid: "Từ ngày không được sau đến ngày; vui lòng chọn lại.", // _draft
+      history_offline: "Mất kết nối mạng, chưa tải được lịch sử. Kiểm tra mạng rồi nhấn 「Thử lại」.", // _draft
+      history_timeout: "Hết thời gian chờ; nhấn 「Thử lại」 hoặc thu hẹp khoảng ngày.", // _draft
+      history_failed: "Tải lịch sử thất bại; vui lòng nhấn 「Thử lại」.", // _draft
+      history_retry: "Thử lại", // _draft
+      history_empty_filtered: "Không có lịch sử phù hợp với điều kiện lọc.", // _draft
+      history_empty_system: "Hiện không có thao tác hệ thống nào.", // _draft
+      history_no_order: "Không tìm thấy lệnh phù hợp, hoặc ngoài phạm vi bạn được xem.", // _draft
+      history_export: "Xuất theo bộ lọc", // _draft
+      history_export_wait: "Lịch sử chưa tải xong, vui lòng xuất sau", // _draft
+      history_exported: "Đã xuất {{count}} mục theo bộ lọc", // _draft
     }
   };
 
