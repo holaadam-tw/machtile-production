@@ -44,14 +44,15 @@ test("only UUIDs reach the machine filter and the id lookup", () => {
 });
 
 test("no filter: asks for one extra row so exactly 300 is not reported as truncated", async () => {
-  for (const [available, capped, shown] of [[300, "", 300], [301, "display", 300]]) {
+  for (const [available, overLimit, shown] of [[300, false, 300], [301, true, 300]]) {
     const calls = [];
     const result = await core.fetchEvents({ order: "" }, {
       rest: async () => [], list: async (payload) => { calls.push(payload); return Array.from({ length: available }, (_, i) => event(i, uuid(9))); },
     });
     assert.deepEqual(calls, [{ limit: 301 }]);
     assert.equal(result.items.length, shown);
-    assert.equal(result.capped, capped);
+    assert.equal(result.overLimit, overLimit);
+    assert.equal(result.scanLimited, false);
   }
 });
 
@@ -79,7 +80,7 @@ test("no matching work order: no event query is sent at all", async () => {
 });
 
 test("many matching work orders: one scan, compared by number, and truncation is reported", async () => {
-  for (const [available, capped] of [[40, ""], [500, "scan"]]) {
+  for (const [available, scanLimited] of [[40, false], [500, true]]) {
     const lists = [];
     const result = await core.fetchEvents({ order: "a" }, {
       rest: async (url) => url.includes("ilike")
@@ -90,8 +91,19 @@ test("many matching work orders: one scan, compared by number, and truncation is
     assert.deepEqual(lists, [{ limit: 500 }]);
     assert.equal(result.items.length, available / 2);
     assert.ok(result.items.every((item) => [uuid(50), uuid(3)].includes(item.work_order_id)));
-    assert.equal(result.capped, capped);
+    assert.equal(result.scanLimited, scanLimited);
+    assert.equal(result.overLimit, false);
   }
+});
+
+test("a full scan with more than 300 matches reports both limits", async () => {
+  const result = await core.fetchEvents({ order: "a" }, {
+    rest: async () => Array.from({ length: 11 }, (_, i) => ({ id: uuid(i), work_order_no: `A${i}` })),
+    list: async () => Array.from({ length: 500 }, (_, i) => event(i, i < 400 ? uuid(i % 11) : null)),
+  });
+  assert.equal(result.items.length, 300);
+  assert.equal(result.overLimit, true);
+  assert.equal(result.scanLimited, true);
 });
 
 test("a failed lookup fails a work-order search but only costs the label otherwise", async () => {

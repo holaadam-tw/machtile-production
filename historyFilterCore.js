@@ -102,7 +102,7 @@
   }
 
   // 依條件查紀錄。rest(path) 與 list(payload) 由 app.js 提供（都只讀）。
-  // capped："display"＝超過顯示上限；"scan"＝符合的工單太多，只比對了最新 500 筆紀錄。
+  // 兩種上限各自回報，可能同時成立：overLimit＝超過顯示上限；scanLimited＝符合的工單太多，只比對了最新 500 筆紀錄。
   async function fetchEvents(filters, { rest, list, knownOrderIds = new Set() }) {
     const base = basePayload(filters);
     const orderInfo = new Map();
@@ -110,7 +110,8 @@
     const lookup = async (ids) => (await Promise.all(orderLookupPaths(ids.filter((id) => id && !orderInfo.has(String(id)))).map((path) => rest(path)))).forEach(remember);
     const limit = DISPLAY_LIMIT + 1;
     let items;
-    let capped = "";
+    let overLimit = false;
+    let scanLimited = false;
 
     if (filters.order) {
       const found = await rest(orderSearchPath(filters.order));
@@ -119,27 +120,27 @@
       remember(orders);
       // 用 raw 判斷滿額：逐字比對會刷掉萬用字元誤中的列，滿額時不能當成「只有這幾張」
       if (raw.length <= MAX_DIRECT_ORDERS) {
-        if (!orders.length) return { items: [], orderInfo, capped, noOrder: true };
+        if (!orders.length) return { items: [], orderInfo, overLimit, scanLimited, noOrder: true };
         items = mergeItems(await Promise.all(orders.map((order) => list({ ...base, work_order_id: order.id, limit }))));
       } else {
         const scanned = await list({ ...base, limit: SERVER_MAX });
         await lookup(scanned.map((item) => item.work_order_id));
         items = scanned.filter((item) => orderInfo.has(String(item.work_order_id))
           && matchesOrder(orderInfo.get(String(item.work_order_id)).work_order_no, filters.order));
-        if (scanned.length >= SERVER_MAX) capped = "scan";
+        scanLimited = scanned.length >= SERVER_MAX;
       }
     } else {
       items = await list({ ...base, limit });
     }
     if (items.length > DISPLAY_LIMIT) {
       items = items.slice(0, DISPLAY_LIMIT);
-      capped = "display";
+      overLimit = true;
     }
     if (!filters.order) {
       // 已結案的單不在卡片清單裡，補查工單號；查不到只影響顯示（照舊顯示「-」），不算整頁失敗
       try { await lookup(items.map((item) => item.work_order_id).filter((id) => !knownOrderIds.has(String(id)))); } catch { /* 顯示「-」 */ }
     }
-    return { items, orderInfo, capped, noOrder: false };
+    return { items, orderInfo, overLimit, scanLimited, noOrder: false };
   }
 
   return {

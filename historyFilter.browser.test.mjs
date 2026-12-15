@@ -203,13 +203,6 @@ test("many matching work orders, no match, reversed range and injection text", a
   assert.equal(await ctl.rows(), 300);
   await ctl.shot("tablet-810-capped");
 
-  // 掃描滿 500 筆＝要講清楚只比對了最新 500 筆
-  ctl.extra = Array.from({ length: 480 }, () => ev(101, 0, NOW - 1000, "灌水"));
-  await page.locator("#historyFilterOrder").fill("ZZ012");
-  await ctl.settle();
-  assert.match(await page.locator("#historyNotice").innerText(), /只比對了最新 500 筆/);
-  ctl.extra = [];
-
   for (const text of ["%", "*", "_", "&select=*", "');drop table--"]) {
     await page.locator("#historyFilterOrder").fill(text);
     await ctl.settle();
@@ -226,6 +219,31 @@ test("many matching work orders, no match, reversed range and injection text", a
   await ctl.settle();
   assert.match(await ctl.text(), /起日不能晚於迄日/);
   assert.equal(ctl.rpc.length, calls + 1, "the reversed range is not sent");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("a full 500-row scan is announced, alone or together with the 300-row limit", async () => {
+  const { page, ctl, context, errors } = await open(browser, { width: 810, height: 1080 });
+  const notice = page.locator("#historyNotice");
+  const filler = (length) => Array.from({ length }, () => ev(101, 0, NOW - 1000, "灌水"));
+
+  // 掃描滿 500 筆，但符合的不到 300 筆：只有掃描提示
+  ctl.extra = filler(480);
+  await page.locator("#historyFilterOrder").fill("ZZ01");
+  await ctl.settle();
+  assert.equal(ctl.rpc.at(-1).limit, 500);
+  assert.match(await notice.innerText(), /只比對了最新 500 筆/);
+  assert.doesNotMatch(await notice.innerText(), /只顯示前 300 筆/);
+
+  // 掃描滿 500 筆，符合的也超過 300 筆：兩個提示都要在
+  ctl.extra = filler(140);
+  await page.locator("#historyFilterOrder").fill("ZZ012");
+  await ctl.settle();
+  assert.equal(await ctl.rows(), 300);
+  assert.match(await notice.innerText(), /只顯示前 300 筆/);
+  assert.match(await notice.innerText(), /只比對了最新 500 筆/);
+  await ctl.shot("tablet-810-both-limits");
   assert.deepEqual(errors, []);
   await context.close();
 });

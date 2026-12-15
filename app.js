@@ -1299,7 +1299,7 @@ let activeHistoryTab = "全部";
 let historySearchQuery = "";
 // 紀錄查詢篩選（伺服器端查詢；純邏輯在 historyFilterCore.js）。只放記憶體，重新開頁即清空。
 const historyFilters = { order: "", machineId: "", machineLabel: "", from: "", to: "" };
-const historyLoad = { status: "idle", error: "", capped: "", noOrder: false };
+const historyLoad = { status: "idle", error: "", overLimit: false, scanLimited: false, noOrder: false };
 let historyFilterTimer = null;
 let activeReportType = "workStart";
 let selectedOrder = null;
@@ -21703,8 +21703,8 @@ function machtileHistoryNotice() {
   if (!Array.isArray(machtileHistoryRealRows)) return "";
   const core = machtileHistoryCore();
   const notes = [];
-  if (historyLoad.capped === "display") notes.push(machtileTranslate("history_capped", { limit: core.DISPLAY_LIMIT }));
-  if (historyLoad.capped === "scan") notes.push(machtileTranslate("history_scan_capped", { limit: core.SERVER_MAX }));
+  if (historyLoad.overLimit) notes.push(machtileTranslate("history_capped", { limit: core.DISPLAY_LIMIT }));
+  if (historyLoad.scanLimited) notes.push(machtileTranslate("history_scan_capped", { limit: core.SERVER_MAX }));
   if ((historyFilters.order || historyFilters.machineId) && activeHistoryTab === "系統操作") notes.push(machtileTranslate("history_system_note"));
   return notes.join(" ");
 }
@@ -21722,7 +21722,7 @@ function renderHistoryTimeline() {
   const server = machtileHistoryUsesServer();
   const blocked = machtileHistoryBlocked();
   const rows = blocked ? [] : filteredHistoryRows();
-  const capped = server && !blocked && historyLoad.capped === "display" && !historySearchQuery.trim();
+  const capped = server && !blocked && historyLoad.overLimit && !historySearchQuery.trim();
   $("#historyResultCount").textContent = blocked ? "" : capped
     ? machtileTranslate("history_count_capped", { limit: machtileHistoryCore().DISPLAY_LIMIT })
     : machtileTranslate("history_count", { count: rows.length });
@@ -21999,7 +21999,7 @@ async function machtileRenderUnifiedHistoryReal() {
     if (requestId !== machtileUnifiedHistoryRequest) return;
     const userNames = new Map((Array.isArray(users) ? users : []).map((user) => [String(user.id), user.name || "未提供"]));
     machtileHistoryRealRows = result.items.map((item) => machtileUnifiedEventRow(item, userNames, result.orderInfo));
-    Object.assign(historyLoad, { status: "ready", error: "", capped: result.capped, noOrder: result.noOrder });
+    Object.assign(historyLoad, { status: "ready", error: "", overLimit: result.overLimit, scanLimited: result.scanLimited, noOrder: result.noOrder });
   } catch (error) {
     if (requestId !== machtileUnifiedHistoryRequest) return;
     console.warn("unified history query failed", error);
@@ -22007,7 +22007,7 @@ async function machtileRenderUnifiedHistoryReal() {
     machtileHistoryRealRows = null;
     const offline = navigator.onLine === false || (error instanceof TypeError && /fetch|network|load failed/i.test(error.message));
     Object.assign(historyLoad, {
-      status: "error", capped: "", noOrder: false,
+      status: "error", overLimit: false, scanLimited: false, noOrder: false,
       error: offline ? "history_offline" : error?.name === "TimeoutError" ? "history_timeout" : "history_failed",
     });
   }
