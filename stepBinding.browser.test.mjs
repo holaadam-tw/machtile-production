@@ -234,4 +234,4 @@ for (const [name, run] of Object.entries(cases)) {
 }
 await browser.close();
 if (H.net.blocked.length) console.log("外部請求（已擋）", [...new Set(H.net.blocked)]);
-console.log(failed ? `${failed} failed` : "all passed"); process.exitCode = failed ? 1 : 0;
+console.log(failed ? `${failed} failed` : "all passed"); process.exit(failed ? 1 : 0);

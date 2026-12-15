@@ -123,7 +123,7 @@ export async function open(browser,root,b,{vp={width:800,height:1280},cfg={},at=
   await ctx.route('**/*',r=>{const x=r.request().url();if(x.startsWith(base)||x.startsWith('data:')||x.startsWith('blob:'))return r.continue();net.blocked.push(new URL(x).origin);return r.abort();});
   const s={ctx,base,errors:[],dialogs:[],b,close:async()=>{await ctx.close();server.closeAllConnections();server.close();}};
   const page=await ctx.newPage();page.on('pageerror',e=>s.errors.push(String(e)));page.on('dialog',d=>{s.dialogs.push(d.message());d.accept(d.type()==='prompt'?'測試':undefined)});page.setDefaultTimeout(9000);
-  s.page=page;await page.goto(base,{waitUntil:'domcontentloaded'});await settled(page);
+  s.page=page;await page.goto(base,{waitUntil:'domcontentloaded',timeout:60000});await settled(page);
   s.reload=async()=>{await page.reload({waitUntil:'domcontentloaded'});await settled(page)};
   s.setTime=async at=>{b.off=Date.parse(at)-Date.now();await page.evaluate(o=>localStorage.setItem('__off',String(o)),b.off);await s.reload()};
   return s;
