@@ -549,7 +549,7 @@ function machtileAppIsBusy() {
   ));
   return reportFlowBusy
     || machtileRpcInFlight > 0
-    || machtileBatchState?.submitting === true
+    || machtileBatchState?.submitting === true || machtileBatchSubmitEntering
     || machtileBatchState?.commandSubmitting === true
     || window.MachTileAssemblyBusy?.() === true
     || machtileVisibleDialogOpen()
@@ -31463,7 +31463,7 @@ function machtileRenderBatchReport() {
     ${machtileBatchCommandPanel(group, busy)}
     <div class="batch-rows">${rowsHtml}</div>
     <div class="batch-submit-bar">
-      <button type="button" class="primary-action batch-submit" data-batch-submit${busy || !sendable ? " disabled" : ""}>${busy ? escapeHtml(machtileTranslate("simple_report_sending_button")) : escapeHtml(machtileBatchSubmitText(sendable))}</button>
+      <button type="button" class="primary-action batch-submit" data-batch-submit${busy || machtileBatchSubmitEntering || !sendable ? " disabled" : ""}>${busy ? escapeHtml(machtileTranslate("simple_report_sending_button")) : escapeHtml(machtileBatchSubmitText(sendable))}</button>
     </div>`;
 }
 
@@ -31552,11 +31552,26 @@ async function machtileBatchSendSmartReport(item) {
   return { status: "failed" };
 }
 
+// 按下當場就鎖（中間要等「重讀已報數」「查待送」，那時 submitting 還沒設）：連按兩下只進來一次，
+// 第二下不會被算成失敗。不管哪裡提早 return，都在這裡解除，之後可以再按。
+let machtileBatchSubmitEntering = false;
 async function machtileSubmitBatchReport() {
+  if (machtileBatchSubmitEntering || machtileBatchState.submitting) { machtileStationReportBusyFeedback(); return; }
+  machtileBatchSubmitEntering = true;
+  const button = document.querySelector(`[data-batch-root="${machtileBatchState.group}"] [data-batch-submit]`);
+  if (button) button.disabled = true;
+  try { await machtileSubmitBatchReportInner(); }
+  finally {
+    machtileBatchSubmitEntering = false;
+    machtileBatchState.submitting = false;   // 中途出錯也不會卡在「送出中」
+    machtileBatchRefreshSubmitButton();
+  }
+}
+
+async function machtileSubmitBatchReportInner() {
   const core = machtileBatchCore();
   const group = machtileBatchGroupFor(machtileBatchState.group);
   if (!core || !group) return;
-  if (machtileBatchState.submitting) { machtileStationReportBusyFeedback(); return; }
   const mode = machtileBatchState.mode;
   if (machtileStationReportEnabled() && state.source === "supabase" && mode !== "dailyStart" && machtileBatchState.stationReportSettings.status !== "loaded") {
     machtileBatchState.formError = machtileTranslate("batch_enabled_unknown");
@@ -31850,7 +31865,7 @@ function machtileBatchRefreshSubmitButton() {
   const group = machtileBatchGroupFor(machtileBatchState.group);
   const n = group ? machtileBatchSendableCount(group, new Date().toISOString()) : 0;
   const button = document.querySelector(`[data-batch-root="${machtileBatchState.group}"] [data-batch-submit]`);
-  if (button && !machtileBatchState.submitting) { button.textContent = machtileBatchSubmitText(n); button.disabled = !n; }
+  if (button && !machtileBatchState.submitting && !machtileBatchSubmitEntering) { button.textContent = machtileBatchSubmitText(n); button.disabled = !n; }
 }
 
 function machtileHandleBatchInput(event) {
