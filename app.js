@@ -21790,7 +21790,7 @@ function filteredHistoryRows() {
   return historyRows().filter((row) => {
     if (activeHistoryTab !== "全部" && row.category !== activeHistoryTab) return false;
     if (!query) return true;
-    return [row.category, row.recordType, row.orderId, row.part, row.machine, row.title, row.detail, row.time, row.operator, row.modifier, row.source, row.reason]
+    return [row.category, row.recordType, row.orderId, row.part, row.machine, row.title, row.detail, row.time, row.operator, row.modifier, row.source, row.sourceId, row.reason]
       .some((value) => String(value || "").toLocaleLowerCase("zh-TW").includes(query));
   });
 }
@@ -21811,6 +21811,47 @@ function machtileHistoryBlocked() {
   if (machtileHistoryCore().isRangeInvalid(historyFilters.from, historyFilters.to)) return "invalid";
   if (!machtileHistoryUsesServer() || Array.isArray(machtileHistoryRealRows)) return "";
   return historyLoad.status === "error" ? "error" : "loading";
+}
+
+function machtileHistoryShown(value) {
+  return !value || value === "未提供" ? machtileTranslate("common_not_provided") : value;
+}
+
+function machtileHistoryCategory(category) {
+  return historyTabKeys[category] ? machtileTranslate(historyTabKeys[category]) : category;
+}
+
+function machtileHistoryQuantityHtml(quantities) {
+  if (!quantities) return "";
+  return `<span class="history-qty">${[["good", "history_qty_good"], ["bad", "history_qty_bad"]].map(([field, key]) => {
+    const value = quantities[field];
+    const tone = value === null ? "is-missing" : value === 0 ? "is-zero" : `is-${field}`;
+    return `<span class="${tone}">${escapeHtml(machtileTranslate(key))} <b>${escapeHtml(value === null ? machtileTranslate("common_not_provided") : value.toLocaleString("en-US"))}</b></span>`;
+  }).join("")}</span>`;
+}
+
+// 匯出：中文、越南文欄位相同、順序相同。沒有件數的紀錄（開工等）留空白，該有但沒給的寫「未提供」
+function machtileHistoryExportTable(rows) {
+  const qty = (row, field) => !row.quantities ? "" : row.quantities[field] ?? machtileTranslate("common_not_provided");
+  const columns = [
+    ["history_col_kind", (row) => machtileHistoryCategory(row.category)],
+    ["history_col_type", (row) => row.recordType],
+    ["history_col_order", (row) => row.orderId],
+    ["history_col_part", (row) => row.part],
+    ["history_col_machine", (row) => machtileHistoryShown(row.machine)],
+    ["history_col_title", (row) => row.title],
+    ["history_qty_good", (row) => qty(row, "good")],
+    ["history_qty_bad", (row) => qty(row, "bad")],
+    ["history_col_event", (row) => machtileHistoryShown(row.eventTime)],
+    ["history_col_written", (row) => machtileHistoryShown(row.writtenAt)],
+    ["history_col_operator", (row) => machtileHistoryShown(row.operator)],
+    ["history_col_modifier", (row) => row.modifier],
+    ["history_col_change", (row) => row.beforeAfter],
+    ["history_col_reason", (row) => row.reason],
+    ["history_col_source", (row) => machtileHistoryShown(row.source)],
+    ["history_col_source_id", (row) => row.sourceId || ""],
+  ];
+  return { headers: columns.map(([key]) => machtileTranslate(key)), rows: rows.map((row) => columns.map(([, cell]) => cell(row))) };
 }
 
 function renderHistoryTimeline() {
@@ -21838,10 +21879,14 @@ function renderHistoryTimeline() {
     <button class="history-row ${row.tone}" type="button" data-detail="${escapeHtml(row.orderId)}">
       <span class="timeline-dot"></span>
       <div>
-        <span class="history-kind ${row.category === "系統操作" ? "is-system" : ""}">${escapeHtml(row.category)} · ${escapeHtml(row.recordType)}</span>
+        <span class="history-kind ${row.category === "系統操作" ? "is-system" : ""}">${escapeHtml(machtileHistoryCategory(row.category))} · ${escapeHtml(row.recordType)}</span>
         <strong>${escapeHtml(row.title)}</strong>
+        ${machtileHistoryQuantityHtml(row.quantities)}
         <small>${escapeHtml(row.detail)}</small>
-        <small class="history-event-meta">事件 ${escapeHtml(row.eventTime || row.time || "未提供")} · 寫入 ${escapeHtml(row.writtenAt || "未提供")} · 現場 ${escapeHtml(row.operator || "未提供")} · 修改人 ${escapeHtml(row.modifier || "-")} · 來源 ${escapeHtml(row.source || "未提供")}</small>
+        <small class="history-event-meta">${escapeHtml(machtileTranslate("history_meta", {
+          event: machtileHistoryShown(row.eventTime || row.time), written: machtileHistoryShown(row.writtenAt), operator: machtileHistoryShown(row.operator),
+          modifier: row.modifier || "-", source: machtileHistoryShown(row.source),
+        }))}</small>
       </div>
       <time>${escapeHtml(row.time)}</time>
     </button>
@@ -22022,28 +22067,30 @@ function machtileHistoryDataSummary(value) {
   return text || "-";
 }
 
+// noon 是報工的舊代碼（早期只有中午報一次，現在「報工」鈕一天內每次送出都存這個），所以顯示「報工」
+const historyTypeKeys = {
+  workStart: "history_type_work_start",
+  dailyStart: "history_type_daily_start",
+  noon: "history_type_report",
+  afternoonCheck: "history_type_afternoon",
+  finish: "history_type_finish",
+  abnormal: "history_type_abnormal",
+  pause: "history_type_pause",
+  abnormal_event: "history_type_abnormal_event",
+  schedule_input_changed: "history_type_schedule_input",
+  schedule_override_set: "history_type_schedule_override",
+  schedule_override_clear: "history_type_schedule_clear",
+  schedule_hold_set: "history_type_schedule_hold",
+  schedule_hold_release: "history_type_schedule_release",
+};
+
 function machtileUnifiedEventRow(item, userNames, orderInfo = new Map()) {
   const known = orderInfo.get(String(item.work_order_id));
   const order = known ? { id: known.work_order_no, part: known.part_name || "-" }
     : state.workOrders.find((candidate) => (item.work_order_id && String(candidate.workOrderId) === String(item.work_order_id))
       || (item.process_id && String(candidate.processId) === String(item.process_id)));
   const machine = state.machineMasters.find((candidate) => String(candidate.id) === String(item.machine_id));
-  const typeLabels = {
-    workStart: "開工",
-    dailyStart: "今日開工",
-    noon: "中午盤點",
-    afternoonCheck: "下午盤點",
-    finish: "完工",
-    abnormal: "異常",
-    pause: "暫停",
-    abnormal_event: "異常事件",
-    schedule_input_changed: "標準工時更新",
-    schedule_override_set: "主管修正工時",
-    schedule_override_clear: "撤銷工時修正",
-    schedule_hold_set: "排程停等",
-    schedule_hold_release: "解除排程停等",
-  };
-  const eventType = typeLabels[item.event_type] || item.event_type || "事件";
+  const eventType = historyTypeKeys[item.event_type] ? machtileTranslate(historyTypeKeys[item.event_type]) : item.event_type || "事件";
   const isSystem = item.event_kind === "system_audit";
   const isAbnormal = ["abnormal", "abnormal_event"].includes(item.event_type);
   const beforeValue = machtileHistoryDataSummary(item.before_data);
@@ -22058,7 +22105,8 @@ function machtileUnifiedEventRow(item, userNames, orderInfo = new Map()) {
     orderId: order?.id || "-",
     part: order?.part || "-",
     machine: machtileMachineDisplay(machineName),
-    title: item.summary || `${eventType}${order?.id ? ` · ${order.id}` : ""}`,
+    quantities: machtileHistoryCore().eventQuantities(item),
+    title: (item.summary === "現場報工" ? machtileTranslate("history_summary_report") : item.summary) || `${eventType}${order?.id ? ` · ${order.id}` : ""}`,
     detail: [order?.id, order?.part, machineName !== "未提供" ? machtileMachineDisplay(machineName) : "", item.reason].filter(Boolean).join(" · ") || "未提供摘要",
     time: machtileFormatAuditTime(item.event_at),
     eventTime: machtileFormatAuditTime(item.event_at),
@@ -22067,7 +22115,8 @@ function machtileUnifiedEventRow(item, userNames, orderInfo = new Map()) {
     modifier: isSystem ? actorName : (item.actor_user_id && item.actor_user_id !== item.operator_user_id ? actorName : "-"),
     beforeAfter: beforeValue === "-" && afterValue === "-" ? "-" : `${beforeValue} → ${afterValue}`,
     reason: item.reason || "-",
-    source: [item.source_system || "未提供", item.source_event_id || ""].filter(Boolean).join(" · "),
+    source: item.source_system || "未提供",
+    sourceId: item.source_event_id || "",   // 內部編號：列表不顯示，匯出檔與搜尋才用
   };
 }
 
@@ -32487,10 +32536,11 @@ function bindEvents() {
         return;
       }
       const rows = filteredHistoryRows();
+      const table = machtileHistoryExportTable(rows);
       machtileCsvDownload(
         `machtile-${activeHistoryTab}-${new Date().toISOString().slice(0, 10)}.csv`,
-        ["類型", "事件類別", "工單", "品號／工件", "機台", "摘要", "事件時間", "系統寫入時間", "現場操作員", "系統修改人", "修改前／後", "原因", "資料來源"],
-        rows.map((row) => [row.category, row.recordType, row.orderId, row.part, row.machine, row.title, row.eventTime, row.writtenAt, row.operator, row.modifier, row.beforeAfter, row.reason, row.source]),
+        table.headers,
+        table.rows,
       );
       showToast([machtileTranslate("history_exported", { count: rows.length }), machtileHistoryNotice()].filter(Boolean).join(" "));
       return;
