@@ -702,8 +702,20 @@ function machtileDataRefreshCommandsBusy() {
 // 資料更新專用的 busy（MED-1，2026-12-04 第三輪）：machtileAppIsBusy（與主線一字不差）＋上面這些
 // 「等工廠回應」狀態。自動更新／手動「重新整理」鈕／輕量更新用這個判斷；新版本提示／更新鈕／TV 自動重載
 // 的閘門 machtileAppIsBusy 不含這些——旗標全關時行為與主線完全一樣（pending 指令不會延後新版本提示）。
-function machtileDataRefreshBusy() {
-  return machtileAppIsBusy() || machtileDataRefreshCommandsBusy();
+function machtileDataRefreshBusy({ allowOpenReport = false } = {}) {
+  if (!allowOpenReport || !document.getElementById("reportSheet")?.classList.contains("is-open")) {
+    return machtileAppIsBusy() || machtileDataRefreshCommandsBusy();
+  }
+  const otherDialogOpen = Array.from(document.querySelectorAll('[role="dialog"]')).some((dialog) => (
+    !dialog.closest("#reportSheet") && !dialog.closest("[hidden]") && dialog.getClientRects().length > 0
+  ));
+  const otherNumberEntered = Array.from(document.querySelectorAll('[data-batch-root] input[type="number"], [data-assembly-root] input[type="number"]')).some((input) => (
+    !input.closest("[hidden]") && input.getClientRects().length > 0 && String(input.value || "").trim() !== ""
+  ));
+  const reportFlowBusy = Array.from(machtileBatchState?.rows?.values?.() || []).some((row) => machtileStationReportFlowBusy(row?.stationReport));
+  return reportFlowBusy || machtileRpcInFlight > 0 || machtileBatchState?.submitting === true || machtileBatchSubmitEntering
+    || machtileBatchState?.commandSubmitting === true || window.MachTileAssemblyBusy?.() === true
+    || otherDialogOpen || otherNumberEntered || machtileDataRefreshCommandsBusy();
 }
 
 function machtileDataRefreshStampText(atMs) {
@@ -743,7 +755,7 @@ function machtileDataRefreshAutoState() {
     signedIn: machtileSessionActive(),
     tv: machtileDataRefreshTvMode(),
     inFlight: machtileDataRefresh.inFlight || machtileDataRefresh.lightInFlight === true,
-    busy: machtileDataRefreshBusy(),
+    busy: machtileDataRefreshBusy({ allowOpenReport: true }),
     lastSuccessAt: machtileDataRefresh.lastSuccessAt,
     now: Date.now(),
   };
@@ -890,7 +902,7 @@ async function machtileLightRefreshCards({ automatic = false } = {}) {
         // 只隱藏「退回／換道次」，不應讓整輪卡片更新失敗。
         if (stage.poolStatusFailed) throw new Error("light refresh: dispatch pool status read failed");
       }
-      if (machtileDataRefreshBusy() || generation !== machtileDeferredLoadGeneration || machtileDeferredLoadsSettled !== true) return false;
+      if (machtileDataRefreshBusy({ allowOpenReport: automatic }) || generation !== machtileDeferredLoadGeneration || machtileDeferredLoadsSettled !== true) return false;
       // HIGH-1(a)：換 state 前，把舊物件上由次要工作補的欄位搬到新物件（同一道工序才算同一張卡；欄位清單見上）。
       const previousWorkOrders = state.workOrders;
       const previousAssignedCardOrders = state.assignedCardOrders;
@@ -916,7 +928,8 @@ async function machtileLightRefreshCards({ automatic = false } = {}) {
       // 卡片「已報數量」：同一支 batch_report_progress（讀失敗＝保留 App 數量，照既有容忍不擋重畫）。
       const progressApplied = await machtileLoadCardLegacyProgress(generation);
       if (progressApplied === false || generation !== machtileDeferredLoadGeneration) return true;   // 主資料已換新；重畫留給進行中的整包載入
-      if (machtileDataRefreshBusy()) return true;   // LOW-2：最後重畫前再查一次 busy——state 已換新，畫面留給下一次（被擋＝短重試）
+      await machtileRefreshStickyStationStarts();
+      if (machtileDataRefreshBusy({ allowOpenReport: automatic })) return true;   // LOW-2：最後重畫前再查一次 busy——state 已換新，畫面留給下一次（被擋＝短重試）
       deriveMachines();
       renderStats();
       renderFilters();
@@ -12800,6 +12813,36 @@ function machtileCardActivityOf(order) {
   return machtileCardPickState.activityByKey.get(key) || null;
 }
 
+function machtileStickyProgressActivityOf(order) {
+  const progress = machtileCardPickState.progressByProcess;
+  if (!(progress instanceof Map) || !order?.processId) return null;
+  const row = progress.get(String(order.processId));
+  return row ? { lastReportAt: row.last_report_at || null, actualStartAt: row.actual_start_at || null } : null;
+}
+
+function machtileLatestIso(...values) {
+  return values.filter(Boolean).reduce((latest, value) => {
+    const ms = Date.parse(value);
+    return Number.isFinite(ms) && (!latest || ms > Date.parse(latest)) ? value : latest;
+  }, null);
+}
+
+async function machtileRefreshStickyStationStarts(now = new Date()) {
+  const orders = [...(state.workOrders || []), ...(state.assignedCardOrders || [])];
+  const needsStarts = orders.some((order) => /^B0[1-7]$/.test(String(order?.machine || "").trim().toUpperCase()) && machtileStickyPickEnabled(order.machine));
+  if (!needsStarts || state.source !== "supabase") return;
+  const day = machtileFactoryDateIso(now.toISOString());
+  const start = new Date(`${day}T00:00:00+08:00`).toISOString();
+  try {
+    const rows = await supabaseFetch(`station_commands?select=machine_code,command_type,status,expected_order_no,expected_index_sn,applied_at&command_type=in.(start)&status=eq.applied&applied_at=gte.${encodeURIComponent(start)}&order=applied_at.asc`);
+    if (!Array.isArray(rows)) throw new Error("station_commands start response invalid");
+    const priorNonStarts = (Array.isArray(state.dailyStationStartRows) ? state.dailyStationStartRows : []).filter((row) => row?.command_type !== "start");
+    state.dailyStationStartRows = [...priorNonStarts, ...rows];
+  } catch (error) {
+    console.warn("sticky start refresh unavailable; keeping previous rows", error);
+  }
+}
+
 // ---- 手動選的工單要留住（owner 2026-12-15「容易按錯就改畫面」；stickyCardPickMachines）----
 // 記在這台平板（localStorage，租戶＋機台一筆），不跟登入的人走：單是掛在機台上的，換人登入機台還是在做同一張；
 // 跟著人走的話，換人一登入卡片就自己換成別張，反而容易報錯。換了人會在卡片上註明「上一位選的」。
@@ -12846,7 +12889,13 @@ function machtileStickyTouch(order) {
     if (String(row.expected_order_no) !== String(order.id) || Number(row.expected_index_sn) !== Number(order.stationStep)) return;
     if (!startedAt || Date.parse(row.applied_at) > Date.parse(startedAt)) startedAt = row.applied_at;
   });
-  return machtileCardActiveCore.touchOf(machtileCardActivityOf(order), startedAt);
+  const activity = machtileCardActivityOf(order) || {};
+  const progress = machtileStickyProgressActivityOf(order) || {};
+  return machtileCardActiveCore.touchOf({
+    ...activity,
+    lastReportAt: machtileLatestIso(activity.lastReportAt, progress.lastReportAt),
+    actualStartAt: machtileLatestIso(activity.actualStartAt, progress.actualStartAt),
+  }, startedAt);
 }
 function machtileStickyQueued(orders) {
   return orders.filter((order) => Number.isFinite(machtileQueuePosition(order))).sort(machtileCompareScheduleOrders)[0] || null;

@@ -14,7 +14,7 @@ const b64 = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
 const token = `${b64({ alg: "HS256" })}.${b64({ sub: id(801), exp: Math.floor(Date.now() / 1000) + 7200, app_metadata: { tenant_id: T, role: "operator" } })}.sig`;
 const SEED = Object.fromEntries(ALL.map((c) => [c, /^B0[12]$/.test(c) ? [`QA-${c}-1`, `QA-${c}-2`, `QA-${c}-3`] : [`QA-${c}-1`, `QA-${c}-2`]]));
 function makeBackend() {
-  const be = { net: "", upsertDown: false }; let n = 0; const orders = [], cmds = new Map(), log = [], appRecords = [], other = [], history = [], today = [];
+  const be = { net: "", upsertDown: false, stationStartReads: 0, stationStartDown: false }; let n = 0; const orders = [], cmds = new Map(), log = [], appRecords = [], other = [], history = [], today = [];
   for (const [code, parts] of Object.entries(SEED)) parts.forEach((part, i) => { n += 1; orders.push({ n, machine: code, wo: `XX01202612${code[0] === "A" ? 9 : 0}${code[2]}000${i + 1}`, sn: 2, planned: 40 + i * 10, reported: 0, fail: 0, part, mii: `MII-${code}-${i}`, sim: `SIM${code}${i}`, status: "pending", off: false, started: null }); });
   const now = () => new Date().toISOString(), live = () => orders.filter((o) => !o.off), find = (b) => live().find((o) => o.wo === b.p_expected_order_no && o.sn === Number(b.p_expected_index_sn) && o.machine === b.p_machine_code);
   const machine = (code) => { const r = live().filter((o) => o.machine === code); return { id: id(200 + ALL.indexOf(code)), machine_code: code, machine_name: code, machine_type: /^B0[12]$/.test(code) ? "HMC 臥式加工中心" : /^A/.test(code) ? "車床" : "銑床", department_name: /^A/.test(code) ? "車床課" : "銑床課", status: r.some((o) => o.status === "running") ? "running" : "idle", display_order: ALL.indexOf(code) + 1 }; };
@@ -47,6 +47,7 @@ function makeBackend() {
     if (p === "/rpc/machtile_submit_station_command" || p === "/rpc/machtile_submit_station_report") { if (!body.p_preview) log.push({ rpc: p.slice(5), ...body }); if (!body.p_preview && be.net === "down") { return route.abort("internetdisconnected"); } return json(apply(body)); }
     if (p === "/rpc/field_report_upsert") { if (be.upsertDown) return route.abort("internetdisconnected"); appRecords.push(body.p_payload); if (body.p_payload?.process_id) today.unshift({ ...body.p_payload, operator_ids: [user.id], created_at: now() }); return json({ inserted: true, report_id: id(7000 + appRecords.length) }); }
     if (p === "/station_commands") { const m = q.match(/command_uuid=eq\.([0-9a-f-]+)/); if (m) return json(cmds.has(m[1]) ? [cmds.get(m[1])] : []);
+      if (q.includes("command_type=in.(start)")) { be.stationStartReads += 1; if (be.stationStartDown) return route.abort("internetdisconnected"); }
       if (/select=machine_code,command_type/.test(q) || q.includes("command_type=in.(start,stop)")) return json(history); return json([]); }
     if (p === "/v_work_order_cards") return json(live().map((o) => ({ id: id(100 + o.n), tenant_id: T, work_order_no: o.wo, part_no: o.part, part_name: `演練件 ${o.part}`, quantity: o.planned, due_date: "2026-12-30", priority: "normal", work_order_status: "in_progress", current_process_id: id(300 + o.n), current_process_name: `加工${o.sn}`, current_process_status: o.status, machine_name: o.machine, qty_completed: o.reported, qty_defect: o.fail, progress_percent: 0, last_report_at: null, current_process_off_station: false })));
     if (p === "/v_machine_management_cards") return json(ALL.map(machine));
@@ -111,8 +112,26 @@ async function report(s, o, add) {
   await page.evaluate(() => closeReport()).catch(() => {}); await page.waitForTimeout(300);
 }
 const reload = async (page) => { await page.evaluate(async () => { await loadFromSupabase(); renderAll(); await machtileBackgroundLoadPromise; }); await page.waitForTimeout(500); };
+const waitAutoRefresh = async (page, previous) => until(page, () => page.evaluate((old) => MachTileDataRefresh.state.lastSuccessAt > old, previous), "automatic refresh", 45000);
 const B = ["B01", "B02", "B03", "B04", "B05", "B06", "B07"];
 const cases = {
+  "r7 automatic refresh invalidates sticky picks and preserves open input": async () => {
+    const s = await open(null, { autoDataRefreshMs: 4000 }), { page, be } = s;
+    try {
+      const auto = async (mutate) => { const previous = await page.evaluate(() => MachTileDataRefresh.state.lastSuccessAt); mutate(); await waitAutoRefresh(page, previous); await page.waitForTimeout(500); };
+      const [b01a, b01b] = mineOf(be, "B01"); await switchTo(page, "B01", b01a); await auto(() => { b01b.lastReport = later(1000); }); await locked(s, "B01", /B01/, "auto other report");
+      const [b03a, b03b] = mineOf(be, "B03"); await switchTo(page, "B03", b03a); await auto(() => { be.history.push({ machine_code: "B03", command_type: "start", status: "applied", expected_order_no: b03b.wo, expected_index_sn: b03b.sn, applied_at: later(1000) }); }); await locked(s, "B03", /B03/, "auto other start");
+      const startsBeforeFailure = await page.evaluate(() => state.dailyStationStartRows.filter((row) => row.command_type === "start").length); be.stationStartDown = true; await auto(() => {}); assert.equal(await page.evaluate(() => state.dailyStationStartRows.filter((row) => row.command_type === "start").length), startsBeforeFailure, "failed start refresh preserves old rows"); be.stationStartDown = false;
+      await choose(page, "B03", b03a); await report(s, b03a, 2); const previousOwn = await page.evaluate(() => MachTileDataRefresh.state.lastSuccessAt); await waitAutoRefresh(page, previousOwn); assert.equal(await panel(page, "B03").count(), 0, "own report must not invalidate");
+      const [b04a, b04b] = mineOf(be, "B04"); await switchTo(page, "B04", b04a); await fill(s, b04a, 7); await auto(() => { b04b.lastReport = later(1000); }); assert.equal(await page.locator("#reportSheet.is-open").count(), 1, "refresh keeps report sheet open"); assert.equal(await page.locator("#completedQty").inputValue(), String(b04a.reported + b04a.fail + 7), "refresh keeps typed quantity"); assert.equal(await send(s, "B04", () => be.log.some((x) => x.p_machine_code === "B04"), 5000), false, "stale open sheet sends zero rows"); assert.equal(be.log.filter((x) => x.p_machine_code === "B04").length, 0);
+      const b07 = mineOf(be, "B07"); b07[1].off = true; await reload(page); const one = b07[0]; const beforeSingle = await page.evaluate(() => MachTileDataRefresh.state.lastSuccessAt); one.lastReport = later(1000); await waitAutoRefresh(page, beforeSingle); assert.equal(await panel(page, "B07").count(), 0, "single card remains usable");
+      const [a01a, a01b] = mineOf(be, "A01"); await switchTo(page, "A01", a01a); const beforeA = await page.evaluate(() => MachTileDataRefresh.state.lastSuccessAt); a01b.lastReport = later(1000); await waitAutoRefresh(page, beforeA); assert.equal(await panel(page, "A01").count(), 0); assert.equal(await shown(page, "A01"), a01a.wo);
+    } finally { await s.close(); }
+  },
+  "r7 A-only automatic refresh adds no start-history request": async () => {
+    const s = await open(null, { autoDataRefreshMs: 4000, stickyCardPickMachines: ["A01"] });
+    try { const before = await s.page.evaluate(() => MachTileDataRefresh.state.lastSuccessAt); const reads = s.be.stationStartReads; await waitAutoRefresh(s.page, before); assert.equal(s.be.stationStartReads, reads); } finally { await s.close(); }
+  },
   "換平板：掛兩張以上要人選，選了報到那張": async () => {
     const s = await open(); try { for (const c of B) { const o = mineOf(s.be, c).at(-1); await locked(s, c, /掛了 [23] 張單，請先選現在做哪張/, "換平板"); await choose(s.page, c, o); await report(s, o, 2); await s.load(); assert.equal(await shown(s.page, c), o.wo, "選過就記住、自己報的不會叫人重選"); } } finally { await s.close(); } },
   "只有一張：照常，不多一步": async () => {
