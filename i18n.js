@@ -407,6 +407,122 @@
       dispatch_pool_count: "待做池：目前 {{count}} 張可接",
       dispatch_pool_title: "待做池",
       close: "關閉",
+      // B01／B02 全部掛單畫面
+      hmcall_pallet: "盤 {{n}}",
+      hmcall_order_qty: "工單量 {{total}}",
+      hmcall_order_qty_label: "工單量",
+      hmcall_reported: "已報 {{done}} / 工單量 {{total}}",
+      hmcall_over: "超量 +{{n}}",
+      hmcall_day_rolled: "已經換到新的一天，請重新勾「今天白天做」。",
+      hmcall_day_saved: "「今天白天做」已存好。",
+      hmcall_day_conflict: "別台平板剛存過白天安排（{{list}}）。你的勾選還沒存；確定要用你的，請再按一次。",
+      hmcall_none: "沒有",
+      hmcall_day_save_failed: "「今天白天做」沒存進去，請再按一次。報工不受影響。",
+      hmcall_sent_added: "✓ 已送出 +{{n}}",
+      hmcall_uncertain: "還不知道有沒有送成功，請按「再查一次」，不要重報。",
+      hmcall_left: "這張單已經不在這台機台，沒有送出。",
+      hmcall_loading: "讀取中…",
+      hmcall_no_baseline: "讀不到這張單的已報數，先不能送；其他張不受影響。",
+      hmcall_total_first: "請先填機台總數",
+      hmcall_integer: "請填 0 以上的整數",
+      hmcall_below: "比已報的 {{n}} 還少，請再看一次機台數字",
+      hmcall_zero: "沒有增加",
+      hmcall_reason_first: "請選不良原因",
+      hmcall_added: "這次 +{{n}}",
+      hmcall_added_bad: "這次 +{{n}}（良品 {{good}}、不良 {{bad}}）",
+      hmcall_sending_wait: "正在送出，請等一下再關。",
+      hmcall_not_ready: "這台現在不能報工，請重新整理；還是不行請找主管。",
+      hmcall_load_failed: "讀取失敗，請關掉再打開。",
+      hmcall_day_unreadable: "讀不到白天安排",
+      hmcall_reload: "重新讀取",
+      hmcall_day_loading: "讀取白天安排…",
+      hmcall_day_hint: "右邊勾選今天白天要做的；已帶入上次的勾選。",
+      hmcall_day_hint_saved: "右邊勾選今天白天要做的；今天已存過，可以再改。",
+      hmcall_day_saved_count: "今天白天做：{{n}} 張",
+      hmcall_day_not_saved: "今天還沒存白天安排",
+      hmcall_day_edit: "修改今天白天做的",
+      hmcall_day_tag: "今天白天做",
+      hmcall_check_again: "再查一次",
+      hmcall_bad: "不良數",
+      hmcall_reason: "不良原因",
+      hmcall_choose_reason: "請選原因",
+      hmcall_total_night: "昨晚做到（機台總數）",
+      hmcall_total_now: "機台目前顯示的總數",
+      hmcall_bad_toggle: "＋有不良",
+      hmcall_sending: "送出中…",
+      hmcall_submit: "全部送出（{{n}} 張）",
+      hmcall_submit_day: "存今天白天做的",
+      hmcall_operator: "報工人員",
+      hmcall_choose_operator: "請選報工人員",
+      hmcall_unstarted: "還有 {{n}} 張已掛上但還沒開工，請按「開新單」",
+      hmcall_stopped: "還有 {{n}} 張停工中，要報工請先按「開新單」繼續做",
+      hmcall_report_title: "{{code}} 報工",
+      hmcall_report_hint: "照機台上的總數填；沒填的不會送出。",
+      hmcall_no_running: "現在沒有開工中的工單",
+      hmcall_confirm_title: "{{code}} 確認報工",
+      hmcall_confirm_sub: "共 {{n}} 張，報工人員：{{name}}",
+      hmcall_confirm: "確認送出（{{n}} 張）",
+      hmcall_confirm_bad: "良品 {{good}}、不良 {{bad}}",
+      hmcall_confirm_total: "機台總數 {{n}}",
+      hmcall_confirm_day: "今天白天做：{{list}}",
+      hmcall_confirm_guard: "確認照這個數量送出（{{guard}}）",
+      hmcall_reminder: "今天白天做，但沒有增加：{{list}}",
+      hmcall_skipped: "這幾張有問題，這次不會送：{{list}}",
+      hmcall_back: "回去修改",
+      hmcall_no_reply: "工廠沒有回應，這張還沒送出，請再按一次。",
+      hmcall_changed: "剛剛有人報過這張（已報 {{before}} → {{after}}），沒有送出；請看新的數字再送。",
+      hmcall_changed_generic: "資料剛剛變了，這張沒有送出，請再按一次。",
+      hmcall_uncertain_offline: "網路不通，還查不到結果；請等一下再按「再查一次」，不要重報。",
+      hmcall_uncertain_left: "查不到這筆，而且這張單已經不在這台；請找主管核對，不要重報。",
+      hmcall_check_number: "數字請再確認一次，這張還沒送出。",
+      hmcall_nothing: "沒有可以送的數量",
+      hmcall_progress: "送出中 {{i}} / {{n}}",
+      hmcall_all_sent: "{{n}} 張都送出成功",
+      hmcall_some_failed: "成功 {{ok}} 張，還有 {{bad}} 張沒完成，請看紅字",
+      hmcall_cmd_pending: "上一個動作（{{order}}）還在等工廠回覆，請稍等",
+      hmcall_cmd_unavailable: "現在不能操作，請重新整理後再試",
+      hmcall_due: "交期 {{date}}",
+      hmcall_claim_start: "接單並開工",
+      hmcall_later: "同一張單後面還有：{{list}}",
+      hmcall_search_none: "找不到符合的單",
+      hmcall_pool_empty: "目前沒有可接的單",
+      hmcall_tag_claiming: "接單確認中",
+      hmcall_tag_stopped: "停工中",
+      hmcall_tag_unstarted: "還沒開工",
+      hmcall_resume: "繼續做",
+      hmcall_start_only: "開工",
+      hmcall_start: "開新單",
+      hmcall_report: "報工",
+      hmcall_stop: "停工",
+      hmcall_finish: "完工",
+      hmcall_attached: "已掛在這台的單",
+      hmcall_attached_none: "沒有等開工的單",
+      hmcall_pool: "待做池可接的單",
+      hmcall_start_title: "{{code}} 開新單",
+      hmcall_stop_title: "{{code}} 停工：選一張",
+      hmcall_finish_title: "{{code}} 完工：選一張",
+      hmcall_start_hint: "只會開你點的那一張，其他張照常做。",
+      hmcall_stop_hint: "停工＝暫停，單還掛在機台上；只停你點的那一張。",
+      hmcall_finish_hint: "只會完工你點的那一張，會先請你填最後總數。",
+      hmcall_pool_gone: "這張剛剛被接走了，請選別張",
+      hmcall_claiming: "接單中…",
+      hmcall_claim_uncertain: "還不知道有沒有接到單，請再按一次確認（不會重複接單）。",
+      hmcall_claim_waiting: "已接單，等工廠確認後開工…",
+      hmcall_claimed_not_started: "已接單、還沒開工",
+      hmcall_today: "今天",
+      hmcall_yesterday: "昨天",
+      hmcall_last_report: "最後報工 {{time}}",
+      hmcall_last_report_added: "（+{{n}}）",
+      hmcall_shown: "上面顯示中",
+      hmcall_show_this: "看這張",
+      hmcall_chip_has: "有工單",
+      hmcall_chip_empty: "空盤",
+      hmcall_other_pallet: "其他",
+      hmcall_orders_n: "{{n}} 張",
+      hmcall_pallet_no_order: "這一盤現在沒有工單",
+      hmcall_idle_parts: "沒有工單的工件 {{n}} 項",
+      hmcall_why_not_started: "目前掛著的單都還沒開工，請先按「開新單」。",
+      hmcall_why_no_order: "這台現在沒有工單，請先按「開新單」。",
       claim: "接單",
       claiming: "接單中…",
       claim_processing: "接單處理中",
@@ -1728,6 +1844,122 @@
       dispatch_pool_count: "Danh sách chờ: hiện có {{count}} phiếu có thể nhận",
       dispatch_pool_title: "Danh sách chờ",
       close: "Đóng",
+      // B01／B02 全部掛單畫面
+      hmcall_pallet: "Pallet {{n}}", // _draft
+      hmcall_order_qty: "SL đơn {{total}}", // _draft
+      hmcall_order_qty_label: "Số lượng đơn", // _draft
+      hmcall_reported: "Đã báo {{done}} / SL đơn {{total}}", // _draft
+      hmcall_over: "Vượt +{{n}}", // _draft
+      hmcall_day_rolled: "Đã sang ngày mới, hãy chọn lại \"Làm ban ngày hôm nay\".", // _draft
+      hmcall_day_saved: "Đã lưu \"Làm ban ngày hôm nay\".", // _draft
+      hmcall_day_conflict: "Máy tính bảng khác vừa lưu kế hoạch ban ngày ({{list}}). Lựa chọn của bạn chưa lưu; nếu vẫn dùng của bạn, hãy bấm lại.", // _draft
+      hmcall_none: "không có", // _draft
+      hmcall_day_save_failed: "Chưa lưu được \"Làm ban ngày hôm nay\", hãy bấm lại. Báo công không bị ảnh hưởng.", // _draft
+      hmcall_sent_added: "✓ Đã gửi +{{n}}", // _draft
+      hmcall_uncertain: "Chưa biết đã gửi thành công chưa. Hãy bấm \"Kiểm tra lại\", đừng báo lại.", // _draft
+      hmcall_left: "Đơn này không còn ở máy này, chưa gửi.", // _draft
+      hmcall_loading: "Đang đọc…", // _draft
+      hmcall_no_baseline: "Không đọc được số đã báo của đơn này nên chưa gửi được; các đơn khác không ảnh hưởng.", // _draft
+      hmcall_total_first: "Hãy nhập tổng số trên máy trước", // _draft
+      hmcall_integer: "Hãy nhập số nguyên từ 0 trở lên", // _draft
+      hmcall_below: "Ít hơn số đã báo {{n}}, hãy xem lại số trên máy", // _draft
+      hmcall_zero: "Không tăng", // _draft
+      hmcall_reason_first: "Hãy chọn nguyên nhân lỗi", // _draft
+      hmcall_added: "Lần này +{{n}}", // _draft
+      hmcall_added_bad: "Lần này +{{n}} (đạt {{good}}, lỗi {{bad}})", // _draft
+      hmcall_sending_wait: "Đang gửi, vui lòng chờ rồi hãy đóng.", // _draft
+      hmcall_not_ready: "Máy này hiện chưa báo công được, hãy tải lại; nếu vẫn không được hãy gọi quản lý.", // _draft
+      hmcall_load_failed: "Đọc thất bại, hãy đóng rồi mở lại.", // _draft
+      hmcall_day_unreadable: "Không đọc được kế hoạch ban ngày", // _draft
+      hmcall_reload: "Đọc lại", // _draft
+      hmcall_day_loading: "Đang đọc kế hoạch ban ngày…", // _draft
+      hmcall_day_hint: "Chọn bên phải các đơn làm ban ngày hôm nay; đã điền sẵn theo lần trước.", // _draft
+      hmcall_day_hint_saved: "Chọn bên phải các đơn làm ban ngày hôm nay; hôm nay đã lưu, vẫn sửa được.", // _draft
+      hmcall_day_saved_count: "Làm ban ngày hôm nay: {{n}} đơn", // _draft
+      hmcall_day_not_saved: "Hôm nay chưa lưu kế hoạch ban ngày", // _draft
+      hmcall_day_edit: "Sửa đơn làm ban ngày hôm nay", // _draft
+      hmcall_day_tag: "Làm ban ngày hôm nay", // _draft
+      hmcall_check_again: "Kiểm tra lại", // _draft
+      hmcall_bad: "Số lỗi", // _draft
+      hmcall_reason: "Nguyên nhân lỗi", // _draft
+      hmcall_choose_reason: "Chọn nguyên nhân", // _draft
+      hmcall_total_night: "Đêm qua làm đến (tổng trên máy)", // _draft
+      hmcall_total_now: "Tổng số máy đang hiển thị", // _draft
+      hmcall_bad_toggle: "+ Có lỗi", // _draft
+      hmcall_sending: "Đang gửi…", // _draft
+      hmcall_submit: "Gửi tất cả ({{n}} đơn)", // _draft
+      hmcall_submit_day: "Lưu đơn làm ban ngày hôm nay", // _draft
+      hmcall_operator: "Người báo công", // _draft
+      hmcall_choose_operator: "Chọn người báo công", // _draft
+      hmcall_unstarted: "Còn {{n}} đơn đã gắn nhưng chưa bắt đầu, hãy bấm \"Mở đơn mới\"", // _draft
+      hmcall_stopped: "Còn {{n}} đơn đang dừng, muốn báo công hãy bấm \"Mở đơn mới\" để làm tiếp", // _draft
+      hmcall_report_title: "{{code}} Báo công", // _draft
+      hmcall_report_hint: "Nhập theo tổng số trên máy; đơn không nhập sẽ không gửi.", // _draft
+      hmcall_no_running: "Hiện không có đơn đang làm", // _draft
+      hmcall_confirm_title: "{{code}} Xác nhận báo công", // _draft
+      hmcall_confirm_sub: "Tổng {{n}} đơn, người báo công: {{name}}", // _draft
+      hmcall_confirm: "Xác nhận gửi ({{n}} đơn)", // _draft
+      hmcall_confirm_bad: "Đạt {{good}}, lỗi {{bad}}", // _draft
+      hmcall_confirm_total: "Tổng trên máy {{n}}", // _draft
+      hmcall_confirm_day: "Làm ban ngày hôm nay: {{list}}", // _draft
+      hmcall_confirm_guard: "Xác nhận gửi theo số này ({{guard}})", // _draft
+      hmcall_reminder: "Làm ban ngày hôm nay nhưng không tăng: {{list}}", // _draft
+      hmcall_skipped: "Các đơn này có vấn đề, lần này không gửi: {{list}}", // _draft
+      hmcall_back: "Quay lại sửa", // _draft
+      hmcall_no_reply: "Nhà máy chưa phản hồi, đơn này chưa gửi, hãy bấm lại.", // _draft
+      hmcall_changed: "Vừa có người báo đơn này (đã báo {{before}} → {{after}}), chưa gửi; hãy xem số mới rồi gửi lại.", // _draft
+      hmcall_changed_generic: "Dữ liệu vừa thay đổi, đơn này chưa gửi, hãy bấm lại.", // _draft
+      hmcall_uncertain_offline: "Mất mạng, chưa kiểm tra được kết quả; hãy chờ rồi bấm \"Kiểm tra lại\", đừng báo lại.", // _draft
+      hmcall_uncertain_left: "Không tìm thấy lần gửi này và đơn không còn ở máy; hãy nhờ quản lý đối chiếu, đừng báo lại.", // _draft
+      hmcall_check_number: "Hãy kiểm tra lại số, đơn này chưa gửi.", // _draft
+      hmcall_nothing: "Không có số lượng để gửi", // _draft
+      hmcall_progress: "Đang gửi {{i}} / {{n}}", // _draft
+      hmcall_all_sent: "Đã gửi thành công cả {{n}} đơn", // _draft
+      hmcall_some_failed: "Thành công {{ok}} đơn, còn {{bad}} đơn chưa xong, hãy xem chữ đỏ", // _draft
+      hmcall_cmd_pending: "Thao tác trước ({{order}}) đang chờ nhà máy trả lời, vui lòng chờ", // _draft
+      hmcall_cmd_unavailable: "Hiện chưa thao tác được, hãy tải lại rồi thử", // _draft
+      hmcall_due: "Hạn {{date}}", // _draft
+      hmcall_claim_start: "Nhận đơn và bắt đầu", // _draft
+      hmcall_later: "Cùng đơn còn các công đoạn sau: {{list}}", // _draft
+      hmcall_search_none: "Không tìm thấy đơn phù hợp", // _draft
+      hmcall_pool_empty: "Hiện không có đơn để nhận", // _draft
+      hmcall_tag_claiming: "Đang xác nhận nhận đơn", // _draft
+      hmcall_tag_stopped: "Đang dừng", // _draft
+      hmcall_tag_unstarted: "Chưa bắt đầu", // _draft
+      hmcall_resume: "Làm tiếp", // _draft
+      hmcall_start_only: "Bắt đầu", // _draft
+      hmcall_start: "Mở đơn mới", // _draft
+      hmcall_report: "Báo công", // _draft
+      hmcall_stop: "Dừng", // _draft
+      hmcall_finish: "Hoàn thành", // _draft
+      hmcall_attached: "Đơn đã gắn ở máy này", // _draft
+      hmcall_attached_none: "Không có đơn chờ bắt đầu", // _draft
+      hmcall_pool: "Đơn có thể nhận trong danh sách chờ", // _draft
+      hmcall_start_title: "{{code}} Mở đơn mới", // _draft
+      hmcall_stop_title: "{{code}} Dừng: chọn một đơn", // _draft
+      hmcall_finish_title: "{{code}} Hoàn thành: chọn một đơn", // _draft
+      hmcall_start_hint: "Chỉ bắt đầu đơn bạn chọn, các đơn khác vẫn làm bình thường.", // _draft
+      hmcall_stop_hint: "Dừng = tạm dừng, đơn vẫn gắn ở máy; chỉ dừng đơn bạn chọn.", // _draft
+      hmcall_finish_hint: "Chỉ hoàn thành đơn bạn chọn, sẽ yêu cầu nhập tổng số cuối cùng trước.", // _draft
+      hmcall_pool_gone: "Đơn này vừa được nhận, hãy chọn đơn khác", // _draft
+      hmcall_claiming: "Đang nhận đơn…", // _draft
+      hmcall_claim_uncertain: "Chưa biết đã nhận được đơn chưa, hãy bấm lại để kiểm tra (không nhận trùng).", // _draft
+      hmcall_claim_waiting: "Đã nhận đơn, chờ nhà máy xác nhận rồi bắt đầu…", // _draft
+      hmcall_claimed_not_started: "Đã nhận đơn, chưa bắt đầu", // _draft
+      hmcall_today: "hôm nay", // _draft
+      hmcall_yesterday: "hôm qua", // _draft
+      hmcall_last_report: "Báo công lần cuối {{time}}", // _draft
+      hmcall_last_report_added: " (+{{n}})", // _draft
+      hmcall_shown: "Đang hiển thị ở trên", // _draft
+      hmcall_show_this: "Xem đơn này", // _draft
+      hmcall_chip_has: "Có đơn", // _draft
+      hmcall_chip_empty: "Trống", // _draft
+      hmcall_other_pallet: "Khác", // _draft
+      hmcall_orders_n: "{{n}} đơn", // _draft
+      hmcall_pallet_no_order: "Pallet này hiện không có đơn", // _draft
+      hmcall_idle_parts: "{{n}} chi tiết không có đơn", // _draft
+      hmcall_why_not_started: "Các đơn đang gắn đều chưa bắt đầu, hãy bấm \"Mở đơn mới\" trước.", // _draft
+      hmcall_why_no_order: "Máy này hiện không có đơn, hãy bấm \"Mở đơn mới\" trước.", // _draft
       claim: "Nhận việc",
       claiming: "Đang nhận việc…",
       claim_processing: "Đang xử lý nhận việc",
