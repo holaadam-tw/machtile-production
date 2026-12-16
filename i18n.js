@@ -443,6 +443,11 @@
       hmcall_day_edit: "修改今天白天做的",
       hmcall_day_tag: "今天白天做",
       hmcall_check_again: "再查一次",
+      hmcall_save_failed: "無法先把這筆報工安全存到平板，因此沒有送出。請檢查瀏覽器儲存空間後再試。",
+      hmcall_saved_broken: "平板上次保存的報工資料已損壞；為避免重複報工，這台目前鎖住，請找主管處理。",
+      hmcall_other_sender: "上次由另一位人員送出；可以查結果，但不可用目前身分重送。",
+      hmcall_no_order_quantity: "還有 {{n}} 件沒歸入工單，請找生管",
+      hmcall_no_order_unreadable: "讀不到未歸入數量",
       hmcall_bad: "不良數",
       hmcall_reason: "不良原因",
       hmcall_choose_reason: "請選原因",
@@ -1880,6 +1885,11 @@
       hmcall_day_edit: "Sửa đơn làm ban ngày hôm nay", // _draft
       hmcall_day_tag: "Làm ban ngày hôm nay", // _draft
       hmcall_check_again: "Kiểm tra lại", // _draft
+      hmcall_save_failed: "Không thể lưu an toàn báo công này trên máy tính bảng nên chưa gửi. Hãy kiểm tra bộ nhớ trình duyệt rồi thử lại.", // _draft
+      hmcall_saved_broken: "Dữ liệu báo công đã lưu trên máy tính bảng bị hỏng; máy này đang bị khóa để tránh báo trùng. Hãy liên hệ quản lý.", // _draft
+      hmcall_other_sender: "Lần trước do người khác gửi; có thể kiểm tra kết quả nhưng không được gửi lại bằng tài khoản hiện tại.", // _draft
+      hmcall_no_order_quantity: "Còn {{n}} sản phẩm chưa được đưa vào lệnh sản xuất, hãy liên hệ bộ phận kế hoạch.", // _draft
+      hmcall_no_order_unreadable: "Không đọc được số lượng chưa đưa vào lệnh sản xuất.", // _draft
       hmcall_bad: "Số lỗi", // _draft
       hmcall_reason: "Nguyên nhân lỗi", // _draft
       hmcall_choose_reason: "Chọn nguyên nhân", // _draft

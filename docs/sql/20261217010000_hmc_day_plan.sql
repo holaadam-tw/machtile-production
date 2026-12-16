@@ -11,18 +11,28 @@ do $precondition$
 begin
   if to_regclass('public.machines') is null or to_regclass('public.machine_departments') is null or to_regclass('public.tenants') is null
      or to_regclass('public.work_orders') is null or to_regclass('public.work_order_processes') is null
-     or to_regprocedure('public.machine_department_context()') is null then
+     or to_regprocedure('public.machine_department_context()') is null
+     or to_regprocedure('machtile_department_private.request_context()') is null
+     or to_regprocedure('machtile_department_private.row_allowed(text,jsonb,integer,jsonb)') is null then
     raise exception 'HMC_DAY_PLAN_BASELINE_MISSING';
   end if;
-  if to_regclass('public.hmc_day_plans') is not null or to_regclass('public.hmc_day_plan_lines') is not null
-     or to_regclass('public.hmc_day_plan_commands') is not null
-     or exists(select 1 from pg_namespace n where n.nspname = 'machtile_hmc_day_plan_private')
-     or exists(select 1 from pg_proc p where p.proname in ('hmc_day_plan_read', 'hmc_day_plan_set')) then
-    raise exception 'HMC_DAY_PLAN_ALREADY_EXISTS';
+  if num_nonnulls(to_regclass('public.hmc_day_plans'), to_regclass('public.hmc_day_plan_lines'), to_regclass('public.hmc_day_plan_commands')) not in (0, 3) then
+    raise exception 'HMC_DAY_PLAN_STRUCTURE_MISMATCH: partial tables';
+  end if;
+  if to_regclass('public.hmc_day_plans') is not null and (
+    (select count(*) from information_schema.columns where table_schema='public' and table_name='hmc_day_plans') <> 6
+    or (select count(*) from information_schema.columns where table_schema='public' and table_name='hmc_day_plan_lines') <> 6
+    or (select count(*) from information_schema.columns where table_schema='public' and table_name='hmc_day_plan_commands') <> 6
+    or not exists(select 1 from information_schema.columns where table_schema='public' and table_name='hmc_day_plans' and column_name='tenant_id' and data_type='uuid' and is_nullable='NO')
+    or not exists(select 1 from information_schema.columns where table_schema='public' and table_name='hmc_day_plan_lines' and column_name='process_id' and data_type='uuid' and is_nullable='NO')
+    or not exists(select 1 from information_schema.columns where table_schema='public' and table_name='hmc_day_plan_commands' and column_name='command_uuid' and data_type='uuid' and is_nullable='NO')
+    or (select count(*) from pg_constraint where conrelid in ('public.hmc_day_plans'::regclass,'public.hmc_day_plan_lines'::regclass,'public.hmc_day_plan_commands'::regclass) and contype='p') <> 3
+  ) then
+    raise exception 'HMC_DAY_PLAN_STRUCTURE_MISMATCH';
   end if;
 end $precondition$;
 
-create table public.hmc_day_plans (
+create table if not exists public.hmc_day_plans (
   tenant_id uuid not null references public.tenants(id) on delete cascade,
   machine_code text not null check (machine_code ~ '^[A-Z0-9_-]{1,30}$'),
   work_date date not null,
@@ -32,7 +42,7 @@ create table public.hmc_day_plans (
   primary key (tenant_id, machine_code, work_date)
 );
 -- 不掛 work_order_processes 的外鍵：工序之後被刪或換掉，不可以因為一個標註擋住
-create table public.hmc_day_plan_lines (
+create table if not exists public.hmc_day_plan_lines (
   tenant_id uuid not null,
   machine_code text not null,
   work_date date not null,
@@ -42,7 +52,7 @@ create table public.hmc_day_plan_lines (
   primary key (tenant_id, machine_code, work_date, process_id),
   foreign key (tenant_id, machine_code, work_date) references public.hmc_day_plans(tenant_id, machine_code, work_date) on delete cascade
 );
-create table public.hmc_day_plan_commands (
+create table if not exists public.hmc_day_plan_commands (
   tenant_id uuid not null references public.tenants(id) on delete cascade,
   command_uuid uuid not null,
   request_hash text not null,
@@ -62,29 +72,29 @@ begin
   end loop;
 end $lockdown$;
 
-create schema machtile_hmc_day_plan_private;
+create schema if not exists machtile_hmc_day_plan_private;
 revoke all on schema machtile_hmc_day_plan_private from public, anon, authenticated, service_role;
 
 -- 跟報工同一批角色：作業員以上；機台要在自己的課別；橋接帳號不可用
-create function machtile_hmc_day_plan_private.actor(p_machine text) returns jsonb
+create or replace function machtile_hmc_day_plan_private.actor(p_machine text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $function$
-declare v_ctx jsonb;
+declare v_ctx jsonb; v_machine jsonb;
 begin
   if auth.uid() is null then raise exception 'AUTH_REQUIRED'; end if;
-  v_ctx := public.machine_department_context();
+  v_ctx := machtile_department_private.request_context();
   if coalesce((v_ctx ->> 'is_bridge')::boolean, false) then raise exception 'BRIDGE_NOT_ALLOWED'; end if;
   if coalesce(v_ctx ->> 'role', '') not in ('operator', 'planner', 'manager', 'admin') then raise exception 'ROLE_NOT_ALLOWED'; end if;
   if p_machine is null or p_machine !~ '^[A-Z0-9_-]{1,30}$' then raise exception 'INVALID_MACHINE_CODE'; end if;
-  if not exists(select 1 from public.machines m join public.machine_departments d on d.id = m.department_id and d.tenant_id = m.tenant_id
-      where m.tenant_id = (v_ctx ->> 'tenant_id')::uuid and m.machine_code = p_machine and d.is_active
-        and (coalesce((v_ctx ->> 'all_departments')::boolean, false) or coalesce((v_ctx -> 'department_codes') ? d.department_code, false))) then
+  select to_jsonb(m) into v_machine from public.machines m
+    where m.tenant_id = (v_ctx ->> 'tenant_id')::uuid and m.machine_code = p_machine;
+  if v_machine is null or not machtile_department_private.row_allowed('machines', v_machine, 0, v_ctx) then
     raise exception 'MACHINE_NOT_ALLOWED';
   end if;
   return jsonb_build_object('tenant_id', v_ctx ->> 'tenant_id', 'uid', auth.uid());
 end $function$;
 revoke all on function machtile_hmc_day_plan_private.actor(text) from public, anon, authenticated, service_role;
 
-create function public.hmc_day_plan_read(p_machine_code text, p_work_date date) returns jsonb
+create or replace function public.hmc_day_plan_read(p_machine_code text, p_work_date date) returns jsonb
 language plpgsql stable security definer set search_path = '' as $function$
 declare
   v_machine text := upper(btrim(coalesce(p_machine_code, '')));
@@ -105,7 +115,7 @@ end $function$;
 
 -- p_payload：{command_uuid, machine_code, work_date, expected_version, lines:[{process_id, work_order_no, process_order}]}
 -- 整份覆蓋今天這台的勾選；expected_version 跟現在不同＝別台平板先存了 → VERSION_CONFLICT，什麼都不寫
-create function public.hmc_day_plan_set(p_payload jsonb) returns jsonb
+create or replace function public.hmc_day_plan_set(p_payload jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $function$
 declare
   v_machine text := upper(btrim(coalesce(p_payload ->> 'machine_code', '')));

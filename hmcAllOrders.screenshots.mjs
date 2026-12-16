@@ -62,6 +62,15 @@ const cardShot = async (page, code = "B01") => { await page.addStyleTag({ conten
   await cardOf(s.page).screenshot({ path: path.join(out, "10-機台卡-390.png") }); await openReportPage(s.page); await fill(s.page, "DEMO-2612-0101", 108); await shot(s.page, "11-報工頁-390"); await s.close();
   const v = await open(data(`${today}T08:10:00+08:00`), { viewport: { width: 390, height: 844 }, lang: "vi" }); await openReportPage(v.page); await fill(v.page, "DEMO-2612-0101", 108); await shot(v.page, "12-報工頁-越南文-390"); await v.page.locator("[data-hmcall-close]").first().click(); await v.page.addStyleTag({ content: "#machtileSessionBadge{display:none!important}" }); await cardOf(v.page).screenshot({ path: path.join(out, "13-機台卡-越南文-390.png") }); await v.close();
 }
+// 審查修正：結果不明鎖住、未歸入 5 件
+{
+  const be = makeBackend({ at: `${today}T16:50:00+08:00` }); const s = await open(be); await openReportPage(s.page);
+  be.hooks.submit = (b, preview) => (!preview && b.p_expected_order_no === "DEMO-2612-0101" ? { abort: true } : null);
+  await fill(s.page, "DEMO-2612-0101", 100); await sendAll(s.page); await shot(s.page, "14-結果不明鎖住-800x1280"); await s.close();
+  const q = await open(makeBackend({ at: `${today}T16:50:00+08:00`, noOrderQty: 5 })); await q.page.locator('[data-hmcall-no-order-qty="ready"]').first().waitFor();
+  await q.page.locator('[data-hmcall-no-order-qty="ready"]').first().scrollIntoViewIfNeeded(); await q.page.evaluate(() => scrollBy(0, -180));
+  await shot(q.page, "15-未歸入數量5件-800x1280"); await q.close();
+}
 await browser.close();
 assert.deepEqual(problems, []);
 console.log("HMC_SCREENSHOTS_OK");

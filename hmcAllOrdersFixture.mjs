@@ -2,7 +2,7 @@
 // 全部請求都被攔截；單號、人名都是編的。料號取自本 repo config.js 既有的 hmcPalletMap。
 import childProcess from "node:child_process"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 export const appDir = path.dirname(fileURLToPath(import.meta.url));
-const FAKE = "https://qa-fake-supabase.test", T = "11111111-1111-4111-8111-111111111111", ALL = ["A01", "B01", "B02", "B03"];
+const FAKE = "https://qa-fake-supabase.test", T = "11111111-1111-4111-8111-111111111111", ALL = ["A01", "B01", "B02", "B03", "B04", "B05", "B06", "B07"];
 const ORIGIN = "https://app.machtile.com";
 export const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 export const pid = (o) => id(300 + o.n);
@@ -23,6 +23,10 @@ const seed = () => [
   row("B01", "DEMO-2612-0108", "MCA-06-01", "MCA-06本體", 2, "臥式加工", 80, 20, "running", H(6)),
   row("B03", "DEMO-2612-0301", "QA-B03-1", "展示件甲", 1, "銑床加工", 100, 10, "running", H(2)),
   row("B03", "DEMO-2612-0302", "QA-B03-2", "展示件乙", 1, "銑床加工", 100, 20, "running", H(6)),
+  row("B04", "DEMO-2612-0401", "QA-B04-1", "展示件丁", 1, "銑床加工", 100, 10, "running", H(2)),
+  row("B05", "DEMO-2612-0501", "QA-B05-1", "展示件戊", 1, "銑床加工", 100, 10, "running", H(2)),
+  row("B06", "DEMO-2612-0601", "QA-B06-1", "展示件己", 1, "銑床加工", 100, 10, "running", H(2)),
+  row("B07", "DEMO-2612-0701", "QA-B07-1", "展示件庚", 1, "銑床加工", 100, 10, "running", H(2)),
   row("A01", "DEMO-2612-0901", "QA-A01-1", "展示件丙", 2, "車床加工", 400, 150, "running", H(2)),
 ];
 const poolSeed = () => [
@@ -34,14 +38,14 @@ const poolSeed = () => [
 ];
 
 // opts.at＝畫面上的時間（ISO，台灣時間）；假後端用同一個時鐘
-export function makeBackend({ at = "2026-12-17T08:10:00+08:00", role = "operator", day = {}, reasons = ["尺寸不良", "其他"] } = {}) {
+export function makeBackend({ at = "2026-12-17T08:10:00+08:00", role = "operator", day = {}, reasons = ["尺寸不良", "其他"], noOrderQty = 0 } = {}) {
   const shift = { ms: Date.parse(at) - Date.now() };
   const clock = () => Date.now() + shift.ms, now = () => new Date(clock()).toISOString(), ago = (h) => new Date(clock() - h * 3600000).toISOString();
   let n = 0;
   const orders = seed().map((o) => ({ n: (n += 1), off: false, mii: `MII-${n}`, sim: `SIM-${n}`, started: o.started === null ? null : ago(26), lastReport: o.reported ? ago(o.hoursAgo) : null, ...o, ...(o.started === null ? { started: null } : {}) }));
   const pool = poolSeed().map((p, i) => ({ source_key: `DEMO-KEY-${i + 1}`, work_order_no: p.wo, process_order: p.sn, operation_name: "臥式加工", part_no: p.partNo, part_name: p.part, quantity: p.qty, due_date: p.due, planned_start: null,
     urgency: null, department_code: "MILL", eligible_machine_codes: ["B01", "B02"], source_status: "waiting", synced_at: now(), status: "waiting" }));
-  const be = { orders, pool, clock, now, shift, role, cmds: new Map(), log: [], claims: [], appRecords: [], other: [], history: [], today: [], requests: [], reasons,
+  const be = { orders, pool, clock, now, shift, role, cmds: new Map(), log: [], claims: [], appRecords: [], other: [], history: [], today: [], requests: [], reasons, noOrderQty,
     day: { version: 0, saved: {}, missing: false, sets: [], uuids: new Map(), ...day },
     hooks: {},            // 測試用：submit(body, isPreview) → 可回 {abort}／{status, body}／{apply:false, row}
     ackClaims: true };    // 接單後工廠是否馬上確認
@@ -94,6 +98,10 @@ export function makeBackend({ at = "2026-12-17T08:10:00+08:00", role = "operator
       if (current !== d.expected_version) return json({ code: "P0001", message: "VERSION_CONFLICT" }, 400);
       be.day.saved[d.work_date] = { version: current + 1, ids: d.lines.map((l) => l.process_id) };
       const out = { version: current + 1 }; be.day.uuids.set(d.command_uuid, out); return json(out);
+    }
+    if (p === "/rpc/hmc_pallet_doing_read") {
+      if (be.noOrderQty === "error") return json({ message: "simulated" }, 500);
+      return json({ machine_code: body.p_machine_code, pallets: [], pending_unmerged_count: be.noOrderQty, pending_no_order: [] });
     }
     if (p === "/rpc/machtile_submit_station_command" || p === "/rpc/machtile_submit_station_report") {
       be.log.push({ rpc: p.slice(5), ...body });

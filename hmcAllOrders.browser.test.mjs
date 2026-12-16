@@ -17,6 +17,11 @@ const finalsOf = (be) => be.finals().map((c) => [c.p_machine_code, c.p_expected_
 const submitBtn = (page) => page.locator("#hmcAllOrdersSheet [data-hmcall-submit]");
 const status = (page, wo) => rowOf(page, wo).locator("[data-hmcall-status]").innerText();
 const refresh = (page) => page.evaluate(async () => { await machtileHmcReloadOrders(); });
+const hardReload = async (page) => {
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => document.querySelectorAll("#workOrderGrid article.machine-tile-card").length > 0, null, { timeout: 60000 });
+  await page.waitForTimeout(1200);
+};
 const reopen = async (page) => { await page.locator("#hmcAllOrdersSheet [data-hmcall-close]").first().click(); await page.waitForTimeout(700); await openReportPage(page); };
 const cmdSheet = (page) => page.locator("#machtileStationCmdSheet");
 const confirmCmd = (page) => cmdSheet(page).locator("[data-station-cmd-confirm]");
@@ -82,12 +87,45 @@ t("d1 第 2 張送出斷線（沒進去）：其他照送；再查一次＝同�
 t("d2 第 2 張其實有進去（只是沒回覆）：再查一次＝查到就算，不重送", async () => {
   const be = makeBackend({ at: EVENING }); const { page } = await open(be); await openReportPage(page);
   be.hooks.submit = (b, preview) => { if (preview || b.p_expected_order_no !== W(102)) return null; be.blockRead = true; return { abort: true, apply: true }; };
-  be.hooks.any = (p) => (p === "/station_commands" && be.blockRead ? { abort: true } : null);
+  be.hooks.any = (p, _body, q) => (p === "/station_commands" && q.includes("command_uuid=eq.") && be.blockRead ? { abort: true } : null);
   await fill(page, W(101), 97); await fill(page, W(102), 45); await sendAll(page);
   assert.match(await rowOf(page, W(102)).getAttribute("class"), /is-uncertain/); be.blockRead = false; const at = be.finals().length;
   await rowOf(page, W(102)).locator("[data-hmcall-resolve]").click(); await page.waitForTimeout(100); await idle(page);
   assert.equal(be.finals().length, at, "沒有再送"); assert.equal(be.of(W(102)).reported, 45); assert.match(await status(page, W(102)), /已送出 \+3/);
   await until(() => be.appRecords.filter((r) => r.process_id === pid(be.of(W(102)))).length === 1, "App 紀錄補上一筆");
+});
+t("d4 正式已套用但斷線→page.reload→舊已報數：自動按原編號確認，實際只寫一次", async () => {
+  const be = makeBackend({ at: EVENING }); const { page } = await open(be); await openReportPage(page);
+  be.hooks.submit = (b, preview) => { if (!preview && b.p_expected_order_no === W(101)) { be.blockRead = true; return { abort: true, apply: true }; } return null; };
+  be.hooks.any = (p) => (p === "/station_commands" && be.blockRead ? { abort: true } : null);
+  await fill(page, W(101), 100); await sendAll(page); const first = be.finals()[0]; assert.ok(first);
+  be.of(W(101)).reported = 96; be.blockRead = false; be.requests.length = 0; await hardReload(page); await openReportPage(page); await idle(page);
+  await page.waitForTimeout(1200); assert.equal(be.finals().length, 1); assert.equal(be.cmds.size >= 2, true);
+  assert.match(await status(page, W(101)), /已送出 \+4/); assert.equal(be.of(W(101)).reported, 96, "進度回應仍是舊值也以指令終態算完成"); assert.ok(be.requests.some((r) => r.includes(first.p_command_uuid)), "重新打開自動用原編號查一次");
+});
+t("d5 正式未套用→page.reload→查明後同編號重送", async () => {
+  const be = makeBackend({ at: EVENING }); const { page } = await open(be); await openReportPage(page); let cut = true;
+  be.hooks.submit = (b, preview) => (!preview && cut && b.p_expected_order_no === W(101) ? { abort: true } : null);
+  await fill(page, W(101), 100); await sendAll(page); const original = be.finals()[0].p_command_uuid;
+  await hardReload(page); await openReportPage(page); assert.match(await rowOf(page, W(101)).getAttribute("class"), /is-uncertain/);
+  cut = false; await rowOf(page, W(101)).locator("[data-hmcall-resolve]").click(); await idle(page);
+  assert.equal(new Set(be.finals().map((x) => x.p_command_uuid)).size, 1); assert.equal(be.finals().at(-1).p_command_uuid, original); assert.equal(be.of(W(101)).reported, 100);
+});
+t("d6 查不到結果：page.reload 三次仍鎖；換人不可重送", async () => {
+  const be = makeBackend({ at: EVENING }); const { page } = await open(be); await openReportPage(page);
+  be.hooks.submit = (b, preview) => (!preview && b.p_expected_order_no === W(101) ? { abort: true } : null);
+  be.hooks.any = (p, _body, q) => (p === "/station_commands" && q.includes("command_uuid=eq.") ? { abort: true } : null);
+  await fill(page, W(101), 100); await sendAll(page);
+  for (let i = 0; i < 3; i += 1) { await hardReload(page); await openReportPage(page); assert.match(await rowOf(page, W(101)).getAttribute("class"), /is-uncertain/); }
+  be.hooks.any = null; await page.evaluate(() => { machtileAuthState.appUserId = "00000000-0000-4000-8000-000000009999"; }); const before = be.finals().length;
+  await rowOf(page, W(101)).locator("[data-hmcall-resolve]").click(); await idle(page); assert.equal(be.finals().length, before); assert.match(await status(page, W(101)), /另一位/);
+});
+t("d7 localStorage 寫入失敗＝0 筆正式送出；保存資料損壞＝鎖住", async () => {
+  const be = makeBackend({ at: EVENING }); const { page } = await open(be); await openReportPage(page);
+  await page.evaluate(() => { const real = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k.startsWith("machtile.hmcReportPending")) throw new Error("quota"); return real.call(this, k, v); }; });
+  await fill(page, W(101), 100); await sendAll(page); assert.equal(be.finals().length, 0); assert.match(await text(rowOf(page, W(101))), /無法先把這筆報工安全存到平板/);
+  await hardReload(page); await page.evaluate(() => { const tenant = MACHTILE_CONFIG.tenantId; localStorage.setItem(`machtile.hmcReportPending.v1:${tenant}:B01`, "{broken"); });
+  await hardReload(page); await openReportPage(page); assert.ok(await sheet(page).locator("[data-hmcall-pending-corrupt]").isVisible()); assert.ok(await submitBtn(page).isDisabled());
 });
 t("d3 第 2 張被工廠明確擋下：只有那列紅字；改數字重送只送那一張", async () => {
   const be = makeBackend({ at: EVENING }); const { page } = await open(be); await openReportPage(page);
@@ -206,6 +244,13 @@ t("k2 完工視窗換一張單，不會帶著上一張的數字或結果", async
   const be = makeBackend({ at: EVENING }); const { page } = await open(be); await openAction(page, "finish"); await pick(page, W(103)).click(); await page.waitForTimeout(800); await page.locator("#completedQty").fill("222"); await page.waitForTimeout(900);
   await page.evaluate(() => closeReport()); await openAction(page, "finish"); await pick(page, W(105)).click(); await page.waitForTimeout(800);
   assert.match(await text(page.locator("#finishSheet")), /DEMO-2612-0105/); assert.equal(await page.locator("#completedQty").inputValue(), "30"); assert.equal(be.finals().length, 0);
+});
+t("k3 完工短交改按停工：停剛點的第 3 張，別張 0 指令", async () => {
+  const be = makeBackend({ at: EVENING }); const { page } = await open(be); await openAction(page, "finish"); await pick(page, W(103)).click(); await page.waitForTimeout(800);
+  await page.locator("#completedQty").fill("121"); await page.waitForTimeout(700); await page.locator("#reportForm .submit-report").first().click();
+  const guard = page.locator('[data-close-short-guard-choice="stop"]'); await guard.waitFor(); await guard.click();
+  await until(() => confirmCmd(page).isEnabled(), "短交轉停工確認卡"); await confirmCmd(page).click(); await until(() => be.commands("stop").length === 1, "短交停工指令");
+  assert.deepEqual(be.commands("stop").map((c) => [c.p_expected_order_no, c.p_expected_index_sn]), [[W(103), 2]]); assert.equal(be.commands("stop").filter((c) => c.p_expected_order_no !== W(103)).length, 0);
 });
 t("l 停工只停選的那一張", async () => {
   const be = makeBackend({ at: EVENING }); const { page } = await open(be); await openAction(page, "stop"); assert.equal(await page.locator("[data-hmcall-pick]").count(), 6); await pick(page, W(105)).click(); await until(() => confirmCmd(page).isEnabled(), "停工確認卡");
@@ -335,11 +380,16 @@ t("u3 沒設定盤號對照＝完全沒有標籤，不猜", async () => {
 });
 
 // ---------------- 交換盤精簡 ----------------
-t("v1 交換盤：沒有在做／沒在做字樣與開關，不呼叫 hmc_pallet_doing_read／set；顏色照規定", async () => {
+t("v1 交換盤：沒有在做／沒在做字樣與開關，只讀未歸入數量；顏色照規定", async () => {
   const be = makeBackend({ at: EVENING }); be.of(W(108)).off = true; const { page } = await open(be); await page.waitForTimeout(800); const strip = page.locator('[data-hmc-pallet-strip="B01"]');
-  assert.doesNotMatch(await strip.innerText(), /在做|歸入工單|切換/); assert.equal(await page.locator(".doing-pill,.doing-dot,.doing-actions,[data-hmc-doing-legend],[data-hmc-merge-open]").count(), 0); assert.equal(be.requests.filter((r) => /hmc_pallet_doing|no_order_quantity/.test(r)).length, 0);
+  assert.doesNotMatch(await strip.innerText(), /在做|歸入工單|切換/); assert.equal(await page.locator(".doing-pill,.doing-dot,.doing-actions,[data-hmc-doing-legend],[data-hmc-merge-open]").count(), 0); assert.ok(be.requests.some((r) => /hmc_pallet_doing_read/.test(r))); assert.equal(be.requests.filter((r) => /hmc_pallet_doing_set|no_order_quantity_merge/.test(r)).length, 0);
   const css = await strip.locator(".hmcall-chip").evaluateAll((els) => els.map((e) => { const c = getComputedStyle(e); return { no: e.dataset.hmcStripChip, bg: c.backgroundColor, border: c.borderTopStyle, color: c.borderTopColor, mark: Boolean(e.querySelector("em")), cls: e.className }; }));
   assert.ok(css.every((c) => c.bg === "rgb(255, 255, 255)" && !/is-active/.test(c.cls)), "沒有藍底"); assert.equal(css[5].border, "dashed", "空盤虛線"); assert.deepEqual(css.filter((c) => c.mark).map((c) => c.no), ["3"], "超量驚嘆號"); assert.equal(css[0].color, "rgb(21, 128, 61)", "打開的綠框");
+});
+t("v4 未歸入數量 0／5／讀不到三種畫面", async () => {
+  const zero = await open(makeBackend({ at: EVENING, noOrderQty: 0 })); assert.equal(await cardOf(zero.page).locator("[data-hmcall-no-order-qty]").count(), 0);
+  const five = await open(makeBackend({ at: EVENING, noOrderQty: 5 })); const qty = cardOf(five.page).locator('[data-hmcall-no-order-qty="ready"]'); await qty.waitFor(); assert.equal(await text(qty), "還有 5 件沒歸入工單，請找生管");
+  const bad = await open(makeBackend({ at: EVENING, noOrderQty: "error" })); const err = cardOf(bad.page).locator('[data-hmcall-no-order-qty="error"]'); await err.waitFor(); assert.equal(await text(err), "讀不到未歸入數量");
 });
 t("v2 預設開第一個有單的盤；人點過就照人選的；收合的無單工件重新整理後維持", async () => {
   const be = makeBackend({ at: EVENING }); be.of(W(101)).off = true; be.of(W(102)).off = true; const { page } = await open(be); const strip = page.locator('[data-hmc-pallet-strip="B01"]'); const openNo = () => strip.locator(".is-open").getAttribute("data-hmc-strip-chip"); assert.equal(await openNo(), "2");
@@ -413,9 +463,10 @@ t("i 旗標關：整頁（卡片、批次頁）跟之前的版本逐字相同", 
   const run = async (opts) => { const be = makeBackend({ at: EVENING }); const { page } = await open(be, { flag: null, ...opts }); await page.waitForTimeout(1200); const cards = await dom(page); await page.evaluate(() => machtileSetCardPick("B01", machtileMachineCardOrders().find((o) => o.machine === "B01").processId)); await page.waitForTimeout(500); const picked = await dom(page); await page.evaluate(() => openReport("", { machine: "B01", reportType: "noon" })); await page.waitForTimeout(1200); const sheetDom = await dom(page); await page.evaluate(() => { closeReport(); switchView("batchMill"); }); await page.waitForTimeout(1500); const batch = await dom(page); assert.match(batch, /DEMO-2612-030/); return [cards, picked, sheetDom, batch, be.requests.filter((r) => !r.includes("/line_notification_log")).map((r) => r.replace(/=gte\.[^&]*|cb=\d+/g, "")).sort().join("\n")]; };
   const before = await run({ base: BASE }), now = await run({}), empty = await run({ flag: [] }); for (const i of [0, 1, 2, 3, 4]) { assert.equal(lines(now[i], before[i]), ""); assert.equal(lines(empty[i], before[i]), ""); }
 });
-t("i2 旗標開：A01 與 B03 的卡片、報工頁、指令跟之前逐字相同", async () => {
-  const run = async (opts) => { const be = makeBackend({ at: EVENING }); const { page } = await open(be, opts); await page.waitForTimeout(800); const out = []; for (const code of ["A01", "B03"]) out.push(await cardOf(page, code).evaluate((e) => e.outerHTML)); await page.evaluate(() => machtileSetCardPick("B03", machtileMachineCardOrders().find((o) => o.machine === "B03").processId)); await page.waitForTimeout(400); out.push(await cardOf(page, "B03").evaluate((e) => e.outerHTML));
-    for (const code of ["A01", "B03"]) { await page.evaluate((c) => openReport("", { machine: c, reportType: "noon" }), code); await page.waitForTimeout(1000); out.push(await page.locator("#reportSheet").evaluate((e) => e.outerHTML)); await page.evaluate(() => closeReport()); }
+t("i2 旗標開：A01 與 B03–B07 每台卡片、報工頁逐字相同；B03 指令相同", async () => {
+  const unchanged = ["A01", "B03", "B04", "B05", "B06", "B07"];
+  const run = async (opts) => { const be = makeBackend({ at: EVENING }); const { page } = await open(be, opts); await page.waitForTimeout(800); const out = []; for (const code of unchanged) out.push(await cardOf(page, code).evaluate((e) => e.outerHTML)); await page.evaluate(() => machtileSetCardPick("B03", machtileMachineCardOrders().find((o) => o.machine === "B03").processId)); await page.waitForTimeout(400); out.push(await cardOf(page, "B03").evaluate((e) => e.outerHTML));
+    for (const code of unchanged) { await page.evaluate((c) => openReport("", { machine: c, reportType: "noon" }), code); await page.waitForTimeout(1000); out.push(await page.locator("#reportSheet").evaluate((e) => e.outerHTML)); await page.evaluate(() => closeReport()); }
     await page.evaluate(() => switchView("batchMill")); await page.waitForTimeout(1500); const batch = await page.locator("#batchMillView").innerHTML(); assert.match(batch, /DEMO-2612-030/); out.push(batch); await page.evaluate(() => switchView("dashboard"));
     await page.evaluate(() => machtileStationCmdOpen("stop", "B03")); await page.waitForTimeout(700); out.push(await cmdSheet(page).evaluate((e) => e.outerHTML)); await confirmCmd(page).click(); await page.waitForTimeout(700); out.push(JSON.stringify(be.commands().map(({ p_command_uuid, ...c }) => c))); return out; };
   const before = await run({ base: BASE, flag: null }), now = await run({}); assert.equal(now.length, before.length); now.forEach((v, i) => assert.equal(lines(v, before[i]), "", `第 ${i} 項`)); assert.match(now.at(-1), /DEMO-2612-030/);
@@ -431,6 +482,10 @@ const MUTATIONS = [
   ["去重：拿掉同時只進一次", "g ", swap('if (st.entering || st.submitting) return;\n  if (machtileHmcMachineReportBusy(st.machineCode)) { showToast(machtileTranslate("station_report_busy_feedback")); return; }', '')],
   ["重複計數：送出前不重讀基準", "e3", swap('if (row.done !== expected.done || row.fail !== expected.fail) return', 'if (false) return')],
   ["重試同編號：重送換新編號", "d1", swap('await machtileStationReportSendFinal(code, args, { order: row.hmcOrder, autoCloseEligible: false });', 'await machtileStationReportSendFinal(code, { ...args, p_command_uuid: crypto.randomUUID() }, { order: row.hmcOrder, autoCloseEligible: false });')],
+  ["正式送出前不先保存", "d7", swap('await machtileStationReportSubmitFinal(code, { batch: true, beforeFinalSend: (args) => machtileHmcPendingSave(code, row, args) });', 'await machtileStationReportSubmitFinal(code, { batch: true });')],
+  ["重新整理不還原結果不明", "d5", swap('  const pendingRows = machtileHmcPendingRestore(key);', '  const pendingRows = [];')],
+  ["短交改停工仍找舊按鈕", "k3", swap('  if (machtileHmcAllOrdersEnabled(machine) && order) {', '  if (false) {')],
+  ["精簡交換盤不顯示未歸入數量", "v4", swap('return `${machtileHmcStripMarkup(machine, model)}${machtileHmcNoOrderQtyMarkup(machine)}`;', 'return machtileHmcStripMarkup(machine, model);')],
   ["接單後重試又接一次", "n 接單", swap('      if (sheet.hmcClaim?.claimed) {\n', '      if (sheet.hmcClaim?.claimed) { Object.assign(sheet.hmcClaim, { claimed: false, ready: false });\n')],
   ["接單結果不明不先查", "n3", swap('if (claim.uncertain && !claim.claimed) {', 'if (false) {')],
   ["補報：對到卡片上的別張", "q2", swap('machtileHmcAllOrderCandidates(item.machineCode).find((row) => String(row.processId) === String(item.snap.processId))', 'Object.assign(machtileHmcAllOrderCandidates(item.machineCode)[0], { processId: item.snap.processId })')],
