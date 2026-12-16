@@ -1224,6 +1224,7 @@ function machtileSyncBatchEntryVisibility() {
 
 function machtileClearDepartmentData() {
   machtileStopPendingClaimPoll();
+  machtileCancelCardProcessRetry();
   machtileCancelProcessFlowReload();
   machtileProcessFlowLoadGeneration += 1;
   machtileCloseProcessFlow();
@@ -12428,15 +12429,25 @@ function machtileRebindOpenReportAfterProcessRecovery() {
   machtileReportStaleUnread = false;
   machtileUpdateReportStepListWarning();
 }
+// 登出／換帳號／換課別清場：還在等或在飛的重試一律作廢，舊回應不可寫回。
+function machtileCancelCardProcessRetry() {
+  machtileCardProcessRetry.generation += 1;
+  clearTimeout(machtileCardProcessRetry.timer);
+  machtileCardProcessRetry.timer = null;
+  machtileCardProcessRetry.running = false;
+}
 async function machtileRetryAssignedCardProcesses() {
   if (machtileCardProcessRetry.running) return;
   machtileCardProcessRetry.running = true;
   const generation = ++machtileCardProcessRetry.generation;
   const wait = (ms) => new Promise((resolve) => { machtileCardProcessRetry.timer = setTimeout(resolve, ms); });
+  const current = () => generation === machtileCardProcessRetry.generation;
   const attempt = async () => {
+    if (!current()) return true;
     const stage = { workOrders: state.workOrders, assignedCardOrders: null, cardProcessReadAt: 0, cardProcessError: "" };
     await machtileLoadAssignedCardProcesses(stage);
-    if (generation !== machtileCardProcessRetry.generation) return true;
+    if (!current()) return true;
+    if (!state.cardProcessError) return true;   // 期間整頁重讀已成功或正在重讀：不用較舊的結果蓋回去
     state.assignedCardOrders = stage.assignedCardOrders;
     state.cardProcessReadAt = stage.cardProcessReadAt;
     state.cardProcessError = "";
@@ -12446,6 +12457,7 @@ async function machtileRetryAssignedCardProcesses() {
   };
   try {
     for (const delay of MACHTILE_CARD_PROCESS_RETRY_DELAYS_MS) {
+      if (!current()) return;
       await wait(delay);
       try { if (await attempt()) return; } catch (error) { console.warn("card process retry failed", error); }
     }

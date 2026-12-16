@@ -103,3 +103,39 @@ test("recovery that finds a changed step keeps the old binding and blocks submit
   assert.equal(context.machtileReportStaleUnread, false);
   assert.equal(input.value, "77");
 });
+
+for (const outcome of ["resolve", "reject"]) {
+  test(`department clear during an in-flight retry: late ${outcome} writes nothing and stops retrying`, async () => {
+    let settle; let attempts = 0; let refreshed = 0; const cleared = [];
+    const context = {
+      state: { cardProcessError: "failed", assignedCardOrders: null, workOrders: [] },
+      MACHTILE_CARD_PROCESS_RETRY_DELAYS_MS: [1000, 3000], MACHTILE_CARD_PROCESS_BACKGROUND_RETRY_MS: 30000,
+      machtileCardProcessRetry: { running: false, timer: null, generation: 0 },
+      setTimeout: (fn) => { fn(); return 7; }, clearTimeout: (id) => cleared.push(id),
+      machtileLoadAssignedCardProcesses: (stage) => new Promise((resolve, reject) => {
+        attempts += 1;
+        settle = () => { stage.assignedCardOrders = [{ processId: "old-department" }]; outcome === "resolve" ? resolve() : reject(new Error("late")); };
+      }),
+      machtileRefreshCardSections: () => { refreshed += 1; }, machtileRebindOpenReportAfterProcessRecovery: () => {},
+      console: { warn() {} },
+    };
+    vm.runInNewContext(`${declaration("machtileCancelCardProcessRetry")}; ${declaration("machtileRetryAssignedCardProcesses")}; this.run = machtileRetryAssignedCardProcesses; this.cancel = machtileCancelCardProcessRetry;`, context);
+    const done = context.run();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(attempts, 1);
+    context.cancel();
+    context.state.assignedCardOrders = null; context.state.cardProcessError = "new department failed";
+    settle();
+    await done;
+    assert.equal(context.state.assignedCardOrders, null);
+    assert.equal(context.state.cardProcessError, "new department failed");
+    assert.equal(refreshed, 0);
+    assert.equal(attempts, 1);
+    assert.equal(context.machtileCardProcessRetry.running, false);
+    assert.equal(cleared.length, 1);
+  });
+}
+
+test("department clear cancels the card process retry", () => {
+  assert.match(declaration("machtileClearDepartmentData"), /machtileCancelCardProcessRetry\(\)/);
+});
