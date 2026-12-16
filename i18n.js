@@ -53,6 +53,7 @@
       sticky_pick_missing: "原本那張已不在，請重新選",
       sticky_pick_missing_detail: "原本選的是 {{order}} 第 {{step}} 道，可能已完工、換道次或暫停。選好下面一張才可以報工。",
       sticky_pick_unread: "工單清單還沒讀到，請稍候或按重新整理",
+      card_process_read_warning: "讀不到最新第幾道，先不要開工或報工，等一下會自動重讀",
       sticky_pick_choose: "選這張",
       sticky_pick_first: "這台掛了 {{count}} 張單，請先選現在做哪張",
       sticky_pick_other_reported: "{{order}} 是 {{at}} 選的，之後 {{other}} 有報工，現在做哪張？",
@@ -1376,6 +1377,7 @@
       sticky_pick_missing: "Đơn đã chọn không còn, vui lòng chọn lại", // _draft
       sticky_pick_missing_detail: "Đơn đã chọn là {{order}} công đoạn {{step}}, có thể đã hoàn thành, đổi công đoạn hoặc tạm dừng. Hãy chọn một đơn bên dưới rồi mới báo cáo.", // _draft
       sticky_pick_unread: "Chưa đọc được danh sách đơn, vui lòng chờ hoặc tải lại", // _draft
+      card_process_read_warning: "Không đọc được công đoạn mới nhất. Tạm thời đừng bắt đầu hoặc báo công; hệ thống sẽ tự đọc lại sau.", // _draft
       sticky_pick_choose: "Chọn đơn này", // _draft
       sticky_pick_first: "Máy này có {{count}} đơn, hãy chọn đơn đang làm", // _draft
       sticky_pick_other_reported: "{{order}} được chọn lúc {{at}}, sau đó {{other}} đã có báo công. Hiện đang làm đơn nào?", // _draft

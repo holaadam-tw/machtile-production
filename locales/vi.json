@@ -23,6 +23,7 @@
   "sticky_pick_missing": { "value": "Đơn đã chọn không còn, vui lòng chọn lại", "_draft": true },
   "sticky_pick_missing_detail": { "value": "Đơn đã chọn là {{order}} công đoạn {{step}}, có thể đã hoàn thành, đổi công đoạn hoặc tạm dừng. Hãy chọn một đơn bên dưới rồi mới báo cáo.", "_draft": true },
   "sticky_pick_unread": { "value": "Chưa đọc được danh sách đơn, vui lòng chờ hoặc tải lại", "_draft": true },
+  "card_process_read_warning": { "value": "Không đọc được công đoạn mới nhất. Tạm thời đừng bắt đầu hoặc báo công; hệ thống sẽ tự đọc lại sau.", "_draft": true },
   "sticky_pick_choose": { "value": "Chọn đơn này", "_draft": true },
   "sticky_pick_first": { "value": "Máy này có {{count}} đơn, hãy chọn đơn đang làm", "_draft": true },
   "sticky_pick_other_reported": { "value": "{{order}} được chọn lúc {{at}}, sau đó {{other}} đã có báo công. Hiện đang làm đơn nào?", "_draft": true },

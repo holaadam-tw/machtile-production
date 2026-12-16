@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+const source = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+function declaration(name) {
+  const start = source.search(new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`));
+  assert.notEqual(start, -1, `${name} must exist`);
+  const open = source.indexOf("{", start);
+  let depth = 0;
+  for (let i = open; i < source.length; i += 1) {
+    if (source[i] === "{") depth += 1;
+    else if (source[i] === "}" && --depth === 0) return source.slice(start, i + 1);
+  }
+  throw new Error(`unterminated ${name}`);
+}
+
+test("first failure retries after 1s and succeeds without a background timer", async () => {
+  const timers = [];
+  let attempts = 0;
+  const context = {
+    state: { cardProcessError: "failed", assignedCardOrders: null },
+    MACHTILE_CARD_PROCESS_RETRY_DELAYS_MS: [1000, 3000], MACHTILE_CARD_PROCESS_BACKGROUND_RETRY_MS: 30000,
+    machtileCardProcessRetry: { running: false, timer: null, generation: 0 },
+    setTimeout: (fn, ms) => { timers.push(ms); fn(); return timers.length; }, clearTimeout: () => {},
+    machtileLoadAssignedCardProcesses: async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error("first retry failed");
+      context.state.cardProcessError = "";
+      context.state.assignedCardOrders = [{ processId: "p5" }];
+    },
+    machtileRefreshCardSections: () => {},
+    machtileRebindOpenReportAfterProcessRecovery: () => {},
+    console,
+  };
+  vm.runInNewContext(`${declaration("machtileRetryAssignedCardProcesses")}; this.run = machtileRetryAssignedCardProcesses;`, context);
+  await context.run();
+  assert.deepEqual(timers, [1000, 3000]);
+  assert.equal(attempts, 2);
+});
+
+test("two failures recover on the single 30s background retry", async () => {
+  const timers = [];
+  let attempts = 0;
+  const context = {
+    state: { cardProcessError: "failed", assignedCardOrders: null, workOrders: [] },
+    MACHTILE_CARD_PROCESS_RETRY_DELAYS_MS: [1000, 3000], MACHTILE_CARD_PROCESS_BACKGROUND_RETRY_MS: 30000,
+    machtileCardProcessRetry: { running: false, timer: null, generation: 0 },
+    setTimeout: (fn, ms) => { timers.push(ms); fn(); return timers.length; }, clearTimeout: () => {},
+    machtileLoadAssignedCardProcesses: async (stage) => {
+      attempts += 1;
+      if (attempts < 3) throw new Error("still unavailable");
+      stage.assignedCardOrders = [{ processId: "p5" }]; stage.cardProcessReadAt = 9;
+    },
+    machtileRefreshCardSections: () => {}, machtileRebindOpenReportAfterProcessRecovery: () => {}, console,
+  };
+  vm.runInNewContext(`${declaration("machtileRetryAssignedCardProcesses")}; this.run = machtileRetryAssignedCardProcesses;`, context);
+  await Promise.all([context.run(), context.run()]);
+  assert.deepEqual(timers, [1000, 3000, 30000]);
+  assert.equal(attempts, 3);
+  assert.equal(context.state.cardProcessError, "");
+});
+
+test("warning and cloud-only gate apply only to affected machines", () => {
+  const context = {
+    config: { stickyCardPickMachines: ["B03"] },
+    state: { source: "supabase", cardProcessError: "failed", assignedCardOrders: null },
+    navigator: { onLine: true },
+    machtileStickyPickEnabled: (code) => code === "B03",
+  };
+  vm.runInNewContext(`${declaration("machtileStepListAffectedMachine")}; ${declaration("machtileStepListCloudOnlyBlocked")}; this.affected=machtileStepListAffectedMachine; this.blocked=machtileStepListCloudOnlyBlocked;`, context);
+  assert.equal(context.affected("A01"), true);
+  assert.equal(context.affected("B03"), true);
+  assert.equal(context.affected("C01"), false);
+  assert.equal(context.blocked("A01", "workStart"), true);
+  assert.equal(context.blocked("B03", "abnormal"), true);
+  assert.equal(context.blocked("B03", "afternoonCheck"), true);
+  assert.equal(context.blocked("B03", "noon"), false);
+  context.navigator.onLine = false;
+  assert.equal(context.blocked("A01", "workStart"), false);
+});
+
+test("recovery rebinds the open report without replacing form values", () => {
+  const input = { value: "77" };
+  const rebound = { processId: "p5", stationStep: 5, machine: "A01" };
+  const context = {
+    machtileReportSheetOpenToken: "sheet",
+    selectedOrder: { processId: "p3", stationStep: 3, machine: "A01" },
+    machtileSingleStationReportState: { machineCode: "A01", processId: "p3" },
+    machtileReportStaleProcessId: "p3", machtileReportStaleUnread: true,
+    machtileStickyPickEnabled: () => false, machtileCardActiveCore: null, machtileStickyReportOpenKey: null,
+    document: { getElementById: (id) => id === "completedQty" ? input : null },
+    machtileLatheStepOrder: () => rebound,
+    machtileUpdateReportStepListWarning: () => {},
+  };
+  vm.runInNewContext(`${declaration("machtileRebindOpenReportAfterProcessRecovery")}; this.run=machtileRebindOpenReportAfterProcessRecovery;`, context);
+  context.run();
+  assert.equal(context.selectedOrder.processId, "p5");
+  assert.equal(context.machtileSingleStationReportState.processId, "p5");
+  assert.equal(input.value, "77");
+});

@@ -14004,3 +14004,13 @@ body.hide-admin-menu .mobile-tabs { grid-auto-flow: column; grid-auto-columns: 1
 .history-notice[hidden] { display: none; }
 @media (max-width: 900px) { .history-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .history-search { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+.card-process-read-warning {
+  margin: 0.7rem 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #f59e0b;
+  border-radius: 0.65rem;
+  background: #fffbeb;
+  color: #92400e;
+  font-weight: 700;
+  line-height: 1.45;
+}

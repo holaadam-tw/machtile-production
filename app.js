@@ -11732,6 +11732,7 @@ async function loadFromSupabase({ preserveDepartmentOnFailure = false, deferSeco
   state.source = "supabase";
   await machtileLoadCncProgramsForCards();
   await machtileLoadAssignedCardProcesses();
+  if (state.cardProcessError) void machtileRetryAssignedCardProcesses();
   // The first usable card wall needs only authorized orders, machine masters,
   // and assigned processes. Every secondary read is isolated below so it can
   // fail/retry without removing the cards already on screen.
@@ -12393,6 +12394,77 @@ async function machtileLoadAssignedCardProcesses(stage = null) {
     state.cardProcessError = "工序清單讀取失敗，暫以工單目前道顯示";
     console.warn(state.cardProcessError, error);
   } finally { clearTimeout(timer); }
+}
+
+const MACHTILE_CARD_PROCESS_RETRY_DELAYS_MS = [1000, 3000];
+const MACHTILE_CARD_PROCESS_BACKGROUND_RETRY_MS = 30000;
+const machtileCardProcessRetry = { running: false, timer: null, generation: 0 };
+function machtileStepListAffectedMachine(name) {
+  const code = String(name || "").trim().toUpperCase();
+  return /^A0[1-5]$/.test(code) || machtileStickyPickEnabled(code);
+}
+function machtileStepListCloudOnlyBlocked(name, reportType) {
+  return navigator.onLine !== false && state.source === "supabase" && Boolean(state.cardProcessError)
+    && machtileStepListAffectedMachine(name) && ["workStart", "abnormal", "afternoonCheck"].includes(reportType);
+}
+function machtileStepListWarningMarkup(name) {
+  return state.cardProcessError && machtileStepListAffectedMachine(name)
+    ? `<p class="card-process-read-warning" data-card-process-read-warning role="alert">${escapeHtml(machtileTranslate("card_process_read_warning"))}</p>` : "";
+}
+function machtileUpdateReportStepListWarning() {
+  const node = document.getElementById("reportStepListWarning");
+  if (!node) return;
+  const show = Boolean(machtileReportSheetOpenToken && state.cardProcessError && machtileStepListAffectedMachine(selectedOrder?.machine));
+  node.textContent = show ? machtileTranslate("card_process_read_warning") : "";
+  node.hidden = !show;
+}
+function machtileRebindOpenReportAfterProcessRecovery() {
+  if (!machtileReportSheetOpenToken || !selectedOrder) return;
+  const rebound = machtileLatheStepOrder(selectedOrder.id, selectedOrder.machine);
+  if (!rebound || rebound.processId === selectedOrder.processId) { machtileUpdateReportStepListWarning(); return; }
+  selectedOrder = rebound;
+  machtileReportStaleProcessId = "";
+  machtileReportStaleUnread = false;
+  if (machtileStickyPickEnabled(rebound.machine) && machtileCardActiveCore) {
+    machtileStickyReportOpenKey = machtileCardActiveCore.orderKey(rebound);
+  }
+  if (machtileSingleStationReportState.machineCode === String(rebound.machine || "").trim().toUpperCase()) {
+    machtileSingleStationReportState.processId = rebound.processId;
+    machtileSingleStationReportState.order = rebound;
+  }
+  machtileUpdateReportStepListWarning();
+}
+async function machtileRetryAssignedCardProcesses() {
+  if (machtileCardProcessRetry.running) return;
+  machtileCardProcessRetry.running = true;
+  const generation = ++machtileCardProcessRetry.generation;
+  const wait = (ms) => new Promise((resolve) => { machtileCardProcessRetry.timer = setTimeout(resolve, ms); });
+  const attempt = async () => {
+    const stage = { workOrders: state.workOrders, assignedCardOrders: null, cardProcessReadAt: 0, cardProcessError: "" };
+    await machtileLoadAssignedCardProcesses(stage);
+    if (generation !== machtileCardProcessRetry.generation) return true;
+    state.assignedCardOrders = stage.assignedCardOrders;
+    state.cardProcessReadAt = stage.cardProcessReadAt;
+    state.cardProcessError = "";
+    machtileRefreshCardSections();
+    machtileRebindOpenReportAfterProcessRecovery();
+    return true;
+  };
+  try {
+    for (const delay of MACHTILE_CARD_PROCESS_RETRY_DELAYS_MS) {
+      await wait(delay);
+      try { if (await attempt()) return; } catch (error) { console.warn("card process retry failed", error); }
+    }
+    while (generation === machtileCardProcessRetry.generation && state.cardProcessError) {
+      await wait(MACHTILE_CARD_PROCESS_BACKGROUND_RETRY_MS);
+      try { if (await attempt()) return; } catch (error) { console.warn("card process background retry failed", error); }
+    }
+  } finally {
+    if (generation === machtileCardProcessRetry.generation) {
+      machtileCardProcessRetry.running = false;
+      machtileCardProcessRetry.timer = null;
+    }
+  }
 }
 
 function machtileMachineCardOrders() {
@@ -21464,6 +21536,7 @@ function renderMachineCard(machine) {
               : ""}
         </div>
       </header>
+      ${machtileStepListWarningMarkup(machine.code || machine.name)}
 
       <div class="machine-job-strip">
         <span>${escapeHtml(machtileTranslate("current_work_order"))}</span>
@@ -28151,6 +28224,7 @@ function openReport(orderId, options = {}) {
   document.body.classList.toggle("route-mode", Boolean(options.routeMode));
   $("#reportSheet").classList.add("is-open");
   $("#reportSheet").setAttribute("aria-hidden", "false");
+  machtileUpdateReportStepListWarning();
   void machtileLoadSingleStationReport(order);
   machtileRenderOperatorSection().catch(() => {});   // strict+flag only; no-op otherwise
   ($("#workTotalQty") || $("#completedQty")).focus();
@@ -32871,6 +32945,7 @@ async function handlePauseReport() {
     return;
   }
   if (machtileReportStaleMessage()) { machtileShowReportSubmitError(machtileReportStaleMessage()); return; }
+  if (machtileStepListCloudOnlyBlocked(selectedOrder.machine, "workStart")) { machtileShowReportSubmitError(machtileTranslate("card_process_read_warning")); return; }
   if (machtileStickyPickEnabled(selectedOrder.machine)) {
     if (machtileStickyReportSheetBlock(selectedOrder.machine)) { machtileShowReportSubmitError(machtileStickyReportSheetBlock(selectedOrder.machine)); return; }
     if (await machtileStickyOpenReportLeft()) return;
@@ -33570,6 +33645,7 @@ function bindEvents() {
       machtileShowReportSubmitError(machtileTranslate("report_submit_order_unassigned"));
       return;
     }
+    if (machtileStepListCloudOnlyBlocked(selectedOrder.machine, activeReportType)) { machtileShowReportSubmitError(machtileTranslate("card_process_read_warning")); return; }
     if (machtileReportStaleMessage()) { machtileShowReportSubmitError(machtileReportStaleMessage()); return; }
     const reportOrder = machtileSingleStationReportOrder(selectedOrder.machine) || selectedOrder;
     const openedProcessStillHere = [...(state.workOrders || []), ...(state.assignedCardOrders || [])].some((order) => (
