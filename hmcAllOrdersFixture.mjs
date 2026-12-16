@@ -165,7 +165,7 @@ export async function launch() {
 }
 export const problems = [];   // 頁面錯誤、打到外面的請求：最後一定要是空的
 // base＝git 版本（例：父 commit）：app.js／i18n.js／styles.css／index.html 用那一版的內容，拿來做逐字比對
-export async function open(be, { cfg = {}, flag = ["B01", "B02"], viewport = { width: 800, height: 1280 }, lang = "", base = "", patch = null } = {}) {
+export async function open(be, { cfg = {}, flag = ["B01", "B02"], viewport = { width: 800, height: 1280 }, lang = "", base = "", patch = null, ready = "ready", route: entry = "/" } = {}) {
   const context = await browser.newContext({ serviceWorkers: "block", viewport, timezoneId: "Asia/Taipei", locale: "zh-TW" });
   context.setDefaultTimeout(15000);
   const token = `${b64({ alg: "HS256" })}.${b64({ sub: id(801), exp: Math.floor(be.clock() / 1000) + 86400 * 3, app_metadata: { tenant_id: T, role: be.role } })}.sig`;
@@ -180,7 +180,7 @@ export async function open(be, { cfg = {}, flag = ["B01", "B02"], viewport = { w
   await context.route("**/*", (route) => {
     const u = new URL(route.request().url());
     if (u.origin === FAKE) return be.handle(route);
-    const name = u.pathname === "/" ? "index.html" : u.pathname.slice(1), f = path.resolve(appDir, name);
+    const name = u.pathname === "/" || u.pathname.startsWith("/m/") ? "index.html" : u.pathname.replace(/^\/(m\/)?/, ""), f = path.resolve(appDir, name);
     if (u.origin !== ORIGIN || !f.startsWith(appDir)) { if (!/fonts\.|cdn\./.test(u.hostname)) problems.push(`外連 ${u.origin}`); return route.abort(); }
     if (!fs.existsSync(f)) return route.fulfill({ status: 404, body: "" });
     let b = base && ["index.html", "app.js", "i18n.js", "styles.css"].includes(name) ? childProcess.execFileSync("git", ["show", `${base}:${name}`], { cwd: appDir, maxBuffer: 32 * 1024 * 1024 }) : fs.readFileSync(f);
@@ -193,8 +193,11 @@ export async function open(be, { cfg = {}, flag = ["B01", "B02"], viewport = { w
   page.on("pageerror", (e) => problems.push(`頁面錯誤 ${e.message}`));
   page.on("dialog", (d) => { dialogs.push(d.message()); void (page.answer === false ? d.dismiss() : d.accept()); });
   const load = async () => {
-    await page.goto(`${ORIGIN}/`, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => document.querySelectorAll("#workOrderGrid article.machine-tile-card").length > 0 && typeof machtileStationCmd !== "undefined" && machtileStationCmd.availability === "ready", null, { timeout: 60000 });
+    await page.goto(`${ORIGIN}${entry}`, { waitUntil: "domcontentloaded" });
+    if (ready === "route") { await page.waitForFunction(() => document.body.classList.contains("report-work-route-mode"), null, { timeout: 60000 }); await page.waitForTimeout(1500); return; }
+    await page.waitForFunction((want) => document.querySelectorAll("#workOrderGrid article.machine-tile-card").length > 0 && typeof machtileStationCmd !== "undefined" && (!want || machtileStationCmd.availability === want), ready, { timeout: 60000 });
+    // 今天的紀錄還沒讀完時，開工確認卡（跟原本一樣）不問今日開工數量；測試要等它讀完才穩
+    await page.waitForFunction(() => machtileCardState.todayStatus === "ok", null, { timeout: 20000 }).catch(() => {});
     await page.waitForTimeout(1200);
   };
   await load();

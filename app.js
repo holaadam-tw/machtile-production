@@ -21753,7 +21753,7 @@ function machtileHmcSyncRows(code) {
     else if (!row.uncertain) Object.assign(row, { order, hmcOrder: order });
     if (!st.orderKeys.includes(key)) st.orderKeys.push(key);
   });
-  st.orderKeys.forEach((key) => { const row = st.rows.get(key); if (row) row.left = !live.has(key); });
+  st.orderKeys.forEach((key) => { const row = st.rows.get(key); if (row) row.left = !live.has(key) || Number(row.goneAt || 0) > Number(state.cardProcessReadAt || 0); });
 }
 async function machtileHmcLoadBaselines(rows) {
   await Promise.all(rows.map(async (row) => {
@@ -21999,7 +21999,7 @@ function machtileHmcSettleRow(row, flow) {
 // 送出前最後核對：這張單還在不在、已報數跟確認頁看到的一不一樣。回傳空字串才可以送
 async function machtileHmcRecheck(code, row, expected) {
   machtileHmcSyncRows(code);
-  if (row.left || await machtileStickyStepLeft(row.hmcOrder)) { row.left = true; return machtileHmcText("left"); }
+  if (row.left || await machtileStickyStepLeft(row.hmcOrder)) { Object.assign(row, { left: true, goneAt: Date.now() }); return machtileHmcText("left"); }
   await machtileHmcLoadBaselines([row]);
   if (row.baselineState !== "ready") return row.baselineError || machtileHmcText("no_baseline");
   if (row.done !== expected.done || row.fail !== expected.fail) return machtileHmcText("changed", { before: expected.done + (expected.fail || 0), after: row.done + (row.fail || 0) });
@@ -22012,6 +22012,7 @@ async function machtileHmcSendRow(code, item) {
   const { row } = item;
   if (row.sent || row.uncertain) return;
   Object.assign(row, { error: "", ack: null });
+  machtileHmcAllOrdersState.sendingName = `${row.order.part || ""}（${row.order.id}）`;   // 收貨確認框要看得出是哪一張
   const blocked = await machtileHmcRecheck(code, row, item);
   if (blocked) { row.error = row.left ? "" : blocked; return; }
   await machtileHmcWithRow(code, row, async (flow) => {
@@ -22089,7 +22090,7 @@ async function machtileHmcExclusive(run, { submitting = true } = {}) {
   machtileRenderHmcAllOrders();
   try { await run(st); }
   catch (error) { console.warn("hmc all orders failed", error); Object.assign(st, { notice: machtileDisplayText(error?.message || machtileHmcText("load_failed")), noticeBad: true }); }
-  finally { Object.assign(st, { entering: false, submitting: false, progress: "" }); machtileRenderHmcAllOrders(); }
+  finally { Object.assign(st, { entering: false, submitting: false, progress: "", sendingName: "" }); machtileRenderHmcAllOrders(); }
 }
 async function machtileSubmitHmcAllOrders() {
   if (!machtileHmcAllOrdersState.confirm) return machtileHmcExclusive(machtileHmcBuildConfirm, { submitting: false });
@@ -22209,6 +22210,8 @@ async function machtileHmcPick(kind, key, button) {
   const order = machtileHmcAllOrderCandidates(code).find((item) => machtileHmcAllOrderKey(item) === key);
   if (!order) { showToast(machtileHmcText("left"), "error"); machtileRenderHmcAllOrders(); return; }
   if (kind !== "finish") { await machtileStationCmdOpen(kind, code, button, order); return; }
+  // 這張剛送的報工還不知道有沒有進去：先去報工頁「再查一次」，不可以從完工再報一次
+  if ([...st.rows.values()].some((row) => row.uncertain && row.processId === String(order.processId))) { showToast(machtileHmcText("uncertain"), "error"); return; }
   if (machtileHmcMachineReportBusy(code)) { showToast(machtileTranslate("station_report_busy_feedback")); return; }
   st.open = false;
   machtileRenderHmcAllOrders();
@@ -29225,6 +29228,11 @@ function openReport(orderId, options = {}) {
     if (!options.processId) { void machtileOpenHmcAllOrders(hmcCode); return; }
     if (!machtileHmcUseSingleRow(hmcCode, options.processId)) { showToast(machtileTranslate("station_report_busy_feedback")); return; }
   }
+  // 報工沒開放的機台：今日開工一打開就講清楚，不要填到一半才停在「缺機台數」
+  if (options.reportType === "dailyStart" && machtilePrevStepCore?.fieldReportNotOpen(config, hmcCode, { source: state.source }) === true) {
+    showToast(machtileTranslate("legacy_report_blocked_not_open"), "warn");
+    return;
+  }
   machtileCloseOutsourceReceiptDialogForSheet(machtileReportSheetOpenToken);
   machtileReportSheetOpenToken = `${Date.now().toString(36)}-${++machtileReportSheetOpenSeq}`;
   machtileReportStaleProcessId = "";
@@ -30680,7 +30688,7 @@ function machtileAskOutsourceReceipt(snapshot, initialError = "", { sends = true
     const doc4 = snapshot.doc4Numbers.length ? `<p class="outsource-receipt-doc4">${escapeHtml(machtileTranslate("outsource_receipt_doc4", { numbers: snapshot.doc4Numbers.join("、") }))}</p>` : "";
     holder.innerHTML = `<section class="outsource-receipt-dialog" role="dialog" aria-modal="true" aria-labelledby="outsourceReceiptTitle" tabindex="-1">
       <h2 id="outsourceReceiptTitle">${escapeHtml(machtileTranslate(questionKey, { step, vendor, qty: materialQty }))}</h2>
-      ${stepsHtml}
+      ${machtileHmcAllOrdersState.submitting && machtileHmcAllOrdersState.sendingName ? `<p class="outsource-receipt-doc4" data-hmcall-receipt-order>${escapeHtml(machtileHmcAllOrdersState.sendingName)}</p>` : ""}${stepsHtml}
       ${doc4}
       ${material ? "" : `<label><span>${escapeHtml(machtileTranslate("outsource_receipt_quantity"))}</span><input type="number" inputmode="numeric" min="1" max="${snapshot.receiptRequiredQty}" step="1" value="${snapshot.receiptRequiredQty}" data-outsource-receipt-qty></label>`}
       ${countNote}
@@ -35097,10 +35105,6 @@ function applyInitialRoute() {
     switchView("dashboard");
     if (!isReportableMachineName(machineName)) {
       showToast(machtileTranslate("report_qr_unassigned"));
-      return;
-    }
-    if (machtilePrevStepCore?.fieldReportNotOpen(config, machineName, { source: state.source }) === true) {
-      showToast(machtileTranslate("legacy_report_blocked_not_open"), "warn");
       return;
     }
     openReport(orderNo, { routeMode: true, machine: machineName, reportType: params.get("type") || "dailyStart" });
