@@ -13900,6 +13900,8 @@ body.hide-admin-menu .mobile-tabs { grid-auto-flow: column; grid-auto-columns: 1
 .hmc-doing-legend { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 10px; font-size: 11px; color: #475467; }
 .doing-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 8px; }
 .doing-actions button { min-height: 36px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; padding: 5px 10px; font-size: 12px; font-weight: 800; }
+.doing-actions.is-compact button { min-height: 44px; background: #fff; color: #344054; }
+.hmc-pallet-compact-toggle { width: 100%; min-height: 44px; border: 1px dashed #98a2b3; border-radius: 8px; background: #f8fafc; color: #475467; font-weight: 800; }
 .doing-actions button.primary { border-color: #16a34a; background: #16a34a; color: #fff; }
 .doing-actions button:disabled { opacity: 0.55; }
 .doing-picker select, .doing-picker input { min-height: 36px; min-width: 0; border: 1px solid #cbd5e1; border-radius: 8px; padding: 4px 8px; font-size: 13px; }

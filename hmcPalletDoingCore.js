@@ -96,6 +96,14 @@
 
   function isDoingActive(doing) { return Boolean(doing) && (doing.state === "doing" || doing.state === "noOrder"); }
 
+  function compactWorkpieces(items) {
+    const workpieces = Array.isArray(items) ? items : [];
+    const visible = workpieces.filter((item) => isDoingActive(item?.doing) || Number(item?.orderCount) > 0)
+      .sort((a, b) => Number(isDoingActive(b?.doing)) - Number(isDoingActive(a?.doing)));
+    const collapsed = workpieces.filter((item) => !isDoingActive(item?.doing) && Number(item?.orderCount) <= 0);
+    return { visible, collapsed };
+  }
+
   // Which status to send when the operator presses 「在做」: no order on the workpiece -> doing_no_order.
   function startStatus(workpiece) { return Number(workpiece?.orderCount) > 0 ? "doing" : "doing_no_order"; }
 
@@ -204,5 +212,5 @@
   }
 
   return Object.freeze({ STATUSES, REASON_CODES, parseRead, mergeDoing, chipClasses, chipTextKey, pillInfo, isDoingActive,
-    startStatus, partNoFor, partNoChoices, conflictPartNo, buildSetPayload, createCommandStore, errorKey });
+    startStatus, partNoFor, partNoChoices, compactWorkpieces, conflictPartNo, buildSetPayload, createCommandStore, errorKey });
 }));

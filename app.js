@@ -135,6 +135,7 @@ const config = {
   },
   enableCalibrationGovernance: false,
   enableManufacturingQuoteTracking: false,
+  hmcPalletDoingCompact: false,
   ...window.MACHTILE_CONFIG,
   // Owner-confirmed factory calendar (2026-07-16): weekdays 08:00–17:00,
   // lunch 12:00–13:00. Overtime 17:30–20:30 and Saturday capacity are
@@ -181,6 +182,7 @@ const config = {
   },
   enableCalibrationGovernance: false,
   enableManufacturingQuoteTracking: false,
+  hmcPalletDoingCompact: false,
   ...window.MACHTILE_CONFIG,
 };
 
@@ -13430,6 +13432,7 @@ let machtileCardOrdersOpenSet = null;
 const machtileHmcPalletCardState = new Map();
 const machtileHmcPalletStripOpen = new Map();
 const machtileHmcPalletWorkpieceOpen = new Map();
+const machtileHmcPalletCompactOpen = new Set();
 const MACHTILE_HMC_PALLET_CARD_REFRESH_MS = 30000;
 const MACHTILE_HMC_PALLET_CARD_STALE_MS = 10 * 60 * 1000;
 const MACHTILE_HMC_PALLET_CARD_STALE_FAILURES = 3;
@@ -13513,6 +13516,9 @@ function machtileHmcPalletDoingReasonLabel(info) {
 }
 
 function machtileHmcPalletDoingPillMarkup(doing) {
+  if (config.hmcPalletDoingCompact === true && !machtileHmcPalletDoingCore.isDoingActive(doing)) {
+    return `<span class="doing-pill idle">${escapeHtml(machtileTranslate("hmc_doing_pill_idle"))}</span>`;
+  }
   const info = machtileHmcPalletDoingCore.pillInfo(doing);
   if (!info) return "";
   if (info.kind === "on") return `<span class="doing-pill on">${escapeHtml(machtileTranslate(info.key))}</span>`;
@@ -13611,6 +13617,12 @@ function machtileHmcPalletDoingActionsMarkup(workpiece, pallet, code, workpieceK
   const attrs = `data-hmc-doing-machine="${escapeHtml(code)}" data-hmc-doing-pallet="${pallet.palletNo}" data-hmc-doing-wp="${escapeHtml(String(workpiece.id))}" data-hmc-doing-part="${escapeHtml(core.partNoFor(workpiece))}" data-hmc-doing-key="${escapeHtml(workpieceKey)}"${partChoices.length > 1 ? ` data-hmc-doing-choices="${escapeHtml(partChoices.join("|"))}"` : ""}`;
   const busy = machtileHmcPalletDoingBusy.has(workpieceKey) ? " disabled" : "";
   const active = core.isDoingActive(workpiece.doing);
+  if (config.hmcPalletDoingCompact === true) {
+    const button = active
+      ? `<button type="button" data-hmc-doing-compact-idle ${attrs}${busy}>${escapeHtml(machtileTranslate("hmc_doing_btn_stop"))}</button>`
+      : `<button type="button" data-hmc-doing-start="${core.startStatus(workpiece)}" ${attrs}${busy}>${escapeHtml(machtileTranslate("hmc_doing_btn_mark_start"))}</button>`;
+    return `<div class="doing-actions is-compact">${button}</div>`;
+  }
   const picker = machtileHmcPalletDoingUi.picker?.key === workpieceKey ? machtileHmcPalletDoingUi.picker : null;
   if (picker) {
     const options = [`<option value="">${escapeHtml(machtileTranslate("hmc_doing_reason_label"))}</option>`, ...core.REASON_CODES.map((reason) => `<option value="${reason}"${picker.reasonCode === reason ? " selected" : ""}>${escapeHtml(machtileTranslate(`hmc_doing_reason_${reason}`))}</option>`)].join("");
@@ -13827,9 +13839,17 @@ function machtileHmcPalletStripMarkup(machine) {
   const unmatchedKey = "unmatched";
   const unmatchedChip = model.hasUnmatched ? `<button type="button" class="hmc-pallet-chip is-unmatched${model.unmatchedIsOver ? " is-over" : ""}${openKey === unmatchedKey ? " is-open" : ""}" data-hmc-strip-chip="${unmatchedKey}" data-hmc-strip-machine="${escapeHtml(code)}" aria-expanded="${openKey === unmatchedKey}"><b>${escapeHtml(machtileTranslate("hmc_pallet_strip_other", { count: model.unmatched.length }))}</b>${model.unmatchedIsOver ? `<em>!</em>` : ""}</button>` : "";
   const selectedPallet = model.pallets.find((pallet) => String(pallet.palletNo) === openKey);
-  const panelContent = openKey === unmatchedKey
+  let panelContent = openKey === unmatchedKey
     ? model.unmatched.map((entry) => machtileHmcPalletStripOrderMarkup(entry, machine)).join("")
     : selectedPallet?.workpieces.map((workpiece) => machtileHmcPalletWorkpieceMarkup(workpiece, selectedPallet, machine, Boolean(doingRead))).join("");
+  if (config.hmcPalletDoingCompact === true && doingRead && selectedPallet && openKey !== unmatchedKey) {
+    const compact = machtileHmcPalletDoingCore.compactWorkpieces(selectedPallet.workpieces);
+    const collapseKey = `${code}:${selectedPallet.palletNo}`;
+    const expanded = machtileHmcPalletCompactOpen.has(collapseKey);
+    const shown = expanded ? [...compact.visible, ...compact.collapsed] : compact.visible;
+    panelContent = shown.map((workpiece) => machtileHmcPalletWorkpieceMarkup(workpiece, selectedPallet, machine, true)).join("");
+    if (compact.collapsed.length) panelContent += `<button type="button" class="hmc-pallet-compact-toggle" data-hmc-compact-toggle="${escapeHtml(collapseKey)}" aria-expanded="${expanded}">${escapeHtml(machtileTranslate(expanded ? "hmc_doing_other_collapse" : "hmc_doing_other_expand", { count: compact.collapsed.length }))}</button>`;
+  }
   const panel = !openKey ? "" : `<div class="hmc-pallet-strip-panel" data-hmc-strip-panel="${escapeHtml(openKey)}">${panelContent || `<p>${escapeHtml(machtileTranslate("hmc_pallet_strip_empty_detail"))}</p>`}</div>`;
   const manual = machine.cardPickBasis === "manual";
   const headerControls = manual ? `<span class="hmc-pallet-strip-controls"><span class="card-orders-manual">${escapeHtml(machtileTranslate("hmc_pallet_strip_manual"))}</span>${machtileStickyPickEnabled(machine.name) ? "" : `<button type="button" class="card-order-auto" data-card-pick="${escapeHtml(machine.name)}" data-card-pick-key="">${escapeHtml(machtileTranslate("hmc_pallet_strip_restore_auto"))}</button>`}</span>` : "";
@@ -33419,11 +33439,20 @@ function bindEvents() {
     }
     const doingStart = event.target.closest("[data-hmc-doing-start]");
     if (doingStart) { void machtileHmcPalletDoingStart(doingStart.dataset); return; }
+    const compactIdle = event.target.closest("[data-hmc-doing-compact-idle]");
+    if (compactIdle) { void machtileHmcPalletDoingSend(compactIdle.dataset, "idle_reason", "other", "未填原因"); return; }
     const doingPick = event.target.closest("[data-hmc-doing-pick]");
     if (doingPick) { machtileHmcPalletDoingUi.picker = { key: doingPick.dataset.hmcDoingKey, reasonCode: "", reasonText: "" }; renderWorkOrders(); return; }
     const doingConfirm = event.target.closest("[data-hmc-doing-confirm]");
     if (doingConfirm) { const picker = machtileHmcPalletDoingUi.picker; void machtileHmcPalletDoingSend(doingConfirm.dataset, "idle_reason", picker?.reasonCode || "", picker?.reasonText || ""); return; }
     if (event.target.closest("[data-hmc-doing-cancel]")) { machtileHmcPalletDoingUi.picker = null; renderWorkOrders(); return; }
+    const compactToggle = event.target.closest("[data-hmc-compact-toggle]");
+    if (compactToggle) {
+      const key = compactToggle.dataset.hmcCompactToggle;
+      if (machtileHmcPalletCompactOpen.has(key)) machtileHmcPalletCompactOpen.delete(key); else machtileHmcPalletCompactOpen.add(key);
+      renderWorkOrders();
+      return;
+    }
     const mergeOpen = event.target.closest("[data-hmc-merge-open]");
     if (mergeOpen) { void machtileHmcNoOrderMergeOpen(mergeOpen.dataset); return; }
     const palletStripChip = event.target.closest("[data-hmc-strip-chip]");

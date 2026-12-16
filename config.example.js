@@ -82,6 +82,7 @@ window.MACHTILE_CONFIG = {
   enableHmcPalletStrip: false,
   hmcPalletCardMachines: ["B01", "B02"],
   enableHmcPalletDoing: false,
+  hmcPalletDoingCompact: false,
   hmcPalletDoingMachines: ["B01", "B02"],
   enableHmcNoOrderMerge: false,
   hmcNoOrderMergeMachines: ["B01", "B02"],

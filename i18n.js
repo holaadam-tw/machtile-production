@@ -314,6 +314,9 @@
       hmc_doing_reason_waiting_inspection: "等檢驗",
       hmc_doing_reason_other: "其他",
       hmc_doing_btn_start: "在做",
+      hmc_doing_btn_mark_start: "標示在做",
+      hmc_doing_other_expand: "其他可做的工件 {{count}} 項",
+      hmc_doing_other_collapse: "收起其他可做的工件 {{count}} 項",
       hmc_doing_btn_stop: "改成沒在做",
       hmc_doing_btn_idle: "沒在做",
       hmc_doing_reason_label: "沒在做的原因",
@@ -1632,6 +1635,9 @@
       hmc_doing_reason_waiting_inspection: "Chờ kiểm tra", // _draft
       hmc_doing_reason_other: "Khác", // _draft
       hmc_doing_btn_start: "Đang làm", // _draft
+      hmc_doing_btn_mark_start: "Đánh dấu đang làm", // _draft
+      hmc_doing_other_expand: "Các chi tiết khác có thể làm: {{count}}", // _draft
+      hmc_doing_other_collapse: "Thu gọn các chi tiết khác: {{count}}", // _draft
       hmc_doing_btn_stop: "Đổi thành không làm", // _draft
       hmc_doing_btn_idle: "Không làm", // _draft
       hmc_doing_reason_label: "Lý do không làm", // _draft
