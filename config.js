@@ -80,7 +80,7 @@ window.MACHTILE_CONFIG = {
   // 機台卡片「開工／停工」回寫舊 MES（2026-10-07 第 1 階段）。機台代號陣列，例 ["A04"]；["*"]＝全部。
   // 空＝全部機台關。開之前要先有：machtile-mini-mes 的 station_commands migration 已套正式庫、
   // 工廠套用端（Factory 背景服務）已部署且開關打開。表或 RPC 不存在時按鈕會自動藏起來。
-  stationCommandMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"],
+  stationCommandMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
   // station_commands Realtime publication 尚未在正式庫啟用；開啟後仍保留輪詢備援。
   enableStationCommandRealtime: false,
   // 派工池接單：全部車床 A01–A05＋全部加工中心 B01–B07（2026-10-14 owner「池開加工中心」）。

@@ -171,6 +171,9 @@ test("config.js: B03-B07 opened for smart report, B01/B02 closed until the one-p
     for (const code of ["B03", "B04", "B05", "B06", "B07"]) assert.ok(live[key].includes(code), `${key} ${code}`);
     for (const code of ["B01", "B02"]) assert.ok(!live[key].includes(code), `${key} ${code}`);
   }
+  // 沒開放 APP 報工就不給開工／暫停：開工填的機台數會走「補報」送出報工，繞過報工名單
+  for (const code of ["B01", "B02"]) assert.ok(!live.stationCommandMachines.includes(code), `stationCommandMachines ${code}`);
+  for (const code of ["B03", "B04", "B05", "B06", "B07"]) assert.ok(live.stationCommandMachines.includes(code), `stationCommandMachines ${code}`);
   assert.deepEqual([...live.stickyCardPickMachines], ["B03", "B04", "B05", "B06", "B07"]);   // 手動選的單留住：一次做一張的 B 機；六塊盤 B01/B02 與 A 機不列
   for (const code of live.fieldReportBlockedMachines) assert.equal(core.fieldReportNotOpen(live, code, { source: "supabase" }), ["B01", "B02"].includes(code), code);
   assert.deepEqual([...read("config.example.js").fieldReportBlockedMachines], []);
