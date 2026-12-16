@@ -55,6 +55,16 @@ test("a failed per-step list read keeps an open report fail-open", () => {
   assert.equal(context.stale(), "", "an unavailable list is not proof that the step left the machine");
 });
 
+for (const machine of ["A01", "A02", "A03", "A04", "A05", "B03"]) {
+  test(`15b ${machine}: an open report never follows its process to another machine`, () => {
+    const order = { id: "WO-15B", processId: "process-15b", machine };
+    const context = { machtileReportStaleProcessId: "", machtileReportStaleUnread: false, machtileStickyPickEnabled: (code) => code.startsWith("B"), state: { assignedCardOrders: [{ ...order, machine: "A99" }], workOrders: [], cardProcessError: "" }, machtileReportSheetOpenToken: "sheet-15b", document: { querySelector: () => ({}) } };
+    vm.runInNewContext(`${declaration("machtileRebindLatheStep")}; this.run = machtileRebindLatheStep; this.stale = () => machtileReportStaleProcessId;`, context);
+    assert.equal(context.run(order), order, "the visible form is preserved");
+    assert.equal(context.stale(), order.processId, "submit is blocked before any legacy/cloud write");
+  });
+}
+
 test("batch retry restores the pending order and step even when the current card lacks per-step data", async () => {
   const stale = { id: "WO-1", stationStep: 8, processId: "stale", perProcessCard: false };
   const retry = { orderNo: "WO-1", step: 5, commandType: "stop", commandUuid: "same-command", startedAt: 1, unconfirmed: true };

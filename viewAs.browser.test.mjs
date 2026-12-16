@@ -28,7 +28,7 @@ const machines = [["A01", "車床", "車床課"], ["B03", "銑床", "銑床課"]
   .map(([code, type, department], index) => ({ machine_id: id(20 + index), machine_code: code, machine_name: code, machine_type: type, department_name: department, status: "idle", display_order: index + 1 }));
 const orders = machines.map((machine, index) => ({ work_order_id: id(40 + index), work_order_no: `WO-${machine.machine_code}`, part_name: `PART-${machine.machine_code}`, quantity: 10,
   due_date: "2026-12-31", status: "not_started", current_process_id: id(60 + index), current_process_order: 1, current_process_name: "加工", machine_code: machine.machine_code, machine_name: machine.machine_code, process_status: "pending", qty_completed: 0 }));
-const READS = new Set(["machine_department_context", "batch_report_progress", "attention_case_snapshot", "cnc_calibration_snapshot", "hmc_runtime_snapshot",
+const READS = new Set(["machine_department_context", "batch_report_progress", "card_step_total_progress", "attention_case_snapshot", "cnc_calibration_snapshot", "hmc_runtime_snapshot",
   "schedule_calendar_snapshot", "schedule_preview", "unified_event_list", "manufacturing_quote_tracking_snapshot", "machtile_held_pool_claims", "takeover_candidates",
   "hmc_pallet_doing_read", "hmc_pallet_card_read", "machtile_get_machine_capabilities", "machtile_get_station_report_guard_config", "machtile_prev_step_block_notices"]);
 

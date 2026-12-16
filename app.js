@@ -13272,10 +13272,10 @@ let machtileReportStaleProcessId = "";
 let machtileReportStaleUnread = false;
 function machtileRebindLatheStep(order) {
   const processId = String(order.processId);
-  const sticky = machtileStickyPickEnabled(order.machine);
-  // B 機：同一道被改派到別台也算不在這台，視窗不可以跟著換機台
+  // A/B 機同一規則：同一道被改派到別台也算不在這台，視窗不可以跟著換機台。
   const found = [...(state.assignedCardOrders || []), ...(state.workOrders || [])].find((item) => item?.id === order.id && String(item.processId || "") === processId
-    && (!sticky || (item.machine === order.machine && item.offStation !== true))) || null;
+    && String(item.machine || "").trim().toUpperCase() === String(order.machine || "").trim().toUpperCase()
+    && item.offStation !== true) || null;
   const open = Boolean(machtileReportSheetOpenToken) && Boolean(document.querySelector("#reportSheet.is-open, #finishSheet.is-open"));
   machtileReportStaleProcessId = !found && open && Array.isArray(state.assignedCardOrders) && !state.cardProcessError ? processId : "";
   machtileReportStaleUnread = !found && !Array.isArray(state.assignedCardOrders);   // 逐道清單讀不到：不知道在不在，不可以說成「已不在這台」
@@ -28186,6 +28186,15 @@ function setSelectedOrder(order) {
 // 報工／完工畫面每開一次給一個新代號（關掉＝清空）。完工關站結果回來時用它判斷「還是送出時那個畫面」。
 let machtileReportSheetOpenSeq = 0;
 let machtileReportSheetOpenToken = "";
+let machtileReportOpenIdentity = null;
+function machtileReportIdentity(order) {
+  return order ? { machine: String(order.machine || "").trim().toUpperCase(), order: String(order.id || ""), processId: String(order.processId || "") } : null;
+}
+function machtileReportIdentityChanged(order = selectedOrder) {
+  const now = machtileReportIdentity(order);
+  const opened = machtileReportOpenIdentity;
+  return Boolean(opened && (!now || now.machine !== opened.machine || now.order !== opened.order || now.processId !== opened.processId));
+}
 function openReport(orderId, options = {}) {
   machtileCloseOutsourceReceiptDialogForSheet(machtileReportSheetOpenToken);
   machtileReportSheetOpenToken = `${Date.now().toString(36)}-${++machtileReportSheetOpenSeq}`;
@@ -28251,6 +28260,7 @@ function openReport(orderId, options = {}) {
     $("#reportWorkNo").textContent = machtileTranslate("report_pending_assignment");
     machtileRenderReportStep(null);
   }
+  machtileReportOpenIdentity = machtileReportIdentity(selectedOrder);
   setReportType(availableType);
   if (config.reportTotalSemanticsEnabled === true && ["noon", "finish"].includes(availableType)) void machtileRefreshReportTotalState(order, { prefill: true });
   if (availableType === "finish" && config.reportTotalSemanticsEnabled !== true) void machtileLoadFinishReportedQty(order);
@@ -28306,6 +28316,7 @@ function closeReport() {
   Object.assign(machtileBackgroundPreview, { timer: null, queued: false, fingerprint: "", count: 0, formKey: "" });
   const closingSheetToken = machtileReportSheetOpenToken;
   machtileReportSheetOpenToken = "";
+  machtileReportOpenIdentity = null;
   machtileCloseOutsourceReceiptDialogForSheet(closingSheetToken);   // 報工畫面關掉，收貨框一起關＝取消、不送
   machtileReportStaleProcessId = "";
   machtileReportStaleUnread = false;
@@ -30067,7 +30078,7 @@ function machtileSimpleReportStatus(flow, card) {
     }
     const orderQtyAck = core.orderQtyAckPrompt?.(flow.result);
     return { tone: "warning", text: orderQtyAck
-      ? machtileTranslate("station_report_over_order_detail", orderQtyAck)
+      ? machtileTranslate(orderQtyAck.previousOver != null ? "station_report_over_previous_detail" : "station_report_over_order_detail", orderQtyAck)
       : machtileTranslate(core.operatorMessageKey(card.guardCode || card.code, true)) };
   }
   if (["preview-blocked", "preview-invalid", "hard", "rejected", "blocked"].includes(card.kind)) {
@@ -30693,7 +30704,7 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
   const orderQtyAck = result && ["preview-soft", "soft"].includes(result.kind)
     ? core.orderQtyAckPrompt?.(flow.result) : null;
   const orderQtyAckHtml = orderQtyAck
-    ? `<p class="station-report-order-qty-ack" data-order-qty-ack>${escapeHtml(machtileTranslate("station_report_over_order_detail", orderQtyAck))}</p>` : "";
+    ? `<p class="station-report-order-qty-ack" data-order-qty-ack>${escapeHtml(machtileTranslate(orderQtyAck.previousOver != null ? "station_report_over_previous_detail" : "station_report_over_order_detail", orderQtyAck))}</p>` : "";
   // Same sheet/card already shows 「這一道最多只能報 N 件」 → drop the old per-report hint (one number only).
   const qtyMaxShown = Boolean(result) && (simple
     ? Boolean(machtileSimpleReportStatus(flow, result)?.qtyMax)
@@ -32983,6 +32994,7 @@ async function handlePauseReport() {
     showToast(machtileTranslate("pause_order_unassigned"));
     return;
   }
+  if (machtileReportIdentityChanged()) { machtileShowReportSubmitError(machtileTranslate("report_bound_step_gone")); return; }
   if (machtileReportStaleMessage()) { machtileShowReportSubmitError(machtileReportStaleMessage()); return; }
   if (machtileStepListCloudOnlyBlocked(selectedOrder.machine, "workStart")) { machtileShowReportSubmitError(machtileTranslate("card_process_read_warning")); return; }
   if (machtileStickyPickEnabled(selectedOrder.machine)) {
@@ -33684,6 +33696,7 @@ function bindEvents() {
       machtileShowReportSubmitError(machtileTranslate("report_submit_order_unassigned"));
       return;
     }
+    if (machtileReportIdentityChanged()) { machtileShowReportSubmitError(machtileTranslate("report_bound_step_gone")); return; }
     if (machtileStepListCloudOnlyBlocked(selectedOrder.machine, activeReportType)) { machtileShowReportSubmitError(machtileTranslate("card_process_read_warning")); return; }
     if (machtileReportStaleMessage()) { machtileShowReportSubmitError(machtileReportStaleMessage()); return; }
     const reportOrder = machtileSingleStationReportOrder(selectedOrder.machine) || selectedOrder;
@@ -33724,14 +33737,14 @@ function bindEvents() {
         machtileShowReportSubmitError(machtileTranslate("report_total_unavailable"));
         return;
       }
+      if (machtileReportIdentityChanged()) { machtileShowReportSubmitError(machtileTranslate("report_bound_step_gone")); return; }
     }
     const smartReportAllowlisted = ["noon", "finish"].includes(activeReportType)
       && machtileSingleStationReportAllowlisted(selectedOrder.machine);
     const smartReportExplicitlyDisabled = smartReportAllowlisted
       && machtileBatchState.stationReportSettings.status === "loaded"
-      && !machtileStationReportCore()?.reportMachineEnabled(
-        machtileBatchState.stationReportSettings.machines, selectedOrder.machine
-      );
+      // 只有明確讀到這台停用（false）才走舊路；這台的設定沒載入＝不知道，不可以當成停用。
+      && machtileBatchState.stationReportSettings.machines?.[String(selectedOrder.machine || "").trim().toUpperCase()] === false;
     if (["noon", "finish"].includes(activeReportType) && !machtileConfirmReportQtyJump()) return;
     if (activeReportType === "finish" && (await machtileCloseShortGuardCheck(String(selectedOrder.machine || "").trim().toUpperCase(), selectedOrder)) !== "proceed") return;
     if (smartReportAllowlisted && !smartReportExplicitlyDisabled) {

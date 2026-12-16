@@ -3,7 +3,8 @@ const test = require("node:test"); const assert = require("node:assert"); const 
 const src = fs.readFileSync(__dirname + "/app.js", "utf8").replace(/\r\n/g, "\n");
 const pick = (name) => { const i = src.indexOf(`function ${name}(`); assert.ok(i > 0, name); let open = src.indexOf("{", i), depth = 0; for (let p = open; p < src.length; p += 1) { if (src[p] === "{") depth += 1; else if (src[p] === "}" && --depth === 0) return src.slice(i, p + 1); } throw new Error(name); };
 function run(assigned, error, works = []) {
-  const ctx = { state: { assignedCardOrders: assigned, cardProcessError: error, workOrders: works }, machtileReportSheetOpenToken: {}, document: { querySelector: () => ({}) }, machtileReportStaleProcessId: "", machtileReportStaleUnread: false, machtileStickyPickEnabled: () => false, machtileTranslate: (k) => k, selectedOrder: null };
+  const withMachine = (rows) => Array.isArray(rows) ? rows.map((row) => ({ machine: "A01", ...row })) : rows;
+  const ctx = { state: { assignedCardOrders: withMachine(assigned), cardProcessError: error, workOrders: withMachine(works) }, machtileReportSheetOpenToken: {}, document: { querySelector: () => ({}) }, machtileReportStaleProcessId: "", machtileReportStaleUnread: false, machtileStickyPickEnabled: () => false, machtileTranslate: (k) => k, selectedOrder: null };
   vm.createContext(ctx); vm.runInContext(pick("machtileRebindLatheStep") + "\n" + pick("machtileReportStaleMessage"), ctx);
   ctx.bound = { id: "WO1", processId: "P5", machine: "A01" }; const kept = vm.runInContext("machtileRebindLatheStep(bound)", ctx);
   return { kept, msg: vm.runInContext("machtileReportStaleMessage(bound)", ctx) };
