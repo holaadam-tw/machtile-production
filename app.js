@@ -21589,7 +21589,7 @@ function machtileSwitchStepHandleClick(target) {
 // 每一列用「工序 id＋單號＋道次」綁死；畫面更新、生管改排序都不會把數字移到別張。
 const machtileHmcAllOrdersState = {
   open: false, view: "report", action: "", machineCode: "", loading: false, entering: false, submitting: false, confirm: null, progress: "",
-  operatorId: "", operatorTouched: false, rows: new Map(), orderKeys: [], error: "", notice: "", noticeBad: false, draftDay: "", loadSeq: 0, query: "", sentAny: false,
+  operatorId: "", operatorTouched: false, rows: new Map(), orderKeys: [], error: "", notice: "", noticeBad: false, draftDay: "", loadSeq: 0, resolveSeq: 0, resolving: false, query: "", sentAny: false,
 };
 // 單張完工視窗用的「這台機台那一列」：每一道各自一份，A 單的結果不會留到 B 單的視窗裡
 const machtileHmcSingleRows = new Map();
@@ -21794,11 +21794,16 @@ function machtileHmcPendingWrite(code, records) {
 function machtileHmcPendingSave(code, row, args) {
   const saved = machtileHmcPendingRead(code);
   if (saved.corrupt) throw new Error(machtileHmcText("saved_broken"));
+  const existing = saved.records.find((item) => item.args?.p_command_uuid === args?.p_command_uuid);
+  if (existing) { row.pendingRecord = existing; return; }   // 同編號重送保留原送出人
+  const senderAppUserId = String(machtileAuthState.appUserId || "");
+  if (!senderAppUserId) throw new Error(machtileHmcText("sender_missing"));
   const record = {
     machineCode: String(code || "").trim().toUpperCase(), processId: row.processId, rowKey: row.key,
     order: { ...row.hmcOrder }, args: { ...args }, hmcRecord: row.stationReport?.hmcRecord || null,
+    singleReport: row.stationReport?.singleReport || null, close: row.stationReport?.close || null,
     operatorId: row.operatorId || machtileHmcAllOrdersState.operatorId || "",
-    senderAppUserId: String(machtileAuthState.appUserId || ""), tenantId: String(machtileAuthState.tenantId || config.tenantId || ""), savedAt: new Date().toISOString(),
+    senderAppUserId, tenantId: String(machtileAuthState.tenantId || config.tenantId || ""), savedAt: new Date().toISOString(),
     done: row.done, fail: row.fail,
   };
   const records = saved.records.filter((item) => item.processId !== row.processId);
@@ -21806,6 +21811,22 @@ function machtileHmcPendingSave(code, row, args) {
   try { machtileHmcPendingWrite(code, records); }
   catch { throw new Error(machtileHmcText("save_failed")); }
   row.pendingRecord = record;
+}
+function machtileHmcPendingBeforeFinalSend(code, args, order, row) {
+  if (!machtileHmcAllOrdersEnabled(code)) return;
+  const targetOrder = order || row?.hmcOrder || row?.lockedOrder;
+  if (!targetOrder?.id || !targetOrder?.processId) throw new Error(machtileHmcText("save_failed"));
+  const target = machtileHmcAllOrdersState.rows.size
+    ? [...machtileHmcAllOrdersState.rows.values()].find((item) => String(item.processId) === String(targetOrder.processId))
+    : null;
+  // 用複本：不可把單號釘在機台共用的那一列，否則下一張會報到舊單；報工內容一律取實際送出的那一列（完工視窗的關站資料在那裡）
+  const pendingRow = { ...(target || {}), ...(row || {}) };
+  pendingRow.processId = String(targetOrder.processId);
+  pendingRow.key ||= machtileHmcAllOrderKey(targetOrder);
+  pendingRow.hmcOrder = targetOrder;
+  if (target) { pendingRow.done = target.done; pendingRow.fail = target.fail; pendingRow.key = target.key; }
+  machtileHmcPendingSave(code, pendingRow, args);
+  if (target) target.pendingRecord = pendingRow.pendingRecord;
 }
 function machtileHmcPendingClear(code, row) {
   const saved = machtileHmcPendingRead(code);
@@ -21816,6 +21837,15 @@ function machtileHmcPendingClear(code, row) {
     else localStorage.removeItem(saved.key);
   } catch { /* terminal result is already known; stale lock can be cleared on the next read */ }
   row.pendingRecord = null;
+}
+function machtileHmcPendingClearByArgs(code, args) {
+  if (!machtileHmcAllOrdersEnabled(code) || !args?.p_command_uuid) return;
+  const saved = machtileHmcPendingRead(code);
+  if (saved.corrupt) return;
+  const record = saved.records.find((item) => item.args?.p_command_uuid === args.p_command_uuid);
+  if (!record) return;
+  const row = [...machtileHmcAllOrdersState.rows.values()].find((item) => item.pendingRecord?.args?.p_command_uuid === args.p_command_uuid) || { pendingRecord: record };
+  machtileHmcPendingClear(code, row);
 }
 function machtileHmcPendingRestore(code) {
   const st = machtileHmcAllOrdersState;
@@ -21832,7 +21862,7 @@ function machtileHmcPendingRestore(code) {
     if (!row) { row = machtileHmcNewRow(key, order); st.rows.set(key, row); }
     Object.assign(row, { order, hmcOrder: record.order, processId: String(record.processId), uncertain: true,
       error: machtileHmcText("uncertain"), done: record.done, fail: record.fail, baselineState: "ready", pendingRecord: record,
-      stationReport: { args: record.args, hmcRecord: record.hmcRecord, result: null, report: null, phase: "blocked", error: "" } });
+      stationReport: { args: record.args, hmcRecord: record.hmcRecord, singleReport: record.singleReport || null, close: record.close || null, result: null, report: null, phase: "blocked", error: "" } });
     if (!st.orderKeys.includes(key)) st.orderKeys.push(key);
     restored.push(row);
   });
@@ -21901,7 +21931,8 @@ function machtileHmcAllOrdersEnsureSheet() {
 }
 function machtileHmcAllOrdersClose() {
   const st = machtileHmcAllOrdersState;
-  if (st.submitting) { showToast(machtileHmcText("sending_wait")); return; }
+  if (st.submitting && !st.resolving) { showToast(machtileHmcText("sending_wait")); return; }
+  st.resolveSeq += 1;
   Object.assign(st, { open: false, confirm: null, notice: "" });
   machtileRenderHmcAllOrders();
   if (st.sentAny) { st.sentAny = false; void machtileLightRefreshCards(); }
@@ -21923,6 +21954,7 @@ async function machtileOpenHmcAllOrders(code) {
   Object.assign(st, { open: true, view: "report", loading: true, confirm: null, error: "", notice: "", progress: "", draftDay: workDate });
   Object.assign(machtileHmcDay(key), { message: "", editing: false });
   const seq = ++st.loadSeq;
+  const resolveSeq = ++st.resolveSeq;
   machtileRenderHmcAllOrders();
   try {
     if (config.reportTotalSemanticsEnabled !== true) throw new Error(machtileHmcText("not_ready"));
@@ -21939,7 +21971,19 @@ async function machtileOpenHmcAllOrders(code) {
   }
   st.loading = false;
   if (st.open) machtileRenderHmcAllOrders();
-  pendingRows.forEach((row) => { void machtileHmcResolveRow(key, row, { auto: true }).finally(() => { if (st.open) machtileRenderHmcAllOrders(); }); });
+  if (pendingRows.length && seq === st.loadSeq && resolveSeq === st.resolveSeq && st.open && st.machineCode === key) {
+    await machtileHmcExclusive(async () => {
+      st.resolving = true;
+      try {
+        st.progress = machtileHmcText("checking_previous");
+        machtileRenderHmcAllOrders();
+        for (const row of pendingRows) {
+          if (resolveSeq !== st.resolveSeq || !st.open || st.machineCode !== key) break;
+          await machtileHmcResolveRow(key, row, { auto: true, resolveSeq });
+        }
+      } finally { st.resolving = false; }
+    });
+  }
 }
 // 開工補報、單張完工都會換掉這兩份共用資料 → 每次送出前重讀一次
 async function machtileHmcPrepareReport(code) {
@@ -22139,7 +22183,7 @@ async function machtileHmcSendRow(code, item) {
         row.error = machtileHmcText("changed_generic");
         return;
       }
-      await machtileStationReportSubmitFinal(code, { batch: true, beforeFinalSend: (args) => machtileHmcPendingSave(code, row, args) });
+      await machtileStationReportSubmitFinal(code, { batch: true });
     }
     machtileHmcSettleRow(row, flow);
   }).catch((error) => {
@@ -22149,22 +22193,23 @@ async function machtileHmcSendRow(code, item) {
   });
 }
 // 結果不明的列：先用原編號查；查到就用那個結果，查不到才用「同一個編號、同一份內容」再送一次
-async function machtileHmcResolveRow(code, row, { auto = false } = {}) {
+async function machtileHmcResolveRow(code, row, { auto = false, resolveSeq = null } = {}) {
   const args = row.stationReport?.args;
   if (!row.uncertain || args?.p_preview !== false || !args.p_command_uuid) return;
   const core = machtileStationReportCore();
   await machtileHmcWithRow(code, row, async (flow) => {
     let found;
     try {
-      const rows = await supabaseFetch(core.commandReadPath(args.p_command_uuid), { method: "GET" });
+      const rows = await supabaseFetch(core.commandReadPath(args.p_command_uuid), { method: "GET", timeoutMs: Number(config.hmcPendingResolveTimeoutMs) || 15000 });
       if (!Array.isArray(rows) || rows.length > 1) throw new Error("command status invalid");
       found = rows[0] || null;
     } catch (error) { console.warn("hmc report status unavailable", error); row.error = machtileHmcText("uncertain_offline"); return; }
+    if (resolveSeq != null && (resolveSeq !== machtileHmcAllOrdersState.resolveSeq || !machtileHmcAllOrdersState.open || machtileHmcAllOrdersState.machineCode !== code)) return;
     flow.error = "";
     if (!found) {
       const owner = String(row.pendingRecord?.senderAppUserId || "");
       const current = String(machtileAuthState.appUserId || "");
-      if (owner && owner !== current) { row.error = machtileHmcText("other_sender"); return; }
+      if (!owner || !current || owner !== current) { row.error = machtileHmcText("other_sender"); return; }
       if (auto) { row.error = machtileHmcText("uncertain"); return; }
       if (await machtileStickyStepLeft(row.hmcOrder)) { row.error = machtileHmcText("uncertain_left"); return; }
       await machtileStationReportSendFinal(code, args, { order: row.hmcOrder, autoCloseEligible: false });
@@ -22172,8 +22217,7 @@ async function machtileHmcResolveRow(code, row, { auto = false } = {}) {
       Object.assign(flow, { result: found, report: found, phase: core.isTerminal(found) ? "finished" : "waiting-report" });
       if (!core.isTerminal(found)) await machtileStationReportWait(code, args.p_command_uuid, "report");
       if (["applied", "applied-late"].includes(machtileStationReportResultCard(flow.result)?.kind)) {
-        await machtileRecordSingleStationProductionReport(code, args, row.hmcOrder);
-        machtileRefreshCardAfterReportApplied(args.p_command_uuid);
+        await machtileStationReportFinalizeApplied(code, args, { order: row.hmcOrder, autoCloseEligible: false });
       }
     }
     machtileHmcSettleRow(row, flow);
@@ -30888,6 +30932,15 @@ async function machtileHandleOutsourceReceiptResult(code, result, kind, { backgr
 async function machtileStationReportRunCommand(code, args, kind) {
   const core = machtileStationReportCore();
   const flow = machtileStationReportState(machtileBatchRow(code));
+  // 代收貨／過期重送會換新編號：一樣先存再送；收尾仍由外層 SendFinal 做一次，這裡不可再包一層
+  if (kind === "report") {
+    try { machtileHmcPendingBeforeFinalSend(code, args, flow.finalOrder || machtileStationReportOrderForCode(code), machtileBatchRow(code)); }
+    catch (error) {
+      flow.phase = "blocked"; flow.error = error?.message || machtileHmcText("save_failed");
+      machtileRenderStationReportSurfaces();
+      return;
+    }
+  }
   flow.args = args;
   flow.phase = `submitting-${kind}`;
   flow.error = "";
@@ -32470,15 +32523,6 @@ async function machtileStationReportSubmitFinalRun(code, options = {}) {
       ...machtileReportedBaselineFields(order, flow) }, crypto.randomUUID(), false,
     machtileBatchState.stationReportSettings.failReasonCodesByMachine[code] || []);
   } catch (error) { flow.error = error.message || machtileTranslate("station_report_data_incomplete"); machtileRenderStationReportSurfaces(); return; }
-  if (typeof options.beforeFinalSend === "function") {
-    try { options.beforeFinalSend(args); }
-    catch (error) {
-      flow.phase = "blocked";
-      flow.error = error?.message || machtileHmcText("save_failed");
-      machtileRenderStationReportSurfaces();
-      return;
-    }
-  }
   return machtileStationReportSendFinal(code, args, { background: true, order, autoCloseEligible: !options.batch }).catch((error) => {
     machtileSetStationReportBackgroundStatus(
       machtileTranslate("station_report_factory_write_unconfirmed", { error: error?.message || error }),
@@ -32582,11 +32626,19 @@ async function machtileStationReportSendFinal(code, args, options = {}) {
   const row = machtileBatchRow(code);
   const flow = machtileStationReportState(row);
   options = { ...options, autoCloseEligible: options.autoCloseEligible ?? Boolean(flow.singleReport && !flow.batchOrder) };
+  const finalOrder = options.order || machtileStationReportOrderForCode(code);
+  try { machtileHmcPendingBeforeFinalSend(code, args, finalOrder, row); }
+  catch (error) {
+    flow.phase = "blocked";
+    flow.error = error?.message || machtileHmcText("save_failed");
+    machtileRenderStationReportSurfaces();
+    return;
+  }
   flow.args = args;
   flow.phase = "submitting-report";
   flow.error = "";
   // Context for an unattended STALE re-send (pre-final checks need the submitted order).
-  flow.finalOrder = options.order || machtileStationReportOrderForCode(code);
+  flow.finalOrder = finalOrder;
   flow.staleAutoRetries = 0;
   machtileRenderStationReportSurfaces();
   try {
@@ -32616,6 +32668,7 @@ async function machtileStationReportSendFinal(code, args, options = {}) {
   const resultArgs = flow.args?.p_preview === false ? flow.args : args;
   const resultCard = core.resultCard(flow.result, machtileStationReportOptions());
   const applied = ["applied", "applied-late"].includes(resultCard?.kind);
+  if (flow.result && core.isTerminal(flow.result) && flow.result.command_uuid === resultArgs?.p_command_uuid && flow.result.command_type === "report") machtileHmcPendingClearByArgs(code, resultArgs);
   if (resultCard?.kind === "baseline-changed") {
     flow.error = machtileTranslate("reported_baseline_changed");
     flow.preview = null;

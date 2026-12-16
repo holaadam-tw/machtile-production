@@ -127,6 +127,34 @@ t("d7 localStorage 寫入失敗＝0 筆正式送出；保存資料損壞＝鎖�
   await hardReload(page); await page.evaluate(() => { const tenant = MACHTILE_CONFIG.tenantId; localStorage.setItem(`machtile.hmcReportPending.v1:${tenant}:B01`, "{broken"); });
   await hardReload(page); await openReportPage(page); assert.ok(await sheet(page).locator("[data-hmcall-pending-corrupt]").isVisible()); assert.ok(await submitBtn(page).isDisabled());
 });
+t("d8 兩張結果不明 reload 依序查：第一張晚回、各列不串單，查詢中不能送別張", async () => {
+  const be = makeBackend({ at: EVENING }); const { page } = await open(be); await openReportPage(page); const lost = new Map();
+  be.hooks.submit = (b, preview) => { if (preview || ![W(101), W(102)].includes(b.p_expected_order_no)) return null; lost.set(b.p_expected_order_no, b.p_command_uuid); return { abort: true, apply: b.p_expected_order_no === W(101) }; };
+  be.hooks.any = (p, _body, q) => (p === "/station_commands" && q.includes("command_uuid=eq.") ? { abort: true } : null);
+  await fill(page, W(101), 100); await fill(page, W(102), 45); await sendAll(page); assert.equal(lost.size, 2);
+  let active = 0, peak = 0, first = true; be.hooks.submit = null;
+  be.hooks.any = async (p, _body, q) => {
+    if (p !== "/station_commands" || !q.includes("command_uuid=eq.")) return null;
+    active += 1; peak = Math.max(peak, active); if (first) { first = false; await new Promise((r) => setTimeout(r, 500)); }
+    const command = [...lost.values()].find((u) => q.includes(u)); const result = command === lost.get(W(101)) ? [be.cmds.get(command)] : [];
+    active -= 1; return { body: result };
+  };
+  await hardReload(page); await page.evaluate(() => { window.__hmcOpening = machtileOpenHmcAllOrders("B01"); });
+  await page.waitForFunction(() => machtileHmcAllOrdersState.resolving); assert.equal(await text(submitBtn(page)), "正在確認上次的報工"); assert.ok(await submitBtn(page).isDisabled());
+  await page.evaluate(() => document.querySelector("[data-hmcall-submit]")?.click()); assert.equal(be.finals().length, 2, "自動查詢中沒有送出別張"); await page.evaluate(() => window.__hmcOpening); await idle(page);
+  assert.equal(peak, 1, "同時只有一個查詢"); assert.match(await status(page, W(101)), /已送出 \+4/); assert.match(await status(page, W(102)), /還不知道/);
+  assert.equal(await rowOf(page, W(101)).locator("[data-hmcall-total]").inputValue(), ""); assert.equal(await rowOf(page, W(102)).locator("[data-hmcall-total]").inputValue(), "");
+  await fill(page, W(103), 122); await sendAll(page); assert.equal(be.finals().filter((x) => x.p_expected_order_no === W(103)).length, 1, "查完才可送其他列");
+});
+t("d9 送出人空白 0 筆；還原送出人空白只能查；查詢逾時會解鎖", async () => {
+  const be = makeBackend({ at: EVENING }); const { page } = await open(be, { cfg: { hmcPendingResolveTimeoutMs: 100 } }); await openReportPage(page);
+  await page.evaluate(() => { machtileAuthState.appUserId = ""; }); await fill(page, W(101), 100); await sendAll(page); assert.equal(be.finals().length, 0); assert.match(await text(rowOf(page, W(101))), /拿不到目前登入者身分/);
+  await page.evaluate(([process, order]) => { const key = `machtile.hmcReportPending.v1:${MACHTILE_CONFIG.tenantId}:B01`; localStorage.setItem(key, JSON.stringify({ version: 1, records: [{ machineCode: "B01", processId: process, rowKey: `${process}:${order.id}:2`, order, args: { p_preview: false, p_command_uuid: "11111111-2222-4333-8444-555555555557", p_machine_code: "B01", p_expected_order_no: order.id }, senderAppUserId: "", done: 96, fail: 0 }] })); }, [pid(be.of(W(101))), { id: W(101), processId: pid(be.of(W(101))), stationStep: 2, machine: "B01" }]);
+  be.hooks.any = async (p, _body, q) => { if (p === "/station_commands" && q.includes("11111111-2222-4333-8444-555555555557")) return new Promise(() => {}); return null; };
+  await hardReload(page); await openReportPage(page); await idle(page); assert.equal(be.finals().length, 0); assert.match(await status(page, W(101)), /網路不通/); assert.equal(await page.evaluate(() => machtileHmcAllOrdersState.entering || machtileHmcAllOrdersState.submitting), false);
+  await page.evaluate(() => { machtileAuthState.appUserId = ""; }); await rowOf(page, W(101)).locator("[data-hmcall-resolve]").click(); await idle(page); assert.equal(be.finals().length, 0, "空白送出人與目前登入者都不可重送");
+  await fill(page, W(102), 45); assert.ok(await submitBtn(page).isEnabled(), "逾時後可操作其他列");
+});
 t("d3 第 2 張被工廠明確擋下：只有那列紅字；改數字重送只送那一張", async () => {
   const be = makeBackend({ at: EVENING }); const { page } = await open(be); await openReportPage(page);
   let bad = true; be.hooks.submit = (b, preview) => (preview && bad && b.p_expected_order_no === W(102) ? { row: { status: "previewed", preview_result: be.guard("QTY_EXCEEDS_AVAILABLE", true, "只夠再報 2 件", { available: 2, tol: 0, requested: 3 }) } } : null);
@@ -189,11 +217,26 @@ t("t 不良：要選原因；良品＝增加量扣不良；收起不良就不帶
 });
 t("t2 超過工單量：工廠要再確認時只有那列出確認鍵，按了才送且帶確認碼", async () => {
   const be = makeBackend({ at: EVENING }); const { page } = await open(be); await openReportPage(page);
-  be.hooks.submit = (b, preview) => (preview && b.p_expected_order_no === W(104) && !(b.p_acks || []).includes("EXCEEDS_ORDER_QTY") ? { row: { status: "previewed", preview_result: be.guard("EXCEEDS_ORDER_QTY", false, "超過工單量") } } : null);
+  let loseAck = true, blockRead = false; be.hooks.submit = (b, preview) => {
+    if (preview && b.p_expected_order_no === W(104) && !(b.p_acks || []).includes("EXCEEDS_ORDER_QTY")) return { row: { status: "previewed", preview_result: be.guard("EXCEEDS_ORDER_QTY", false, "超過工單量") } };
+    if (!preview && loseAck && (b.p_acks || []).includes("EXCEEDS_ORDER_QTY")) { blockRead = true; return { abort: true, apply: true }; } return null;
+  }; be.hooks.any = (p) => (p === "/station_commands" && blockRead ? { abort: true } : null);
   await fill(page, W(104), 160); await fill(page, W(101), 97); await sendAll(page);
   assert.deepEqual(finalsOf(be).map((c) => c[1]), [W(101)]); assert.equal(await sheet(page).locator("[data-hmcall-ack]").count(), 1);
   await rowOf(page, W(104)).locator("[data-hmcall-ack]").click(); await page.waitForTimeout(100); await idle(page);
-  assert.deepEqual(finalsOf(be), [["B01", W(101), 2, 1, 0], ["B01", W(104), 1, 2, 0]]); assert.ok((be.finals()[1].p_acks || []).includes("EXCEEDS_ORDER_QTY")); assert.match(await status(page, W(104)), /已送出 \+2/);
+  assert.equal(be.of(W(104)).reported, 160); loseAck = false; blockRead = false; await hardReload(page); await openReportPage(page); await idle(page);
+  assert.deepEqual(finalsOf(be), [["B01", W(101), 2, 1, 0], ["B01", W(104), 1, 2, 0]]); assert.ok((be.finals()[1].p_acks || []).includes("EXCEEDS_ORDER_QTY")); assert.match(await status(page, W(104)), /已送出 \+2/); assert.equal(be.finals().filter((x) => x.p_expected_order_no === W(104)).length, 1);
+});
+t("t2b 超過前一道再確認後已套用但斷線：reload 只寫一次", async () => {
+  const be = makeBackend({ at: EVENING }); const { page } = await open(be, { cfg: { enableOverPreviousReasonPrompt: true } }); await openReportPage(page); let blockRead = false;
+  be.hooks.submit = (b, preview) => {
+    if (preview && b.p_expected_order_no === W(101) && !(b.p_acks || []).includes("QTY_OVER_PREVIOUS_WITH_REASON")) return { row: { status: "previewed", preview_result: be.guard("QTY_OVER_PREVIOUS_WITH_REASON", false, "超過前一道", { over_previous_qty: 4 }) } };
+    if (!preview && (b.p_acks || []).includes("QTY_OVER_PREVIOUS_WITH_REASON")) { blockRead = true; return { abort: true, apply: true }; } return null;
+  }; be.hooks.any = (p) => (p === "/station_commands" && blockRead ? { abort: true } : null);
+  await fill(page, W(101), 100); await sendAll(page); await rowOf(page, W(101)).locator("[data-hmcall-ack]").click();
+  const reason = page.locator("[data-over-previous-dialog]"); await reason.waitFor(); await reason.locator('input[value="F01 漏報／晚報"]').check(); await reason.locator('button[type="submit"]').click(); await idle(page);
+  assert.equal(be.of(W(101)).reported, 100); blockRead = false; await hardReload(page); await openReportPage(page); await idle(page);
+  assert.equal(be.finals().filter((x) => x.p_expected_order_no === W(101)).length, 1); assert.match(await status(page, W(101)), /已送出 \+4/);
 });
 t("t3 數字大得離譜先問一次，按取消＝那列不送", async () => {
   const be = makeBackend({ at: EVENING }); const s = await open(be); const { page } = s; await openReportPage(page); page.answer = false;
@@ -251,6 +294,14 @@ t("k3 完工短交改按停工：停剛點的第 3 張，別張 0 指令", async
   const guard = page.locator('[data-close-short-guard-choice="stop"]'); await guard.waitFor(); await guard.click();
   await until(() => confirmCmd(page).isEnabled(), "短交轉停工確認卡"); await confirmCmd(page).click(); await until(() => be.commands("stop").length === 1, "短交停工指令");
   assert.deepEqual(be.commands("stop").map((c) => [c.p_expected_order_no, c.p_expected_index_sn]), [[W(103), 2]]); assert.equal(be.commands("stop").filter((c) => c.p_expected_order_no !== W(103)).length, 0);
+});
+t("k4 完工報最後數已套用但斷線：reload 後再完工不會重送同一筆", async () => {
+  const be = makeBackend({ at: EVENING }); const { page } = await open(be); let blockRead = false;
+  be.hooks.submit = (b, preview) => { if (!preview && b.p_expected_order_no === W(103)) { blockRead = true; return { abort: true, apply: true }; } return null; };
+  be.hooks.any = (p) => (p === "/station_commands" && blockRead ? { abort: true } : null);
+  await openAction(page, "finish"); await pick(page, W(103)).click(); await page.waitForTimeout(800); await page.locator("#completedQty").fill("300"); await page.waitForTimeout(700); await page.locator("#reportForm .submit-report").first().click(); await hold(page, () => be.finals().length === 1);
+  blockRead = false; await hardReload(page); await openReportPage(page); await idle(page); await until(() => be.of(W(103)).off, "補做完工關單", 20000);
+  const count = be.finals().filter((x) => x.p_expected_order_no === W(103)).length; await page.evaluate(() => machtileHmcAllOrdersClose()); await refresh(page); await openAction(page, "finish"); assert.equal(await pick(page, W(103)).count(), 0, "已完工不再出現在可完工清單"); assert.equal(be.finals().filter((x) => x.p_expected_order_no === W(103)).length, count);
 });
 t("l 停工只停選的那一張", async () => {
   const be = makeBackend({ at: EVENING }); const { page } = await open(be); await openAction(page, "stop"); assert.equal(await page.locator("[data-hmcall-pick]").count(), 6); await pick(page, W(105)).click(); await until(() => confirmCmd(page).isEnabled(), "停工確認卡");
@@ -482,8 +533,10 @@ const MUTATIONS = [
   ["去重：拿掉同時只進一次", "g ", swap('if (st.entering || st.submitting) return;\n  if (machtileHmcMachineReportBusy(st.machineCode)) { showToast(machtileTranslate("station_report_busy_feedback")); return; }', '')],
   ["重複計數：送出前不重讀基準", "e3", swap('if (row.done !== expected.done || row.fail !== expected.fail) return', 'if (false) return')],
   ["重試同編號：重送換新編號", "d1", swap('await machtileStationReportSendFinal(code, args, { order: row.hmcOrder, autoCloseEligible: false });', 'await machtileStationReportSendFinal(code, { ...args, p_command_uuid: crypto.randomUUID() }, { order: row.hmcOrder, autoCloseEligible: false });')],
-  ["正式送出前不先保存", "d7", swap('await machtileStationReportSubmitFinal(code, { batch: true, beforeFinalSend: (args) => machtileHmcPendingSave(code, row, args) });', 'await machtileStationReportSubmitFinal(code, { batch: true });')],
+  ["正式送出唯一出口不先保存", "d7", swap('  try { machtileHmcPendingBeforeFinalSend(code, args, finalOrder, row); }', '  try { /* mutation: skip pending save */ }')],
   ["重新整理不還原結果不明", "d5", swap('  const pendingRows = machtileHmcPendingRestore(key);', '  const pendingRows = [];')],
+  ["自動查詢改回並行", "d8", swap('      for (const row of pendingRows) {\n          if (resolveSeq !== st.resolveSeq || !st.open || st.machineCode !== key) break;\n          await machtileHmcResolveRow(key, row, { auto: true, resolveSeq });\n        }', '      await Promise.all(pendingRows.map((row) => machtileHmcResolveRow(key, row, { auto: true, resolveSeq })));')],
+  ["空白送出人仍可正式送出", "d9", swap('  if (!senderAppUserId) throw new Error(machtileHmcText("sender_missing"));', '  /* mutation: allow missing sender */')],
   ["短交改停工仍找舊按鈕", "k3", swap('  if (machtileHmcAllOrdersEnabled(machine) && order) {', '  if (false) {')],
   ["精簡交換盤不顯示未歸入數量", "v4", swap('return `${machtileHmcStripMarkup(machine, model)}${machtileHmcNoOrderQtyMarkup(machine)}`;', 'return machtileHmcStripMarkup(machine, model);')],
   ["接單後重試又接一次", "n 接單", swap('      if (sheet.hmcClaim?.claimed) {\n', '      if (sheet.hmcClaim?.claimed) { Object.assign(sheet.hmcClaim, { claimed: false, ready: false });\n')],
