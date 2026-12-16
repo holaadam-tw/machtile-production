@@ -12422,7 +12422,12 @@ function machtileUpdateReportStepListWarning() {
 function machtileRebindOpenReportAfterProcessRecovery() {
   if (!machtileReportSheetOpenToken || !selectedOrder) return;
   const rebound = machtileLatheStepOrder(selectedOrder.id, selectedOrder.machine);
-  if (!rebound || rebound.processId === selectedOrder.processId) { machtileUpdateReportStepListWarning(); return; }
+  const opened = String(selectedOrder.processId || "");
+  // 重讀後這一道已不在這台（兩份清單都沒有）也要擋；自己剛關站成功的那一道除外。
+  const gone = !rebound && machtileStepListAffectedMachine(selectedOrder.machine) && !machtileOwnCloseApplied(selectedOrder)
+    && ![...(state.assignedCardOrders || []), ...(state.workOrders || [])].some((order) => String(order?.processId || "") === opened
+      && String(order?.machine || "").trim().toUpperCase() === String(selectedOrder.machine || "").trim().toUpperCase() && order?.offStation !== true);
+  if (!gone && (!rebound || String(rebound.processId || "") === opened)) { machtileUpdateReportStepListWarning(); return; }
   // 視窗內可能已有「機台總數」。換道後若沒有同時重讀已報數、上限與 Factory
   // expected_reported_* 基準，就不可把舊數字靜默綁到新道次；保留舊綁定並擋送出，請使用者重開。
   machtileReportStaleProcessId = String(selectedOrder.processId || "");
