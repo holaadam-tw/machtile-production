@@ -29,6 +29,7 @@ function harness({ rows = [], readError = null, enabled = true, waitResult = nul
     machtileStationReportWait: async () => { calls.waits += 1; if (waitResult) { flow.result = waitResult; flow.phase = "finished"; } },
     machtileHandleOutsourceReceiptResult: async () => { calls.handled += 1; if (replacementArgs) flow.args = structuredClone(replacementArgs); },
     machtileStationReportFinalizeApplied: async (_code, args) => { calls.finalized += 1; calls.finalizedArgs = structuredClone(args); },
+    machtileClaimReportSheet: () => {},
     machtileRecordReportRecoveryDiagnostic: () => {},
     machtileStationReportBlockAfterUncertainFailure: (target, error) => { target.phase = "blocked"; target.error = String(error); },
     machtileStationReportOrderForCode: () => ({ id: "fallback" }),

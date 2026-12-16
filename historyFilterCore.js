@@ -89,6 +89,21 @@
     return payload;
   }
 
+  // 良品／不良件數，只認伺服器給的值：null＝這種紀錄沒有件數（例如開工），欄位是 null＝該有但沒給，畫面寫「未提供」。
+  const REPORT_TYPES = new Set(["noon", "finish", "production_report"]);
+  function quantityOf(value) {
+    if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+  function eventQuantities(item) {
+    if (item?.event_kind === "system_audit") return null;
+    const good = quantityOf(item?.after_data?.completed_qty);
+    const bad = quantityOf(item?.after_data?.defect_qty);
+    // 開工、異常等紀錄的件數欄是資料庫預設的 0，不是報了 0 件；真的有件數才顯示
+    return REPORT_TYPES.has(item?.event_type) || good || bad ? { good, bad } : null;
+  }
+
   // 多次查詢合併：去重、依伺服器同樣的順序（事件時間、寫入時間新到舊）
   function mergeItems(lists) {
     const seen = new Set();
@@ -146,6 +161,6 @@
   return {
     DISPLAY_LIMIT, SERVER_MAX, MAX_DIRECT_ORDERS, MAX_QUERY_LENGTH, PRESETS,
     isUuid, isDate, normalizeOrderQuery, matchesOrder, orderSearchPath, orderLookupPaths,
-    addDays, presetRange, presetOf, dateBounds, isRangeInvalid, basePayload, mergeItems, fetchEvents,
+    addDays, presetRange, presetOf, dateBounds, isRangeInvalid, basePayload, eventQuantities, mergeItems, fetchEvents,
   };
 });

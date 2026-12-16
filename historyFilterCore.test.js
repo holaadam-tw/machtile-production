@@ -113,6 +113,21 @@ test("a failed lookup fails a work-order search but only costs the label otherwi
   assert.equal(result.items.length, 1);
 });
 
+test("eventQuantities keeps zero, missing and not-applicable apart", () => {
+  const qty = (event_type, after_data, event_kind = "production_event") => core.eventQuantities({ event_kind, event_type, after_data });
+  assert.deepEqual(qty("noon", { completed_qty: 4, defect_qty: 0 }), { good: 4, bad: 0 });
+  assert.deepEqual(qty("finish", { completed_qty: 0, defect_qty: 0 }), { good: 0, bad: 0 });
+  assert.deepEqual(qty("noon", { completed_qty: "12", defect_qty: null }), { good: 12, bad: null });
+  for (const value of [undefined, null, "", " ", "abc", true, [], {}, NaN]) {
+    assert.deepEqual(qty("noon", { completed_qty: value, defect_qty: 1 }), { good: null, bad: 1 }, String(value));
+  }
+  assert.deepEqual(qty("noon", null), { good: null, bad: null });
+  assert.equal(qty("dailyStart", { completed_qty: 0, defect_qty: 0 }), null);
+  assert.deepEqual(qty("dailyStart", { completed_qty: 2, defect_qty: 0 }), { good: 2, bad: 0 });
+  assert.equal(qty("abnormal_event", { severity: "high" }), null);
+  assert.equal(qty("noon", { completed_qty: 4 }, "system_audit"), null);
+});
+
 test("every history text exists in Chinese and Vietnamese, in i18n.js and the locale files", () => {
   const source = fs.readFileSync(path.join(__dirname, "app.js"), "utf8") + fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
   const keys = new Set([...source.matchAll(/"(history_[a-z0-9_]+)"/g)].map((match) => match[1]));
