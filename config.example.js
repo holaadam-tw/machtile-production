@@ -91,6 +91,8 @@ window.MACHTILE_CONFIG = {
   // 暫停接回（只收雲端 paused 的工序、出「開工／完工」；不開選工單／接手）。空陣列＝跟以前一樣。
   pausedResumeMachines: [],
   stickyCardPickMachines: [],
+  // B01/B02: one page lists every assigned order; blank rows are not submitted.
+  hmcAllOrdersMachines: [],
   finishClaimStartComboMachines: [],
   enableShortCompletion: false,
   enableOverPreviousReasonPrompt: false,

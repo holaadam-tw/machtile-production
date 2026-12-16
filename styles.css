@@ -13537,6 +13537,29 @@ body.tv-mode .p0-safe-mode-banner { display: none !important; }
 .machine-tile-actions .station-cmd-button.is-start { border-color: var(--green-strong); background: var(--green-strong); }
 .machine-tile-actions .station-cmd-button.is-stop { border-color: #b42318; background: #b42318; }
 .machine-tile-actions .machine-finish-button { min-height: 44px; min-width: 0; padding: 8px 16px; border: 1px solid #6f42c1; border-radius: var(--radius); background: #6f42c1; color: #fff; font-size: 16px; font-weight: 800; cursor: pointer; }
+
+.machine-tile-actions .hmc-all-orders-open { flex: 2 1 180px; min-height: 52px; font-size: 18px; }
+.machine-tile-actions .hmc-order-start,.machine-tile-actions .hmc-order-stop,.machine-tile-actions .hmc-order-finish { flex:1 1 92px; min-height:52px; min-width:0; }
+.hmc-all-not-started { margin:12px 0 64px; color:#805600; font-weight:700; }
+.hmc-all-orders-overlay { position: fixed; inset: 0; z-index: 1200; padding: 12px; overflow: auto; background: rgba(15,23,42,.72); }
+.hmc-all-sheet { width: min(920px,100%); min-height: min(96vh,100%); margin: 0 auto; padding: 16px; border-radius: 18px; background: var(--surface,#fff); color: var(--text,#172033); box-shadow: 0 24px 80px rgba(0,0,0,.35); }
+.hmc-all-title { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.hmc-all-title h2,.hmc-all-title p { margin:0 0 4px; }
+.hmc-all-title button { min-width:44px; min-height:44px; border:0; border-radius:12px; font-size:28px; }
+.hmc-all-operator { display:grid; grid-template-columns:auto minmax(180px,300px); align-items:center; gap:12px; margin-bottom:12px; font-weight:800; }
+#hmcAllOrdersSheet select { min-height:44px !important; height:44px !important; }
+.hmc-all-operator select,.hmc-all-row input,.hmc-all-row select,.hmc-all-row button,.hmc-more-orders button { min-height:44px !important; height:44px; font-size:16px; }
+.hmc-all-rows { display:grid; gap:8px; }
+.hmc-all-row { display:grid; grid-template-columns:minmax(170px,1.1fr) minmax(230px,1.4fr) auto; gap:10px; align-items:center; padding:10px 12px; border:1px solid #d7dfeb; border-radius:12px; }
+.hmc-all-row header { display:grid; gap:2px; }.hmc-all-row header span,.hmc-all-row header small { color:#59677a; }
+.hmc-all-qty { display:grid; grid-template-columns:auto minmax(130px,1fr); gap:4px 10px; align-items:end; }.hmc-all-qty label { display:grid; gap:3px; }.hmc-all-qty b { grid-column:2; color:#087f5b; }
+.hmc-all-row.is-error { border-color:#dc3545; }.hmc-all-row.is-error .hmc-all-qty b,.hmc-all-error { color:#b42318; }
+.hmc-all-defect-toggle { border:1px solid #9aa8ba; border-radius:10px; background:#fff; }.hmc-all-defect { grid-column:1/-1; display:flex; gap:10px; }.hmc-all-defect[hidden]{display:none}.hmc-all-defect label{display:grid;flex:1;gap:3px}
+.hmc-all-sheet footer { position:sticky; bottom:-16px; display:flex; justify-content:flex-end; gap:10px; margin:14px -16px -16px; padding:12px 16px; background:#fff; border-radius:0 0 18px 18px; box-shadow:0 -8px 20px rgba(15,23,42,.08); }.hmc-all-sheet footer button{min-height:48px}
+.hmc-all-confirm p,.hmc-more-orders article { display:grid; grid-template-columns:1fr auto auto; gap:8px; align-items:center; padding:12px; border-bottom:1px solid #e4e9f0; }.hmc-all-confirm p b{font-size:20px;color:#087f5b}
+.hmc-more-orders article div { grid-column:1/-1; display:flex; gap:8px; }.hmc-more-orders article div button{flex:1}
+@media (max-width: 520px) { .hmc-all-orders-overlay{padding:0}.hmc-all-sheet{min-height:100vh;border-radius:0;padding:12px}.hmc-all-row{grid-template-columns:1fr}.hmc-all-qty{grid-template-columns:1fr 1fr}.hmc-all-defect-toggle{width:100%}.hmc-all-sheet footer{margin-left:-12px;margin-right:-12px}.hmc-all-confirm p{grid-template-columns:1fr auto}.hmc-all-confirm p span{grid-column:1}.hmc-all-operator{grid-template-columns:1fr}.hmc-more-orders article{grid-template-columns:1fr auto}.hmc-more-orders article small{grid-column:1/-1} }
+@media (max-width:520px){.machine-tile-actions .hmc-order-start,.machine-tile-actions .hmc-all-orders-open,.machine-tile-actions .hmc-order-stop,.machine-tile-actions .hmc-order-finish{flex-basis:0;min-width:0;padding:6px 5px;font-size:14px;white-space:nowrap}.machine-tile-actions .hmc-all-orders-open{flex-grow:2}.machine-tile-actions .hmc-order-start,.machine-tile-actions .hmc-order-stop,.machine-tile-actions .hmc-order-finish{flex-grow:1}}
 .report-section .radio-card[hidden] { display: none !important; }
 
 /* 卡片完工是獨立、精簡畫面；表單節點本身沿用，確保仍走同一套 submit / station preview / poll。 */
