@@ -12423,9 +12423,10 @@ function machtileRebindOpenReportAfterProcessRecovery() {
   if (!machtileReportSheetOpenToken || !selectedOrder) return;
   const rebound = machtileLatheStepOrder(selectedOrder.id, selectedOrder.machine);
   const opened = String(selectedOrder.processId || "");
-  // 重讀後這一道已不在這台（兩份清單都沒有）也要擋；自己剛關站成功的那一道除外。
+  // 重讀後這一道已不在這台也要擋；自己剛關站成功的那一道除外。只看剛重讀成功的工序清單：
+  // 重試不會重讀 state.workOrders，拿舊快照判斷會漏掉「期間被換到別台」。
   const gone = !rebound && machtileStepListAffectedMachine(selectedOrder.machine) && !machtileOwnCloseApplied(selectedOrder)
-    && ![...(state.assignedCardOrders || []), ...(state.workOrders || [])].some((order) => String(order?.processId || "") === opened
+    && !(state.assignedCardOrders || []).some((order) => String(order?.processId || "") === opened
       && String(order?.machine || "").trim().toUpperCase() === String(selectedOrder.machine || "").trim().toUpperCase() && order?.offStation !== true);
   if (!gone && (!rebound || String(rebound.processId || "") === opened)) { machtileUpdateReportStepListWarning(); return; }
   // 視窗內可能已有「機台總數」。換道後若沒有同時重讀已報數、上限與 Factory

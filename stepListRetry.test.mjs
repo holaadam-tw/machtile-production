@@ -140,7 +140,7 @@ test("department clear cancels the card process retry", () => {
   assert.match(declaration("machtileClearDepartmentData"), /machtileCancelCardProcessRetry\(\)/);
 });
 
-test("recovery: opened step gone from both lists blocks; still listed, own close, or unaffected machine does not", () => {
+test("recovery: opened step gone from the fresh list blocks even if the old snapshot still has it; still listed, own close, or unaffected machine does not", () => {
   const run = ({ machine = "A01", assigned = [], orders = [], ownClose = false }) => {
     const context = {
       machtileReportSheetOpenToken: "sheet", machtileReportStaleProcessId: "", machtileReportStaleUnread: true,
@@ -156,7 +156,9 @@ test("recovery: opened step gone from both lists blocks; still listed, own close
   assert.equal(run({ machine: "B03" }), "p3");
   assert.equal(run({ assigned: [{ processId: "p3", machine: "A02" }] }), "p3");
   assert.equal(run({ assigned: [{ processId: "p3", machine: "A01", offStation: true }] }), "p3");
-  assert.equal(run({ orders: [{ processId: "p3", machine: "A01" }] }), "");
+  assert.equal(run({ orders: [{ processId: "p3", machine: "A01" }] }), "p3");
+  assert.equal(run({ assigned: [{ processId: "p3", machine: "A02" }], orders: [{ processId: "p3", machine: "A01" }] }), "p3");
+  assert.equal(run({ assigned: [{ processId: "p3", machine: "A01" }] }), "");
   assert.equal(run({ ownClose: true }), "");
   assert.equal(run({ machine: "C01" }), "");
 });
