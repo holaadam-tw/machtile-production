@@ -12422,16 +12422,10 @@ function machtileRebindOpenReportAfterProcessRecovery() {
   if (!machtileReportSheetOpenToken || !selectedOrder) return;
   const rebound = machtileLatheStepOrder(selectedOrder.id, selectedOrder.machine);
   if (!rebound || rebound.processId === selectedOrder.processId) { machtileUpdateReportStepListWarning(); return; }
-  selectedOrder = rebound;
-  machtileReportStaleProcessId = "";
+  // 視窗內可能已有「機台總數」。換道後若沒有同時重讀已報數、上限與 Factory
+  // expected_reported_* 基準，就不可把舊數字靜默綁到新道次；保留舊綁定並擋送出，請使用者重開。
+  machtileReportStaleProcessId = String(selectedOrder.processId || "");
   machtileReportStaleUnread = false;
-  if (machtileStickyPickEnabled(rebound.machine) && machtileCardActiveCore) {
-    machtileStickyReportOpenKey = machtileCardActiveCore.orderKey(rebound);
-  }
-  if (machtileSingleStationReportState.machineCode === String(rebound.machine || "").trim().toUpperCase()) {
-    machtileSingleStationReportState.processId = rebound.processId;
-    machtileSingleStationReportState.order = rebound;
-  }
   machtileUpdateReportStepListWarning();
 }
 async function machtileRetryAssignedCardProcesses() {

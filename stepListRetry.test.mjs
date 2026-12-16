@@ -82,7 +82,7 @@ test("warning and cloud-only gate apply only to affected machines", () => {
   assert.equal(context.blocked("A01", "workStart"), false);
 });
 
-test("recovery rebinds the open report without replacing form values", () => {
+test("recovery that finds a changed step keeps the old binding and blocks submit", () => {
   const input = { value: "77" };
   const rebound = { processId: "p5", stationStep: 5, machine: "A01" };
   const context = {
@@ -97,7 +97,9 @@ test("recovery rebinds the open report without replacing form values", () => {
   };
   vm.runInNewContext(`${declaration("machtileRebindOpenReportAfterProcessRecovery")}; this.run=machtileRebindOpenReportAfterProcessRecovery;`, context);
   context.run();
-  assert.equal(context.selectedOrder.processId, "p5");
-  assert.equal(context.machtileSingleStationReportState.processId, "p5");
+  assert.equal(context.selectedOrder.processId, "p3");
+  assert.equal(context.machtileSingleStationReportState.processId, "p3");
+  assert.equal(context.machtileReportStaleProcessId, "p3");
+  assert.equal(context.machtileReportStaleUnread, false);
   assert.equal(input.value, "77");
 });

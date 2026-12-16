@@ -11,3 +11,9 @@ function run(assigned, error, works = []) {
 test("讀取失敗：保留原道次、不擋", () => { const r = run(null, "工序清單讀取失敗", [{ id: "WO1", processId: "P3" }]); assert.equal(r.kept.processId, "P5"); assert.equal(r.msg, ""); });
 test("確定讀到、這一道不在：照樣擋", () => { assert.equal(run([{ id: "WO1", processId: "P3" }], "").msg, "report_bound_step_gone"); });
 test("確定讀到、這一道還在：不擋", () => { const r = run([{ id: "WO1", processId: "P5" }], ""); assert.equal(r.msg, ""); assert.equal(r.kept.processId, "P5"); });
+test("恢復後發現換道：保留舊綁定並擋送出，要求重開視窗", () => {
+  const body = pick("machtileRebindOpenReportAfterProcessRecovery");
+  assert.doesNotMatch(body, /selectedOrder\s*=\s*rebound/);
+  assert.match(body, /machtileReportStaleProcessId\s*=\s*String\(selectedOrder\.processId/);
+  assert.match(pick("machtileReportStaleMessage"), /report_bound_step_gone/);
+});
