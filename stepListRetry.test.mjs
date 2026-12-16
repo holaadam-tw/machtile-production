@@ -183,7 +183,7 @@ test("closing the sheet keeps an unconfirmed final report (no new uuid), but sti
 });
 
 test("picking another card clears every batch input of the previous order; opening or closing the sheet resets the unread flag", () => {
-  assert.match(declaration("machtileSetCardPick"), /good: "", legacyGood: null, bad: "", selected: false, finished: false, failReasonCode: "", reportNote: "", result: null/);
+  assert.match(declaration("machtileSetCardPick"), /good: "", legacyGood: null, bad: "", defectOpen: false, selected: false, finished: false, failReasonCode: "", reportNote: "", result: null/);
   for (const head of ["function openReport(", "function closeReport("]) {
     const start = source.indexOf(head);
     assert.match(source.slice(start, source.indexOf("\n}", start)), /machtileReportStaleUnread = false;/);

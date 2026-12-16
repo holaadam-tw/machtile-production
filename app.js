@@ -13392,7 +13392,7 @@ function machtileSetCardPick(machineName, key) {
     if (key && !chosen) { showToast(machtileTranslate("sticky_pick_missing"), "error"); return; }
     machtileStickyPickSetOrder(name, chosen);
     const row = machtileBatchState.submitting ? null : machtileBatchState.rows.get(String(machine?.code || name).toUpperCase());
-    if (row) Object.assign(row, { processId: "", current: "", good: "", legacyGood: null, bad: "", selected: false, finished: false, failReasonCode: "", reportNote: "", result: null });   // 批次頁跟著卡片選的這張；原本填的是別張的數字，不沿用
+    if (row) Object.assign(row, { processId: "", current: "", good: "", legacyGood: null, bad: "", defectOpen: false, selected: false, finished: false, failReasonCode: "", reportNote: "", result: null });   // 批次頁跟著卡片選的這張；原本填的是別張的數字，不沿用
   } else if (key) machtileCardPickState.overrideByMachine.set(name, String(key));
   else machtileCardPickState.overrideByMachine.delete(name);
   try { deriveMachines(); renderWorkOrders(); } catch (error) { console.warn("card pick re-render failed", error); }
