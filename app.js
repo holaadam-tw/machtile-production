@@ -13392,7 +13392,7 @@ function machtileSetCardPick(machineName, key) {
     if (key && !chosen) { showToast(machtileTranslate("sticky_pick_missing"), "error"); return; }
     machtileStickyPickSetOrder(name, chosen);
     const row = machtileBatchState.submitting ? null : machtileBatchState.rows.get(String(machine?.code || name).toUpperCase());
-    if (row) Object.assign(row, { processId: "", current: "", legacyGood: null });   // 批次頁跟著卡片選的這張；原本填的是別張的數字，不沿用
+    if (row) Object.assign(row, { processId: "", current: "", good: "", legacyGood: null, bad: "", selected: false, finished: false, failReasonCode: "", reportNote: "", result: null });   // 批次頁跟著卡片選的這張；原本填的是別張的數字，不沿用
   } else if (key) machtileCardPickState.overrideByMachine.set(name, String(key));
   else machtileCardPickState.overrideByMachine.delete(name);
   try { deriveMachines(); renderWorkOrders(); } catch (error) { console.warn("card pick re-render failed", error); }
@@ -28166,6 +28166,7 @@ function openReport(orderId, options = {}) {
   machtileCloseOutsourceReceiptDialogForSheet(machtileReportSheetOpenToken);
   machtileReportSheetOpenToken = `${Date.now().toString(36)}-${++machtileReportSheetOpenSeq}`;
   machtileReportStaleProcessId = "";
+  machtileReportStaleUnread = false;
   machtileRestoreReportForm();
   $("#finishSheet")?.classList.remove("is-open");
   $("#finishSheet")?.setAttribute("aria-hidden", "true");
@@ -28283,6 +28284,7 @@ function closeReport() {
   machtileReportSheetOpenToken = "";
   machtileCloseOutsourceReceiptDialogForSheet(closingSheetToken);   // 報工畫面關掉，收貨框一起關＝取消、不送
   machtileReportStaleProcessId = "";
+  machtileReportStaleUnread = false;
   const returnDetailOrderId = activeReportReturnDetailOrderId;
   machtileRestoreReportForm();
   $("#finishSheet")?.classList.remove("is-open");
@@ -31822,6 +31824,7 @@ function machtileReleaseClosedSinglePreview(code) {
   if (machtileReportSheetOpenToken && machtileSingleStationReportState.machineCode === code) return;
   const flow = machtileStationReportState(machtileBatchRow(code));
   if (!flow.singleReport || !["previewed", "blocked"].includes(flow.phase)) return;
+  if (machtileSimpleReportFinalUncertain(flow, flow.result ? machtileStationReportResultCard(flow.result) : null)) return;   // 正式送出、結果不明：關窗也要留著原編號，重開先查那一筆，不可換新編號再送
   Object.assign(flow, { phase: "idle", result: null, preview: null, args: null, error: "", receiptCancelled: false });
 }
 

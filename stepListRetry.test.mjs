@@ -162,3 +162,30 @@ test("recovery: opened step gone from the fresh list blocks even if the old snap
   assert.equal(run({ ownClose: true }), "");
   assert.equal(run({ machine: "C01" }), "");
 });
+
+test("closing the sheet keeps an unconfirmed final report (no new uuid), but still clears previews and known rejections", () => {
+  const run = (flow, kind = null) => {
+    const context = {
+      flow: { singleReport: true, phase: "blocked", preview: null, result: kind ? { kind } : null, error: "x", ...flow },
+      machtileReportSheetOpenToken: "", machtileSingleStationReportState: { machineCode: "" },
+      machtileStickyPickEnabled: () => true, machtileBatchRow: () => ({}), machtileStationReportFlowBusy: () => false,
+      machtileStationReportResultCard: (row) => ({ kind: row.kind }),
+    };
+    context.machtileStationReportState = () => context.flow;
+    vm.runInNewContext(`${declaration("machtileSimpleReportFinalUncertain")}; ${declaration("machtileReleaseClosedSinglePreview")}; machtileReleaseClosedSinglePreview("B03");`, context);
+    return context.flow.args?.p_command_uuid || "";
+  };
+  assert.equal(run({ args: { p_preview: false, p_command_uuid: "u1" } }), "u1");
+  assert.equal(run({ args: { p_preview: false, p_command_uuid: "u1" } }, "applied"), "u1");
+  assert.equal(run({ args: { p_preview: false, p_command_uuid: "u1" } }, "hard"), "");
+  assert.equal(run({ args: { p_preview: true, p_command_uuid: "u1" } }), "");
+  assert.equal(run({ phase: "previewed", args: { p_preview: true, p_command_uuid: "u1" } }), "");
+});
+
+test("picking another card clears every batch input of the previous order; opening or closing the sheet resets the unread flag", () => {
+  assert.match(declaration("machtileSetCardPick"), /good: "", legacyGood: null, bad: "", selected: false, finished: false, failReasonCode: "", reportNote: "", result: null/);
+  for (const head of ["function openReport(", "function closeReport("]) {
+    const start = source.indexOf(head);
+    assert.match(source.slice(start, source.indexOf("\n}", start)), /machtileReportStaleUnread = false;/);
+  }
+});
