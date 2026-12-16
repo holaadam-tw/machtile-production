@@ -167,24 +167,9 @@
       message: message(info), raw: text(row.message) };
   }
 
-  // B 機退回洞（config.fieldReportBlockedMachines）：名單內機台的午報／完工一律不可走舊路 field_report_upsert
-  // （只進雲端、不進舊 MES），不管 APP 名單或工廠開關哪一邊被拿掉。名單外機台＝行為不變。
-  function fieldReportBlocked(config, machineCode, reportType, { source = "" } = {}) {
-    const blocked = Array.isArray(config?.fieldReportBlockedMachines) ? config.fieldReportBlockedMachines.map((item) => text(item).toUpperCase()) : [];
-    return source === "supabase" && ["noon", "finish"].includes(text(reportType)) && blocked.includes(text(machineCode).toUpperCase());
-  }
-
-  // 名單內、但 APP 智慧報工名單沒有這台（例：12/21 前的 B01／B02）→ 卡片不放報工／完工鍵。
-  function fieldReportNotOpen(config, machineCode, { source = "" } = {}) {
-    if (!fieldReportBlocked(config, machineCode, "noon", { source })) return false;
-    const allowed = Array.isArray(config.stationReportMachines) ? config.stationReportMachines.map((item) => text(item).toUpperCase()) : [];
-    return config.enableStationReport !== true || !(allowed.includes(text(machineCode).toUpperCase()) || allowed.includes("*"));
-  }
-
   // REPORT #9：A/B 機台已開智慧報工（APP allowlist + Factory 同步設定都開）時，
   // 單台報工表單的「午報／完工」不可再退回直接寫 production_reports（那筆只進雲端、不會進舊 MES）。
   function legacyReportBlocked(config, machineCode, reportType, { source = "", settingsLoaded = false, smartReportEnabled = false } = {}) {
-    if (fieldReportBlocked(config, machineCode, reportType, { source })) return true;
     if (config?.hideLegacyReportForStationMachines !== true || config?.enableStationReport !== true) return false;
     if (source !== "supabase" || settingsLoaded !== true || smartReportEnabled !== true) return false;
     const code = text(machineCode).toUpperCase();
@@ -196,6 +181,6 @@
   return Object.freeze({
     CODES, NOTIFY_RPC, LIST_RPC, RESOLVE_RPC, BOARD_ROLES,
     hintEnabled, notifyEnabled, boardAllowed, blockInfo, message, buildNotifyPayload,
-    notifyResultKey, notifyErrorKey, boardLine, fieldReportBlocked, fieldReportNotOpen, legacyReportBlocked,
+    notifyResultKey, notifyErrorKey, boardLine, legacyReportBlocked,
   });
 });

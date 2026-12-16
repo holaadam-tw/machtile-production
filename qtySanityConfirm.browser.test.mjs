@@ -125,43 +125,6 @@ check((await run(() => {
     acks: machtileQtySanityAcks(state.workOrders[0], row.good, row.bad), clientGuardSnapshot: null };
   return form.acks.join(",");
 })) === "EXCEEDS_ORDER_QTY", "ack list is exactly EXCEEDS_ORDER_QTY (other ack codes untouched)");
-
-// Acknowledgements are scoped to the work order, process, and current Taipei day.
-const rollover = await run(() => {
-  const order = state.workOrders[0];
-  const original = { id: order.id, processId: order.processId };
-  const realFactoryDateIso = machtileFactoryDateIso;
-  let today = "2026-12-20";
-  machtileFactoryDateIso = () => today;
-  window.__answer = true;
-  window.__prompts = [];
-  const first = machtileConfirmReportQtyJump({ valid: true, delta: 4777 });
-  window.__prompts = [];
-  const sameDay = machtileConfirmReportQtyJump({ valid: true, delta: 4777 });
-  const sameDayPrompts = window.__prompts.length;
-  const sameDayAck = machtileQtySanityAcks(order, 4777).length === 1;
-  today = "2026-12-21";
-  const nextDayAckGone = machtileQtySanityAcks(order, 4777).length === 0;
-  window.__answer = false;
-  window.__prompts = [];
-  let sent = 0;
-  if (machtileConfirmReportQtyJump({ valid: true, delta: 4777 })) sent += 1;
-  const nextDayPrompts = window.__prompts.length;
-  const staleAckCleared = machtileQtySanityAcks(order, 4777).length === 0;
-  window.__answer = true;
-  order.id = `${original.id}-OTHER`;
-  window.__prompts = [];
-  machtileConfirmReportQtyJump({ valid: true, delta: 4777 });
-  const otherOrderPrompts = window.__prompts.length;
-  order.id = original.id;
-  order.processId = original.processId;
-  machtileFactoryDateIso = realFactoryDateIso;
-  return { first, sameDay, sameDayAck, nextDayAckGone, sameDayPrompts, nextDayPrompts, sent, staleAckCleared, otherOrderPrompts };
-});
-check(rollover.first && rollover.sameDay && rollover.sameDayPrompts === 1, "every submission with an outrageous total asks, even the same quantity on the same day");
-check(rollover.nextDayPrompts === 1 && rollover.sent === 0 && rollover.staleAckCleared, "next Taipei day asks again, sends zero when declined, and clears stale ack");
-check(rollover.sameDayAck && rollover.nextDayAckGone, "yesterday's confirmation is not attached to today's request");
-check(rollover.otherOrderPrompts === 1, "different work order with same process and quantity asks again");
 const vi = await run(() => { localStorage.setItem("machtile.language", "vi"); return machtileTranslate("report_qty_sanity_confirm", { total: 562, after: 4777 }); });
 check(typeof vi === "string" && vi.length > 0 && vi.includes("562") && vi.includes("4777"), "key resolves with both quantities");
 const src = await run(async () => (await (await fetch("./app.js")).text()));

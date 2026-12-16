@@ -108,60 +108,6 @@
     return { order: chosen.order, latest: chosen.latest, basis, ranked, others: ranked.length - 1, autoKey };
   }
 
-  // 手動選的那張（平板記住的 { orderNo, step, processId, notStep }）在不在這台的在站清單裡。
-  // 單號＋道次都要對；同一張單換了道次、完工離站、不在清單 → null（呼叫端要請人重選，不可以自己換成別張）。
-  // step 空白＝剛接下的單（還不知道道次）：同單號、且不是剛關掉的那一道（notStep）；剛好只剩一道才算。
-  function resolveStickyPick(orders, pin) {
-    const orderNo = String(pin?.orderNo || "");
-    if (!orderNo) return null;
-    const stepOf = (value) => { const n = Number(value); return Number.isFinite(n) && n > 0 ? n : null; };
-    const want = stepOf(pin.step);
-    const not = stepOf(pin.notStep);
-    const same = (Array.isArray(orders) ? orders : []).filter((order) => order && String(order.id || "") === orderNo);
-    if (want === null) {   // 可能是好幾道 → 不自己挑，請人重選
-      const rest = same.filter((order) => not === null || (stepOf(order.stationStep) !== null && stepOf(order.stationStep) !== not));
-      return rest.length === 1 ? rest[0] : null;
-    }
-    const exact = same.filter((order) => stepOf(order.stationStep) === want);
-    const byProcess = pin.processId ? same.find((order) => String(order.processId || "") === String(pin.processId)) : null;
-    if (byProcess && (exact.includes(byProcess) || stepOf(byProcess.stationStep) === null)) return byProcess;
-    return exact[0] || null;
-  }
-
-  // 這張單最近一次「有人在 APP 動過」：報工、開工（含開工指令）。不看舊 MES 結算時間（會常常誤跳）。
-  function touchOf(activity, startedAt) {
-    const report = toMs(activity?.lastReportAt) || 0;
-    const start = Math.max(toMs(activity?.actualStartAt) || 0, toMs(startedAt) || 0);
-    return report >= start ? { ms: report, kind: "report" } : { ms: start, kind: "start" };
-  }
-
-  // 記住的單還算不算數。回傳 null＝算數；否則 { reason, otherKey?, kind? }，呼叫端要請人重選，不可以自動換。
-  //   activity：選單之後，同台別張有新的報工／開工。比「選的當下看到的時間」，不拿平板時鐘跟伺服器時間比；
-  //             pin.own＝選單前這台平板自己送的（資料晚一步才讀回來），不算別人動過。
-  //   queue：生管把別張改排到第一。  day：已換一天。只掛一張時都不問。
-  const OWN_WRITE_MS = 3 * 60 * 1000;
-  function stickyPickExpired(orders, pin, pinnedOrder, { touch, queuedKey = "", today = "", pinDay = "" } = {}) {
-    const list = (Array.isArray(orders) ? orders : []).filter(Boolean);
-    if (!pin || !pinnedOrder || list.length < 2) return null;
-    if (pin.stale?.reason) return pin.stale;
-    const pinnedKey = orderKey(pinnedOrder);
-    const seen = pin.seen || {};
-    let newest = null;
-    list.forEach((order) => {
-      const key = orderKey(order);
-      if (key === pinnedKey) return;
-      const latest = touch(order);
-      const base = Object.prototype.hasOwnProperty.call(seen, key) ? Number(seen[key]) || 0 : Number(pin.at) || 0;
-      if (!latest || latest.ms <= base) return;
-      if ((pin.own?.[key] || []).some((ms) => Math.abs(latest.ms - ms) <= OWN_WRITE_MS)) return;
-      if (!newest || latest.ms > newest.ms) newest = { ...latest, key };
-    });
-    if (newest) return { reason: "activity", otherKey: newest.key, kind: newest.kind };
-    if (queuedKey && queuedKey !== pinnedKey && queuedKey !== (pin.queueKey || "")) return { reason: "queue", otherKey: queuedKey };
-    if (today && pinDay && today !== pinDay) return { reason: "day" };
-    return null;
-  }
-
   // L-113：A01–A05 同一張工單被改設到後面那一道（舊的那道沒關站、仍在佇列①）→ 卡片要顯示後面那一道。
   // 唯一證據＝後一道是在基準道「開工之後」才建立的（改設當下派工橋才建立那一列）。baselineOrder＝照現行規則選出的那道。
   // 任何時間讀不到、或符合的後面道次不是剛好一道 → 回 null（維持現行規則）。
@@ -277,7 +223,7 @@
 
   return {
     SOURCES, SOURCE_LABEL, SOURCE_SHORT, relativeActivityText,
-    orderKey, latestActivity, legacyUpdatedAtFor, rankOrders, reassignedStepOrder, pickActiveOrder, resolveStickyPick, touchOf, stickyPickExpired, moreOrdersLabel, defaultCandidate,
+    orderKey, latestActivity, legacyUpdatedAtFor, rankOrders, reassignedStepOrder, pickActiveOrder, moreOrdersLabel, defaultCandidate,
     isCardCandidate, overQtyInfo, overQtyLabel, overQtyReportWarning,
   };
 });

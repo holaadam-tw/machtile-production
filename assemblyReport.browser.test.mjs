@@ -111,13 +111,11 @@ function fakeFor(st) {
               expected_doc4_fingerprint: "7".repeat(64), receipt_mode: "count", receipt_required_qty: 20, previous_outsource_doc4_numbers: ["D4-77"],
               receipt_steps: [{ index_sn: 2, process_name: "電鍍", vendor_name: "甲電鍍", unconfirmed_qty: 20 }] } }]);
         }
-        const overOrder = st.overOrder === true && !(b.p_acks || []).includes("EXCEEDS_ORDER_QTY");
-        const soft = overOrder || Number(b.p_fail_qty) >= 2 && !(b.p_acks || []).length;
-        const code = overOrder ? "EXCEEDS_ORDER_QTY" : soft ? "HIGH_FAIL_RATIO" : "";
+        const soft = Number(b.p_fail_qty) >= 2 && !(b.p_acks || []).length;
+        const code = soft ? "HIGH_FAIL_RATIO" : "";
         return json([{ command_uuid: b.p_command_uuid, command_type: "report_preview", status: "previewed",
           preview_result: { status: "previewed", allowed: !soft, hard: false, guard_code: code, available: 999,
-            ...(overOrder ? { order_qty: 1073, done_c: 1073, requested: 1, over_order_qty: 1 } : {}),
-            legacy_snapshot: { report: { guard: { code, hard: false, message: soft ? "needs ack" : "", Details: { available: 999, ...(overOrder ? { order_qty: 1073, done_c: 1073, requested: 1, over_order_qty: 1 } : {}) } } } } } }]);
+            legacy_snapshot: { report: { guard: { code, hard: false, message: soft ? "needs ack" : "", Details: { available: 999 } } } } } }]);
       }
       return json([{ command_uuid: b.p_command_uuid, command_type: "report", status: "applied", good_qty: b.p_good_qty, fail_qty: b.p_fail_qty }]);
     }
@@ -332,23 +330,6 @@ await g1.locator("[data-asm-result].is-ok").waitFor();
 const g1Final = st.reportSubmits.filter((r) => r.p_expected_order_no === "WO-G1" && r.p_preview === false).at(-1);
 ok(g1Final.p_good_qty === 20 && g1Final.p_fail_qty === 2 && g1Final.p_fail_reason_code === "尺寸不良", "G01 不良 2 件＋原因 送出");
 ok(JSON.stringify(g1Final.p_acks) === JSON.stringify(["HIGH_FAIL_RATIO"]) && g1Final.p_manufacture_ii_id === "MII-G1", "確認後正式報工帶 p_acks＝HIGH_FAIL_RATIO");
-
-// L-110：組裝共用同一 Factory 代碼契約；數字只顯示 Factory 回覆，改數量會收掉本次確認。
-st.overOrder = true;
-await g1.locator("[data-asm-report]").click();
-await g1.locator("[data-asm-good]").fill("1");
-await g1.locator("[data-asm-submit]").click();
-await g1.locator("[data-asm-ack]").waitFor();
-ok((await g1.locator("[data-asm-ack]").innerText()).includes("超過工單量：工單 1073、已報 1073、這次 1、多 1 件"), "L-110 組裝顯示 Factory 四個數字");
-ok(await g1.locator("[data-asm-ack-confirm]").innerText() === "確認要報" && await g1.locator("[data-asm-ack-cancel]").innerText() === "回去改數量", "L-110 組裝確認／改數量按鍵");
-await page.setViewportSize({ width: 390, height: 844 });
-await g1.locator("[data-asm-ack]").screenshot({ path: path.join(shotDir, "l110-over-order-390.png") });
-await page.setViewportSize({ width: 1024, height: 768 });
-await g1.locator("[data-asm-ack]").screenshot({ path: path.join(shotDir, "l110-over-order-tablet.png") });
-await page.setViewportSize({ width: 1280, height: 900 });
-await g1.locator("[data-asm-good]").fill("2");
-ok(await g1.locator("[data-asm-ack]").count() === 0, "L-110 組裝改數量後必須重新確認");
-st.overOrder = false;
 const g1Upsert = st.upserts.find((u) => u.p_payload?.process_id === id(304));
 ok(g1Upsert?.p_payload.defect_qty === 2 && g1Upsert.p_payload.report_payload.fail_reason_code === "尺寸不良", "App 紀錄不良 2＋原因");
 ok(g1Upsert.p_payload.report_payload.assembly_line === "valve", "G01 App 紀錄帶 assembly_line＝valve");

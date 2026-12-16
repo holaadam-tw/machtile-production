@@ -41,8 +41,6 @@ window.MACHTILE_CONFIG = {
   //   https://dev.machtile.com/
   //   https://holaadam-tw.github.io/machtile-mini-mes/
   fieldReportBaseUrl: "",
-  // 這些機台的「報工／完工」不准走舊路 field_report_upsert；留空＝照舊。
-  fieldReportBlockedMachines: [],
   // Keep true for static hosts without SPA route fallback.
   // QR will use /?route=/m/report&machine=CNC-01 instead of /m/report?machine=CNC-01.
   useQueryRoutesForFieldReports: true,
@@ -88,7 +86,6 @@ window.MACHTILE_CONFIG = {
   pickStartFlowMachines: [],
   // 暫停接回（只收雲端 paused 的工序、出「開工／完工」；不開選工單／接手）。空陣列＝跟以前一樣。
   pausedResumeMachines: [],
-  stickyCardPickMachines: [],
   finishClaimStartComboMachines: [],
   enableShortCompletion: false,
   enableOverPreviousReasonPrompt: false,

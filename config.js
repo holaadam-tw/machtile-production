@@ -80,7 +80,7 @@ window.MACHTILE_CONFIG = {
   // 機台卡片「開工／停工」回寫舊 MES（2026-10-07 第 1 階段）。機台代號陣列，例 ["A04"]；["*"]＝全部。
   // 空＝全部機台關。開之前要先有：machtile-mini-mes 的 station_commands migration 已套正式庫、
   // 工廠套用端（Factory 背景服務）已部署且開關打開。表或 RPC 不存在時按鈕會自動藏起來。
-  stationCommandMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
+  stationCommandMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // station_commands Realtime publication 尚未在正式庫啟用；開啟後仍保留輪詢備援。
   enableStationCommandRealtime: false,
   // 派工池接單：全部車床 A01–A05＋全部加工中心 B01–B07（2026-10-14 owner「池開加工中心」）。
@@ -103,7 +103,7 @@ window.MACHTILE_CONFIG = {
   // 完工防呆（owner 2026-12-02「完工防呆照建議」；closeShortGuardCore.js）：按完工送出時實做＜工單量 →
   // 先問「還差 N 件，確定這台不再做這張單了嗎？還要做請按停工」（改按停工／確定完工）。預設關；關＝零差異。
   enableCloseShortGuard: true,
-  closeShortGuardMachines: ["A05", "B03", "B04", "B05", "B06", "B07"],
+  closeShortGuardMachines: ["A05", "B03", "B04", "B05", "B06"],
   // 標準完工下一步流程：預設關；待 cloud + Factory flags 都驗證後另行開啟。
   enableStandardFinishFlow: true,
   standardFinishFlowMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
@@ -131,9 +131,7 @@ window.MACHTILE_CONFIG = {
   overtimeStartCardEnabled: false,
   pickStartFlowMachines: ["A01", "A02", "A03", "A04", "A05"],
   // 暫停接回（只收雲端 paused 的工序、出「開工／完工」；不開選工單／接手）。空陣列＝跟以前一樣。
-  pausedResumeMachines: ["B03", "B04", "B05", "B06", "B07"],
-  // 手動選的工單（或剛按暫停的那張）重新整理、換人登入後都留在同一張；那張不在了就請人重選，不自動換成別張。A 機不列＝行為不變。
-  stickyCardPickMachines: ["B03", "B04", "B05", "B06", "B07"],
+  pausedResumeMachines: [],
   inspectionLinkBaseUrl: "https://holaadam-tw.github.io/I-Reporter/",
   // Stage-2 智慧報工獨立開關；預設關，關時批次報工沿用既有流程且不讀雲端防呆設定。
   enableStationReport: true,
@@ -146,9 +144,6 @@ window.MACHTILE_CONFIG = {
   // 只列新接手機台；A/B 其他機台留空＝行為完全不變。
   ownMachineBaselineGuardMachines: ["B07"],
   stationReportMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
-  // 這些機台的「報工／完工」不准走舊路 field_report_upsert（只進雲端、不進舊 MES）。APP 名單或工廠開關任一邊拿掉時也照擋。
-  // B01／B02 2026-12-21 起開放（報工＋完工關站五份名單一起加；工廠與雲端名單要先開）。這一行是防護、不要拿掉。A 機不列＝行為不變。
-  fieldReportBlockedMachines: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 組裝站平板報工（owner 2026-10-31）：依客戶開。旗標仍關；開的時候只有這些租戶（大正正式）看得到。
   assemblyReportEnabled: true,
   assemblyReportTenants: ["a5b73213-3b81-43cf-9e88-dfaa7d3fcd1f"],

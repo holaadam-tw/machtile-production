@@ -842,47 +842,6 @@ async function fillStopDialog(page, good, fail) {
 }
 const legacyStopSubmits = (be) => be.submits.filter((b) => b.p_command_type === "stop");
 
-console.log("\n== L-110 r2：停工超量＋不良偏多，逐次保留 ack（390／平板） ==");
-{
-  const be = makeBackend(); be.mode = "code:EXCEEDS_ORDER_QTY";
-  const { context, page, errors } = await stopDialogPage(be, { qtyCompleted: 1073 });
-  await openStopDialog(page); await fillStopDialog(page, 1084, 11);
-  const ts = takeoverSheet(page);
-  await ts.locator("[data-takeover-fail-reason]").selectOption({ index: 1 });
-  await ts.locator("[data-takeover-stop-confirm]").click();
-  await ts.locator("[data-takeover-dup-confirm]").waitFor({ timeout: 15000 });
-  const copy = (await ts.locator("[data-takeover-dup]").innerText()).trim();
-  ok(copy.includes("超過工單") && copy.includes("數量沒錯"), "超量顯示白話原因與確認指示", copy);
-  ok((await ts.locator("[data-takeover-dup-confirm]").innerText()).trim() === "數量沒錯，確認停工" && (await ts.locator("[data-takeover-dup-edit]").innerText()).trim() === "回去改數量", "顯示指定兩顆按鈕");
-  ok(await ts.locator("[data-takeover-good]").getAttribute("readonly") !== null, "確認階段數量鎖住");
-  await page.screenshot({ path: path.join(outDir, "L110-r2-stop-over-390.png"), fullPage: true });
-  await page.setViewportSize({ width: 800, height: 900 });
-  await page.screenshot({ path: path.join(outDir, "L110-r2-stop-over-tablet.png"), fullPage: true });
-  be.mode = "code:HIGH_FAIL_RATIO"; await ts.locator("[data-takeover-dup-confirm]").click();
-  await page.waitForFunction(() => document.getElementById("machtileTakeoverSheet")?._state?.confirmAcks?.length === 2, null, { timeout: 15000 });
-  ok(JSON.stringify(be.stopReportSubmits.at(-1)?.p_acks) === JSON.stringify(["EXCEEDS_ORDER_QTY"]), "第二次送出保留超量 ack", JSON.stringify(be.stopReportSubmits));
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: path.join(outDir, "L110-r2-stop-multi-390.png"), fullPage: true });
-  await page.setViewportSize({ width: 800, height: 900 });
-  await page.screenshot({ path: path.join(outDir, "L110-r2-stop-multi-tablet.png"), fullPage: true });
-  be.mode = "applied"; await ts.locator("[data-takeover-dup-confirm]").click();
-  await page.waitForFunction(() => !document.getElementById("machtileTakeoverSheet"), null, { timeout: 15000 });
-  ok(JSON.stringify(be.stopReportSubmits.at(-1)?.p_acks) === JSON.stringify(["EXCEEDS_ORDER_QTY", "HIGH_FAIL_RATIO"]), "最後送出帶這次＋先前確認碼", JSON.stringify(be.stopReportSubmits.at(-1)));
-  ok(realErrors(errors).length === 0, "停工多提醒沒有 JS 錯誤", realErrors(errors).join(" | "));
-  await context.close();
-}
-
-console.log("\n== L-110 r2：硬擋不可確認 ==");
-{
-  const be = makeBackend(); be.mode = "code:QTY_EXCEEDS_AVAILABLE";
-  const { context, page } = await stopDialogPage(be);
-  await openStopDialog(page); await fillStopDialog(page, 7, 0);
-  await takeoverSheet(page).locator("[data-takeover-stop-confirm]").click();
-  await page.waitForSelector('#machtileTakeoverSheet[data-takeover-rejected="QTY_EXCEEDS_AVAILABLE"]', { timeout: 15000 });
-  ok(await takeoverSheet(page).locator("[data-takeover-dup-confirm]").count() === 0, "硬擋沒有確認照送按鈕");
-  await context.close();
-}
-
 console.log("\n== 390px：停工對話框——總數 140／已報 94 → 送出 good=46 ==");
 {
   const be = makeBackend();

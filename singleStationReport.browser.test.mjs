@@ -60,11 +60,6 @@ let reportProgressFails = false;
 let freshReadEnabled = false;
 let outsourceReceiptEnabled = false;
 let outsourceReceiptRequired = false;
-// Real Factory keeps asking until the receipt is carried; the one-shot flag above answers only once.
-let outsourceReceiptSticky = false;
-// Receipt preview accepted but no terminal answer yet (tablet/Factory timeout); retry must reuse its uuid.
-let receiptPreviewNoAnswer = false;
-let finalBaselineOnce = false;
 let outsourceReceiptContract = "material_confirm";
 let receiptFingerprint = "a".repeat(64);
 let finalStaleOnce = false;
@@ -106,13 +101,7 @@ await context.route("**/*", async route => {
       // StationReportPreview.cs Preview() :61-79 returns Status=previewed (never rejected) with
       // SerializePreviewResult :126-178 → allowed:false, hard:true, guard_code, receipt fields at top level;
       // StationCommandSources.cs :155-176 writes it back with p_reject_code=null, p_legacy_snapshot=null.
-      if (reconciledCommand?.status === "pending" && reconciledCommand.command_uuid === body.p_command_uuid) reconciledCommand = null; // same uuid retried: now answered
-      if (body.p_preview && receiptPreviewNoAnswer && body.p_previous_outsource_receipt_qty != null) {
-        receiptPreviewNoAnswer = false;
-        reconciledCommand = { command_uuid: body.p_command_uuid, command_type: "report_preview", status: "pending" };
-        return json(reconciledCommand);
-      }
-      if (body.p_preview && (outsourceReceiptRequired || outsourceReceiptSticky) && body.p_previous_outsource_receipt_qty == null) {
+      if (body.p_preview && outsourceReceiptRequired && body.p_previous_outsource_receipt_qty == null) {
         outsourceReceiptRequired = false;
         const guardCode = "PREV_OUTSOURCE_RECEIPT_REQUIRED";
         return json({ command_uuid: body.p_command_uuid, command_type: "report_preview", status: "previewed",
@@ -129,10 +118,6 @@ await context.route("**/*", async route => {
       // REAL Factory final reject shapes: StationReportApplier.cs :90-92 (Validate → WithSnapshot :276-301 merges
       // failure_detail from StationReportOutsourceReceipt.cs :56-67) and :119-121 (in-transaction STALE, no detail);
       // StationCommandSources.cs :159-161 stores legacy_snapshot={report, guard}, :163-176 preview_result=null.
-      if (!body.p_preview && finalBaselineOnce) {
-        finalBaselineOnce = false;
-        return json({ command_uuid: body.p_command_uuid, command_type: "report", status: "rejected", reject_code: "REPORTED_BASELINE_CHANGED", reject_message: null, legacy_snapshot: null, preview_result: null });
-      }
       if (!body.p_preview && finalStaleOnce && body.p_previous_outsource_receipt_qty != null) {
         finalStaleOnce = false;
         receiptFingerprint = "e".repeat(64);
@@ -154,11 +139,9 @@ await context.route("**/*", async route => {
       }
       if (body.p_preview && previewSoftCode) {
         const missingDoc4 = previewSoftCode === "PREV_OUTSOURCE_DOC_MISSING_DEFER";
-        const overOrder = previewSoftCode === "EXCEEDS_ORDER_QTY";
-        const guard = { code: previewSoftCode, hard: false, message: missingDoc4 ? "上一道委外完全沒有委外單" : overOrder ? "本次報完會超過工單需求量" : "同料號已有較新工單", Details: { ...previewResult.legacy_snapshot.report.guard.Details, previous_step_name: missingDoc4 ? "協力研磨" : "車床", previous_vendor_name: missingDoc4 ? "大同研磨" : "", ...(overOrder ? { order_qty: 1073, done_c: 1073, requested: 1, over_order_qty: 1 } : {}) } };
+        const guard = { code: previewSoftCode, hard: false, message: missingDoc4 ? "上一道委外完全沒有委外單" : "同料號已有較新工單", Details: { ...previewResult.legacy_snapshot.report.guard.Details, previous_step_name: missingDoc4 ? "協力研磨" : "車床", previous_vendor_name: missingDoc4 ? "大同研磨" : "" } };
         return json({ command_uuid: body.p_command_uuid, command_type: "report_preview", status: "previewed", reject_code: null, reject_message: null, legacy_snapshot: null,
           preview_result: { ...previewResult, command_uuid: body.p_command_uuid, allowed: false, hard: false, guard_code: previewSoftCode, message: guard.message,
-            ...(overOrder ? { order_qty: 1073, done_c: 1073, requested: 1, over_order_qty: 1 } : {}),
             previous_step_name: missingDoc4 ? "協力研磨" : previewResult.previous_step_name, previous_outsource_vendor_name: missingDoc4 ? "大同研磨" : null,
             legacy_snapshot: { report: { guard } } } });
       }
@@ -946,22 +929,23 @@ outsourceReceiptEnabled = true; outsourceReceiptRequired = true; receiptFingerpr
 const receiptDialog = await openReceiptPage();
 const receiptCallsBefore = calls.commands.length;
 const receiptReportsBefore = calls.reports.length;
-await receiptDialog.locator("#reportForm .submit-report").click();
+await receiptDialog.locator('[data-station-report-preview="A04"]').click();
 await receiptDialog.waitForSelector("#machtileOutsourceReceiptDialog", { timeout: 5000 }).catch(() => null);
 assert.equal(await receiptDialog.locator("#machtileOutsourceReceiptDialog").count(), 1,
   `receipt dialog missing; calls=${JSON.stringify(calls.commands.slice(receiptCallsBefore))}; errors=${JSON.stringify(errors)}; panel=${await receiptDialog.locator("#singleStationReportPanel").innerText()}`);
 assert.equal(calls.commands[receiptCallsBefore].p_previous_outsource_receipt_qty, null, "first preview sends receipt qty NULL");
 assert.equal(calls.commands[receiptCallsBefore].p_expected_doc4_fingerprint, null, "first preview sends fingerprint NULL");
-assert.match(await receiptDialog.locator("#outsourceReceiptTitle").innerText(), /上一道『素材外包（路線甲廠）』的素材 12 件收到了嗎？/);
+assert.match(await receiptDialog.locator("#outsourceReceiptTitle").innerText(), /上一道『素材外包（路線甲廠）』的素材收到了嗎？/);
 assert.equal(await receiptDialog.locator("[data-outsource-receipt-qty]").count(), 0, "material confirmation has no quantity input");
 assert.match(await receiptDialog.locator(".outsource-receipt-doc4").innerText(), /D4-20261031-01/, "doc4 numbers come from previous_outsource_doc4_numbers");
 await receiptDialog.locator("[data-outsource-receipt-confirm]").click();
-// 2026-12-15 owner：「收到了」＝收貨＋報工一次送出，不再停在「長按確認」。
-await receiptDialog.waitForFunction(() => document.querySelector("#stationReportBackgroundStatus")?.textContent.includes("工廠已完成寫入"), null, { timeout: 5000 });
+await receiptDialog.waitForFunction(() => document.querySelector('[data-station-report-confirm="A04"]'));
 assert.equal(calls.commands[receiptCallsBefore + 1].p_preview, true);
 assert.equal(calls.commands[receiptCallsBefore + 1].p_previous_outsource_receipt_qty, 12, "material confirmation submits required qty exactly");
 assert.equal(calls.commands[receiptCallsBefore + 1].p_expected_doc4_fingerprint, "a".repeat(64), "fingerprint is returned verbatim");
 assert.notEqual(calls.commands[receiptCallsBefore + 1].p_command_uuid, calls.commands[receiptCallsBefore].p_command_uuid);
+await holdConfirm(receiptDialog);
+await receiptDialog.waitForFunction(() => document.querySelector("#stationReportBackgroundStatus")?.textContent.includes("工廠已完成寫入"), null, { timeout: 5000 });
 const receiptFinals = calls.commands.slice(receiptCallsBefore).filter(command => !command.p_preview);
 assert.equal(receiptFinals.length, 1, "exactly one final command");
 assert.equal(receiptFinals[0].p_previous_outsource_receipt_qty, 12, "final carries the confirmed receipt qty");
@@ -977,10 +961,11 @@ outsourceReceiptRequired = true; receiptFingerprint = "a".repeat(64); finalStale
 const stale = await openReceiptPage();
 const staleBefore = calls.commands.length;
 const staleReportsBefore = calls.reports.length;
-await stale.locator("#reportForm .submit-report").click();
+await stale.locator('[data-station-report-preview="A04"]').click();
 await stale.waitForSelector("#machtileOutsourceReceiptDialog", { timeout: 5000 });
 await stale.locator("[data-outsource-receipt-confirm]").click();
-await stale.waitForSelector("#machtileOutsourceReceiptDialog", { state: "detached", timeout: 5000 });
+await stale.waitForFunction(() => document.querySelector('[data-station-report-confirm="A04"]'));
+await holdConfirm(stale);
 await stale.waitForSelector("#machtileOutsourceReceiptDialog", { timeout: 5000 });
 const staleSent = calls.commands.slice(staleBefore);
 assert.equal(staleSent.length, 4, `preview, receipt preview, stale final, fresh preview: ${JSON.stringify(staleSent.map(c => [c.p_preview, c.p_previous_outsource_receipt_qty]))}`);
@@ -1262,7 +1247,7 @@ const rc = await openOperatorPage();
 const rcBefore = calls.commands.length;
 await rc.locator("#reportForm .submit-report").click();
 await rc.waitForSelector("#machtileOutsourceReceiptDialog", { timeout: 5000 });
-assert.match(await rc.locator("#outsourceReceiptTitle").innerText(), /上一道『素材外包（路線甲廠）』的素材 12 件收到了嗎？/);
+assert.match(await rc.locator("#outsourceReceiptTitle").innerText(), /上一道『素材外包（路線甲廠）』的素材收到了嗎？/);
 await rc.screenshot({ path: path.join(implShots, "03-operator-receipt-dialog.png") });
 await rc.locator("[data-outsource-receipt-cancel]").click();
 await rc.waitForFunction(() => document.querySelector('[data-simple-report-status="muted"]'));
@@ -1281,369 +1266,7 @@ assert.deepEqual(rcSent.map(c => [c.p_preview, c.p_previous_outsource_receipt_qt
 assert.equal(rcSent[3].p_expected_doc4_fingerprint, "a".repeat(64));
 assert.equal(await rc.locator("#machtileOutsourceReceiptDialog").count(), 0, "dialog asked only once per press");
 await rc.close();
-outsourceReceiptRequired = false;
-
-// ③b 2026-12-15 owner：打字時不跳框、按「送出報工」才跳、「收到了，送出報工」一次完成收貨＋報工。
-// 旗標照正式設定（背景預覽開、總數語意開）；假後端跟真的 Factory 一樣，沒帶收貨數就一直要求。
-const receiptShots = path.join(shots, "receipt-one-tap");
-await mkdir(receiptShots, { recursive: true });
-outsourceReceiptSticky = true; freshReadEnabled = true; noStartCounter = true;
-const receiptBox = "#machtileOutsourceReceiptDialog";
-const openOneTap = async () => {
-  const p = await openOperatorPage();
-  await p.evaluate(async () => { config.reportTotalSemanticsEnabled = true; config.reportBackgroundPreviewEnabled = true; await machtileRefreshReportTotalState(selectedOrder); });
-  await p.locator("#completedQty").fill("");
-  return p;
-};
-const since = (from) => calls.commands.slice(from).map(c => [c.p_preview, c.p_previous_outsource_receipt_qty]);
-const doneBanner = (p) => p.waitForFunction(() => document.querySelector("#stationReportBackgroundStatus:not([hidden])")?.textContent.includes("工廠已完成寫入"), null, { timeout: 8000 });
-
-const tap = await openOneTap();
-let tapAt = calls.commands.length;
-let tapReports = calls.reports.length;
-await tap.locator("#completedQty").fill("958");
-await tap.waitForTimeout(1600);
-assert.deepEqual(since(tapAt), [[true, null]], "typing: one background preview, no receipt, no final");
-assert.equal(await tap.locator(receiptBox).count(), 0, "(1) typing / background preview never opens the receipt dialog");
-assert.equal(await tap.locator("[data-simple-report-status]").count(), 0, "background receipt answer leaves no red sentence on the form");
-assert.equal(await tap.locator("#reportForm .submit-report").innerText(), "送出報工");
-assert.equal(await tap.locator("#reportForm .submit-report").isEnabled(), true);
-await tap.screenshot({ path: path.join(receiptShots, "01-typed-no-dialog.png") });
-await tap.locator("#reportForm .submit-report").click();
-await tap.waitForSelector(receiptBox, { timeout: 5000 });
-assert.equal(await tap.locator("#outsourceReceiptTitle").innerText(), "上一道『素材外包（路線甲廠）』的素材 12 件收到了嗎？", "(5) quantity = receipt_required_qty");
-assert.equal(await tap.locator("[data-outsource-receipt-confirm]").innerText(), "收到了，送出報工", "(6) button says what it does");
-await tap.screenshot({ path: path.join(receiptShots, "02-dialog-after-submit.png") });
-await tap.locator("[data-outsource-receipt-cancel]").click();
-await tap.waitForFunction(() => document.querySelector('[data-simple-report-status="muted"]'));
-await tap.waitForTimeout(1300);
-assert.deepEqual(since(tapAt), [[true, null], [true, null]], "(4) cancel: previews only, no receipt and no report");
-assert.equal(calls.reports.length, tapReports, "(4) cancel records nothing");
-assert.equal(await tap.locator("#completedQty").inputValue(), "958", "(4) cancel keeps the number");
-assert.equal(await tap.locator("#reportSheet").getAttribute("aria-hidden"), "false", "(4) cancel stays on the form");
-assert.equal(await tap.locator("#stationReportBackgroundStatus:visible").count(), 0, "(4) no sent-looking banner");
-assert.equal(await tap.locator(receiptBox).count(), 0);
-await tap.screenshot({ path: path.join(receiptShots, "03-after-cancel.png") });
-// (3)+(7) 再送 → 一次按完；連點「收到了」＋再按 Enter 送表單也只有一筆正式報工
-tapAt = calls.commands.length;
-await tap.locator("#reportForm .submit-report").click();
-await tap.waitForSelector(receiptBox, { timeout: 5000 });
-await tap.evaluate(() => {
-  const yes = document.querySelector("[data-outsource-receipt-confirm]");
-  yes.click(); yes.click();
-  document.getElementById("reportForm").requestSubmit();
-});
-await doneBanner(tap);
-await tap.screenshot({ path: path.join(receiptShots, "04-one-tap-done.png") });
-await tap.waitForTimeout(1200);
-assert.deepEqual(since(tapAt), [[true, null], [true, 12], [false, 12]], "(3)(7) one tap = receipt + report, exactly one final even when tapped twice");
-const tapFinal = calls.commands.at(-1);
-assert.equal(tapFinal.p_good_qty, 38); assert.equal(tapFinal.p_expected_doc4_fingerprint, "a".repeat(64));
-assert.equal(tapFinal.p_client_guard_snapshot.preview_command_uuid, calls.commands.at(-2).p_command_uuid, "final binds the receipt preview");
-assert.equal(calls.reports.length, tapReports + 1, "App record written once");
-await tap.close();
-
-// (2) 打完馬上按（背景預覽正在路上）：這一下不可被吃掉，仍只按一次就跳框
-for (const wait of [300, 900]) {
-  const quick = await openOneTap();
-  reportProgressDelayMs = 400;
-  await quick.locator("#completedQty").fill("958");
-  await quick.waitForTimeout(wait);
-  tapAt = calls.commands.length;
-  await quick.evaluate(() => document.getElementById("reportForm").requestSubmit());
-  await quick.waitForSelector(receiptBox, { timeout: 6000 });
-  await quick.locator("[data-outsource-receipt-confirm]").click();
-  await doneBanner(quick);
-  reportProgressDelayMs = 0;
-  assert.equal(calls.commands.slice(tapAt).filter(c => !c.p_preview).length, 1, `(2) submit ${wait} ms after typing: one press → dialog → one final`);
-  await quick.close();
-}
-
-// r3-1 背景預覽在路上時按送出、又想改數字：欄位鎖住並顯示「送出中」，一次按完，送的是按下當時的數字
-const lockNum = await openOneTap();
-reportProgressDelayMs = 700;
-await lockNum.locator("#completedQty").fill("958");
-await lockNum.waitForTimeout(900);
-assert.equal(await lockNum.evaluate(() => machtileBackgroundPreview.inFlight), true, "r3-1 background preview is on its way");
-tapAt = calls.commands.length;
-await lockNum.evaluate(() => document.getElementById("reportForm").requestSubmit());
-assert.equal(await lockNum.locator("#completedQty").evaluate((el) => el.readOnly), true, "r3-1 number locked at once");
-await lockNum.locator("#completedQty").focus();
-await lockNum.keyboard.type("77");
-await lockNum.evaluate(() => { const b = document.querySelector('.stepper button[data-step="completedQty"][data-delta="1"]').getBoundingClientRect(); window.__hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.dataset?.step || ""; });
-assert.equal(await lockNum.evaluate(() => window.__hit), "", "r3-1 +/- cannot be tapped");
-assert.equal(await lockNum.locator("#completedQty").inputValue(), "958");
-assert.match(await lockNum.locator("#reportForm .submit-report").innerText(), /送出中/);
-await lockNum.screenshot({ path: path.join(receiptShots, "11-sending-locked.png") });
-await lockNum.waitForSelector(receiptBox, { timeout: 8000 });
-await lockNum.locator("[data-outsource-receipt-confirm]").click();
-await doneBanner(lockNum);
-reportProgressDelayMs = 0;
-assert.deepEqual(calls.commands.slice(tapAt).filter(c => !c.p_preview).map(c => c.p_good_qty), [38], "r3-1 one press, one final, the number on screen");
-await lockNum.close();
-
-// r3-2 跳框期間數字被改（觸控碰不到，用程式改）→ 0 筆送出、白話請再確認；再按一次送新數字
-const edited = await openOneTap();
-await edited.locator("#completedQty").fill("958");
-await edited.waitForTimeout(1600);
-await edited.locator("#reportForm .submit-report").click();
-await edited.waitForSelector(receiptBox, { timeout: 5000 });
-tapAt = calls.commands.length;
-await edited.evaluate(() => { const q = document.getElementById("completedQty"); q.value = "960"; q.dispatchEvent(new Event("input", { bubbles: true })); });
-await edited.locator("[data-outsource-receipt-confirm]").click();
-await edited.waitForFunction(() => document.querySelector("[data-simple-report-status]")?.textContent.includes("數字改過了，請再確認後送出"), null, { timeout: 5000 });
-assert.doesNotMatch(await edited.locator("#reportForm").innerText(), /上一筆還沒確認/);
-assert.equal(calls.commands.length, tapAt, "r3-2 nothing sent");
-assert.equal(await edited.locator("#completedQty").evaluate((el) => el.readOnly), false, "r3-2 unlocked again");
-await edited.screenshot({ path: path.join(receiptShots, "12-number-changed.png") });
-await edited.locator("#reportForm .submit-report").click();
-await edited.waitForSelector(receiptBox, { timeout: 5000 });
-await edited.locator("[data-outsource-receipt-confirm]").click();
-await doneBanner(edited);
-assert.deepEqual(calls.commands.slice(tapAt).filter(c => !c.p_preview).map(c => c.p_good_qty), [40], "r3-2 second press sends the new number once");
-await edited.close();
-
-// r3-3 關報工畫面 → 收貨框一起關、0 筆；預覽還在等時關掉 → 之後也不會冒出框；別頁（批次／組裝）的框不受影響
-for (const early of [false, true]) {
-  const shut = await openOneTap();
-  await shut.locator("#completedQty").fill("958");
-  await shut.waitForTimeout(1600);
-  tapAt = calls.commands.length;
-  if (early) reportProgressDelayMs = 700;
-  await shut.locator("#reportForm .submit-report").click();
-  if (early) await shut.waitForTimeout(150); else await shut.waitForSelector(receiptBox, { timeout: 5000 });
-  await shut.evaluate(() => closeReport());
-  assert.equal(await shut.locator(receiptBox).count(), 0, "r3-3 dialog closes with the sheet");
-  await shut.waitForTimeout(early ? 3500 : 1000);
-  reportProgressDelayMs = 0;
-  assert.equal(await shut.locator(receiptBox).count(), 0, "r3-3 no dialog pops up after the sheet is closed");
-  assert.equal(calls.commands.slice(tapAt).filter(c => !c.p_preview || c.p_previous_outsource_receipt_qty).length, 0, "r3-3 nothing received or reported");
-  assert.equal(await shut.evaluate(() => machtileSimpleReportSubmitInFlight || machtileSimpleReportPrimaryInFlight || document.getElementById("completedQty").readOnly), false);
-  if (!early) {
-    const kept = await shut.evaluate(() => {
-      void machtileAskOutsourceReceipt({ receiptMode: "material_confirm", receiptRequiredQty: 5, doc4Numbers: [], receiptSteps: [] });
-      closeReport();
-      const still = document.querySelectorAll("#machtileOutsourceReceiptDialog").length;
-      document.querySelector("[data-outsource-receipt-cancel]").click();
-      return still;
-    });
-    assert.equal(kept, 1, "r3-3 another page's dialog is not closed by closeReport");
-  }
-  await shut.close();
-}
-
-// r4 等待時改開另一張報工：舊的 0 筆、提示寫明哪台哪張沒送出（重讀已報數／等預覽兩個時間點）
-for (const wait of [100, 1000]) {
-  const moved = await openOneTap();
-  await moved.locator("#completedQty").fill("958");
-  await moved.waitForTimeout(1600);
-  tapAt = calls.commands.length; reportProgressDelayMs = 700;
-  await moved.locator("#reportForm .submit-report").click();
-  await moved.waitForTimeout(wait);
-  await moved.evaluate(() => { const o = selectedOrder; closeReport(); openReport(o.id, { machine: o.machine, reportType: "noon" }); });
-  await moved.waitForFunction(() => /A04 的 XX01202604140011 這筆沒有送出，請回 A04 再按一次送出/.test(document.querySelector("#stationReportBackgroundStatus:not([hidden])")?.textContent || ""), null, { timeout: 9000 });
-  await moved.waitForTimeout(800); reportProgressDelayMs = 0;
-  assert.equal(calls.commands.slice(tapAt).filter(c => !c.p_preview || c.p_previous_outsource_receipt_qty).length, 0, `r4 switched after ${wait} ms: nothing sent`);
-  assert.equal(await moved.locator(receiptBox).count(), 0);
-  await moved.close();
-}
-
-// (7) 帶收貨的預覽沒回覆（20 秒逾時）→ 再按一次沿用同一個 command_uuid，然後只送一筆正式報工、不再問一次
-const slow = await openOneTap();
-await slow.locator("#completedQty").fill("958");
-await slow.waitForTimeout(1600);
-tapAt = calls.commands.length;
-receiptPreviewNoAnswer = true;
-await slow.locator("#reportForm .submit-report").click();
-await slow.waitForSelector(receiptBox, { timeout: 5000 });
-await slow.locator("[data-outsource-receipt-confirm]").click();
-await slow.waitForFunction(() => machtileStationReportState(machtileBatchRow("A04")).phase === "preview-timeout", null, { timeout: 40000 });
-assert.equal(calls.commands.slice(tapAt).filter(c => !c.p_preview).length, 0, "timeout: nothing written");
-await slow.waitForFunction(() => !document.querySelector("#reportForm .submit-report").disabled);
-await slow.locator("#reportForm .submit-report").click();
-await doneBanner(slow);
-const slowSent = calls.commands.slice(tapAt);
-assert.deepEqual(slowSent.map(c => [c.p_preview, c.p_previous_outsource_receipt_qty]), [[true, null], [true, 12], [true, 12], [false, 12]]);
-assert.equal(slowSent[2].p_command_uuid, slowSent[1].p_command_uuid, "(7) timeout retry reuses the same command_uuid"); reconciledCommand = null;
-await slow.close();
-
-// (7) 正式送出後回應遺失 → 不重送、不再收貨
-const lost = await openOneTap();
-await lost.locator("#completedQty").fill("958");
-await lost.waitForTimeout(1600);
-tapAt = calls.commands.length; finalSubmitFails = true;
-await lost.locator("#reportForm .submit-report").click();
-await lost.waitForSelector(receiptBox, { timeout: 5000 });
-await lost.locator("[data-outsource-receipt-confirm]").click();
-await lost.waitForFunction(() => document.querySelector('[data-simple-report-status="error"]')?.textContent.includes("不要重送"), null, { timeout: 8000 });
-await lost.locator("#reportForm .submit-report").click();
-await lost.waitForTimeout(1200);
-assert.deepEqual(since(tapAt), [[true, null], [true, 12], [false, 12]], "(7) lost response: pressing again never sends a second final or receipt");
-finalSubmitFails = false; reconciledCommand = null;
-await lost.close();
-
-// (8) 帶收貨的預覽還要求軟性確認（超量）→ 不自動送，仍要作業員再確認一次，且確認後帶 ack＋收貨數
-const soft = await openOneTap();
-await soft.locator("#completedQty").fill("958");
-await soft.waitForTimeout(1600);
-tapAt = calls.commands.length; previewSoftCode = "EXCEEDS_ORDER_QTY";
-await soft.locator("#reportForm .submit-report").click();
-await soft.waitForSelector(receiptBox, { timeout: 5000 });
-await soft.locator("[data-outsource-receipt-confirm]").click();
-await soft.waitForFunction(() => document.querySelector("#reportForm .submit-report")?.textContent.includes("確認要報"), null, { timeout: 5000 });
-await soft.waitForTimeout(600);
-assert.deepEqual(since(tapAt), [[true, null], [true, 12]], "(8) soft guard after the receipt still waits for its own confirmation");
-assert.equal(await soft.locator('[data-simple-report-status="warning"]').innerText(), "超過工單量：工單 1073、已報 1073、這次 1、多 1 件");
-assert.equal(await soft.locator('[data-station-report-cancel-preview="A04"]:visible').innerText(), "回去改數量");
-await soft.setViewportSize({ width: 390, height: 844 });
-await soft.screenshot({ path: path.join(receiptShots, "l110-over-order-390.png"), fullPage: true });
-await soft.setViewportSize({ width: 1024, height: 768 });
-await soft.screenshot({ path: path.join(receiptShots, "l110-over-order-tablet.png"), fullPage: true });
-await soft.locator("#reportForm .submit-report").click();
-await soft.waitForFunction(() => machtileStationReportState(machtileBatchRow("A04")).result?.status === "applied", null, { timeout: 8000 });
-assert.deepEqual(since(tapAt), [[true, null], [true, 12], [false, 12]]);
-assert.deepEqual(calls.commands.at(-1).p_acks, ["EXCEEDS_ORDER_QTY"]);
-previewSoftCode = "";
-await soft.close();
-
-// 管理員「先預覽」：一般報工／完工／批次面板都不跳代收貨框、全程 0 筆正式送出
-const peekWrites = () => [calls.commands.filter(c => !c.p_preview).length, calls.reports.length, calls.closeCommands.length];
-const peekCheck = async (p, scope, label) => {
-  const before = peekWrites(); const at = calls.commands.length;
-  await p.locator(`${scope} [data-station-report-preview="A04"]`).click();
-  await p.locator(`${scope} [data-receipt-preview-note]`).waitFor({ timeout: 5000 });
-  assert.match(await p.locator(`${scope} [data-receipt-preview-note]`).innerText(), /只是預覽，還沒有送出[\s\S]*送出時會一併收貨 12 件/, label);
-  await p.waitForTimeout(1500);
-  assert.equal(await p.locator(receiptBox).count(), 0, `${label}: no receipt dialog`);
-  assert.equal(await p.locator(`${scope} [data-station-report-confirm="A04"]`).count(), 0, `${label}: nothing to confirm`);
-  assert.deepEqual(since(at), [[true, null]], `${label}: exactly one preview`);
-  assert.deepEqual(peekWrites(), before, `${label}: 0 final / report / close`);
-};
-const peek = await openOneTap();
-await peek.evaluate(() => { config.reportBackgroundPreviewEnabled = false; machtileAuthState.role = "admin"; machtileRenderStationReportSurfaces(); });
-await peek.locator("#completedQty").fill("958");
-await peek.locator("#singleStationReportPanel [data-station-report-tech] > summary").click();
-await peekCheck(peek, "#singleStationReportPanel", "admin routine preview");
-await peek.screenshot({ path: path.join(receiptShots, "09-admin-preview-only.png") });
-// 預覽後自己按「送出報工」才跳框
-await peek.locator("#reportForm .submit-report").click();
-await peek.waitForSelector(receiptBox, { timeout: 5000 });
-await peek.locator("[data-outsource-receipt-cancel]").click();
-await peek.waitForTimeout(300);
-// 「先預覽」逾時後按重試，也只是預覽
-await peek.evaluate(async () => {
-  const flow = machtileStationReportState(machtileBatchRow("A04"));
-  flow.phase = "idle"; flow.error = ""; flow.receiptCancelled = false; flow.result = null;
-  await machtileStationReportSubmitPreview("A04", { previewOnly: true });
-  flow.phase = "preview-timeout"; flow.result = null; flow.preview = null;
-});
-const retryWrites = peekWrites();
-await peek.evaluate(() => machtileStationReportRetryPreview("A04"));
-await peek.waitForTimeout(500);
-assert.equal(await peek.locator(receiptBox).count(), 0, "preview-only retry never opens the dialog");
-assert.deepEqual(peekWrites(), retryWrites);
-await peek.close();
-const peekFinish = await openGuardFinishPage("");
-await openGuardFinish(peekFinish, 1000);
-await peekCheck(peekFinish, "#singleStationReportPanel", "finish preview");
-await peekFinish.screenshot({ path: path.join(receiptShots, "10-finish-preview-only.png") });
-await peekFinish.close();
-
-// 已報數剛被別人改過 → 系統自己重新預覽：不可自己跳代收貨框；作業員再按一次才問
-const changed = await openOneTap();
-await changed.locator("#completedQty").fill("958");
-await changed.waitForTimeout(1600);
-tapAt = calls.commands.length; finalBaselineOnce = true;
-await changed.locator("#reportForm .submit-report").click();
-await changed.waitForSelector(receiptBox, { timeout: 5000 });
-await changed.locator("[data-outsource-receipt-confirm]").click();
-await changed.waitForFunction(() => !machtileSimpleReportSubmitInFlight && machtileStationReportState(machtileBatchRow("A04")).error, null, { timeout: 8000 });
-await changed.waitForTimeout(800);
-assert.equal(await changed.locator(receiptBox).count(), 0, "system re-preview never opens the dialog by itself");
-assert.deepEqual(since(tapAt), [[true, null], [true, 12], [false, 12], [true, null]]);
-await changed.locator("#reportForm .submit-report").click();
-await changed.waitForSelector(receiptBox, { timeout: 5000 });
-await changed.locator("[data-outsource-receipt-confirm]").click();
-await doneBanner(changed);
-assert.deepEqual(since(tapAt).slice(4), [[true, null], [true, 12], [false, 12]]);
-await changed.close();
-
-// (9) 完工：完工防呆＋短交原因照問；代收貨框按「收到了，送出報工」後不用再長按，報工＋關站各一次
-const finishTap = await openGuardFinishPage('enableCloseShortGuard:true,closeShortGuardMachines:["A04"],');
-await finishTap.evaluate(() => { config.reportTotalSemanticsEnabled = true; });
-await openGuardFinish(finishTap, 950);
-tapAt = calls.commands.length; tapReports = calls.reports.length;
-let tapCloses = calls.closeCommands.length;
-const finishSubmit = finishTap.locator("#reportForm .submit-report");
-await finishSubmit.click();
-await finishTap.locator(guardDialog).waitFor();
-assert.equal(await finishTap.locator(receiptBox).count(), 0);
-assert.equal(calls.commands.length, tapAt, "(8) 完工防呆 is asked before anything is sent");
-await finishTap.locator(`${guardDialog} [data-close-short-guard-choice="finish"]`).click();
-await finishTap.waitForFunction(() => document.querySelector("#reportSubmitError")?.textContent.includes("請選短交原因"));
-await finishTap.locator('input[name="shortCompletionReason"][value="MATERIAL_SHORT"]').check();
-await finishSubmit.click();
-await finishTap.waitForSelector(receiptBox, { timeout: 5000 });
-assert.match(await finishTap.locator("#outsourceReceiptTitle").innerText(), /素材 12 件收到了嗎？/);
-await finishTap.screenshot({ path: path.join(receiptShots, "06-finish-dialog.png") });
-await finishTap.locator("[data-outsource-receipt-cancel]").click();
-await finishTap.waitForTimeout(800);
-assert.deepEqual(since(tapAt), [[true, null]], "(4)(9) finish cancel: nothing received or reported");
-assert.equal(calls.reports.length, tapReports); assert.equal(calls.closeCommands.length, tapCloses);
-assert.equal(await finishTap.locator("#completedQty").inputValue(), "950");
-assert.equal(await finishTap.locator("#finishSheet.is-open").count(), 1);
-assert.match(await finishTap.locator("#singleStationReportPanel").innerText(), /已取消；本次沒有代收貨或報工/);
-await finishTap.screenshot({ path: path.join(receiptShots, "07-finish-after-cancel.png") });
-tapAt = calls.commands.length;
-await finishSubmit.click();
-await finishTap.waitForSelector(receiptBox, { timeout: 5000 });
-assert.equal(await finishTap.locator("[data-outsource-receipt-confirm]").innerText(), "收到了，下一步長按確認", "finish: the button does not promise a send");
-await finishTap.locator("[data-outsource-receipt-confirm]").click();
-const finishHold = finishTap.locator('#singleStationReportPanel [data-station-report-confirm="A04"]');
-await finishHold.waitFor({ timeout: 5000 });
-await finishTap.waitForTimeout(1200);
-assert.deepEqual(since(tapAt), [[true, null], [true, 12]], "(8)(9) finish: after the receipt box the hold confirmation is still required");
-assert.equal(calls.closeCommands.length, tapCloses);
-await finishHold.scrollIntoViewIfNeeded();
-await finishTap.screenshot({ path: path.join(receiptShots, "08-finish-hold-still-required.png") });
-reportProgressDelayMs = 900;   // 送出前重讀已報數要等網路：這段時間再送一次也只能有一筆
-await finishHold.dispatchEvent("pointerdown", { pointerType: "mouse", button: 0 });
-await finishTap.waitForTimeout(1000);
-await finishTap.evaluate(() => machtileStationReportSubmitFinal("A04"));
-await finishTap.waitForFunction(() => machtileBatchRow("A04").stationReport.close?.phase === "applied", null, { timeout: 12000 });
-reportProgressDelayMs = 0;
-assert.deepEqual(since(tapAt), [[true, null], [true, 12], [false, 12]], "(9) finish: hold sends exactly one final with the receipt");
-assert.equal(calls.reports.length, tapReports + 1); assert.equal(calls.closeCommands.length, tapCloses + 1, "(9) closes once");
-assert.deepEqual(calls.closeCommands.at(-1).p_short_completion, { reason_code: "MATERIAL_SHORT", note: "" }, "(8) short completion reason still travels");
-assert.equal(await finishTap.locator(guardDialog).count(), 0);
-await finishTap.close();
-// (10) 沒有委外 → 完工照舊停在「長按確認」，零差異
-outsourceReceiptSticky = false;
-const plainFinish = await openGuardFinishPage('enableCloseShortGuard:true,closeShortGuardMachines:["A04"],');
-await openGuardFinish(plainFinish, 1000);
-tapAt = calls.commands.length;
-await plainFinish.locator("#reportForm .submit-report").click();
-await plainFinish.waitForFunction(() => document.querySelector('#singleStationReportPanel [data-station-report-confirm="A04"]'));
-await plainFinish.waitForTimeout(600);
-assert.deepEqual(since(tapAt), [[true, null]], "(10) no outsource: finish still waits for the hold confirmation");
-assert.equal(await plainFinish.locator(receiptBox).count(), 0);
-await plainFinish.close();
-closeShortGuardFlags = "";
-
-// 越南文標題／按鈕，與沒有有效件數時不顯示數字（不猜）
-const words = await openOperatorPage();
-const wordOut = await words.evaluate(() => {
-  const snap = (qty) => ({ receiptMode: "material_confirm", receiptRequiredQty: qty, unconfirmedQty: qty, previousStepName: "", doc4Numbers: [], expectedDoc4Fingerprint: "a".repeat(64), receiptSteps: [{ processName: "P", vendorName: "V" }] });
-  const read = (qty) => { void machtileAskOutsourceReceipt(snap(qty)); const out = [document.getElementById("outsourceReceiptTitle").textContent, document.querySelector("[data-outsource-receipt-confirm]").textContent]; document.querySelector("[data-outsource-receipt-cancel]").click(); return out; };
-  const noQty = read(undefined);
-  MachTileI18n.setLanguage("vi"); const vi = read(100); MachTileI18n.setLanguage("zh-Hant");
-  return { noQty, vi };
-});
-assert.equal(wordOut.noQty[0], "上一道『P（V）』的素材收到了嗎？", "(5) no number → none shown");
-assert.match(wordOut.vi[0], /100/); assert.doesNotMatch(wordOut.vi.join(""), /[一-鿿]/);
-await words.close();
-console.log("PASS receipt one tap: typing silent, submit asks, one tap sends, cancel safe, finish same");
-outsourceReceiptEnabled = false; outsourceReceiptSticky = false; freshReadEnabled = false; noStartCounter = false;
+outsourceReceiptEnabled = false; outsourceReceiptRequired = false;
 
 // ② 有不良品（正式環境總數語意）：機台 761、已報 750、這次不良 1 → 良品 10、不良 1；一顆鈕送出照新公式。
 // F1：按下後預覽前重讀已報不良變 5 → 一顆鈕流程送出的是重算後的良品 5，不是畫面上的舊 10。
@@ -1982,34 +1605,6 @@ await legacy.locator("#reportForm .submit-report").click();
 for (let attempt = 0; attempt < 100 && calls.reports.length === legacyReports; attempt += 1) await legacy.waitForTimeout(50);
 assert.equal(calls.reports.length, legacyReports + 1, "Factory-disabled smart report keeps the legacy production_reports POST");
 await legacy.close();
-
-// B 機退回洞 fieldReportBlockedMachines：工廠關掉或 APP 名單拿掉，都不可退回 field_report_upsert（0 筆）；今日開工照舊
-prevStepFlags = 'fieldReportBlockedMachines:["A04"],';
-for (const offList of [false, true]) {
-  const hole = await context.newPage();
-  hole.on("pageerror", error => errors.push(error.message));
-  await hole.goto(base, { waitUntil: "domcontentloaded" });
-  await hole.waitForFunction(() => document.getElementById("dataSourceLabel")?.textContent.includes("Supabase"));
-  if (offList) await hole.evaluate(() => { config.stationReportMachines = ["A01"]; machtileRefreshCardSections(); });
-  const holeCard = hole.locator("article.machine-tile-card").filter({ has: hole.getByRole("heading", { name: /^A04/ }) }).first();
-  await holeCard.locator("[data-report-not-open], .machine-report-button").first().waitFor({ state: "attached", timeout: 8000 });
-  assert.equal(await holeCard.locator("[data-report-not-open]").count() > 0, offList, "only a machine off the APP list shows the not-open note");
-  if (offList) assert.equal(await holeCard.locator(".machine-report-button, .machine-finish-button").count(), 0, "report / finish keys are hidden when not opened");
-  else assert.ok(await holeCard.locator(".machine-report-button").count() > 0, "still on the APP list: the key stays");
-  await hole.locator("[data-open-report]:visible").first().click();
-  await hole.locator('#reportForm [data-report-type="noon"]').click();
-  await hole.waitForFunction(() => !document.querySelector("#reportForm .submit-report").hidden);
-  if (!offList) await hole.waitForFunction(() => machtileBatchState.stationReportSettings.status === "loaded");
-  await hole.locator("#completedQty").fill("930");
-  const holeReports = calls.reports.length, holeCommands = calls.commands.length;
-  await hole.locator("#reportForm .submit-report").click();
-  await hole.waitForFunction((text) => document.getElementById("reportSubmitError")?.textContent.includes(text), offList ? "這台還沒開放 APP 報工，請照舊用舊 MES" : "智慧報工現在不能用", { timeout: 5000 });
-  await hole.waitForTimeout(800);
-  assert.deepEqual([calls.reports.length, calls.commands.length], [holeReports, holeCommands], "0 writes on the legacy path");
-  assert.equal(await hole.evaluate(() => machtileLegacyReportBlocked("A04", "dailyStart")), false, "today-start is untouched");
-  await hole.close();
-}
-prevStepFlags = "hideLegacyReportForStationMachines:true,";
 
 // Factory 同步設定已載入且這台確實開啟智慧報工時，legacy helper 必須擋住直接 POST。
 guardEnabled = true;

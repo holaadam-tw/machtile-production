@@ -304,7 +304,7 @@ function machtileAsmOrderHtml(order) {
     <p class="asm-meta">${escapeHtml(order.process)}${order.stationStep ? `・${escapeHtml(machtileAsmT("asm_step", { step: order.stationStep }))}` : ""}・${machtileAsmProgressHtml(order)}</p>
     ${blockers.length ? `<p class="asm-blocker" role="note" data-asm-blocker="${pid}">${escapeHtml(blockers.join(" "))}</p>` : ""}
     ${busyHere ? `<p class="asm-busy" role="status">${escapeHtml(busy.text || machtileAsmT("asm_sending"))}</p>` : ""}
-    ${ack ? `<div class="asm-ack${ack.code === "EXCEEDS_ORDER_QTY" ? " station-report-order-qty-ack" : ""}" role="alertdialog" data-asm-ack="${pid}"><p>${escapeHtml(ack.message)}</p><button type="button" class="primary-action" data-asm-ack-confirm="${pid}"${busy ? " disabled" : ""}>${escapeHtml(machtileAsmT(ack.code === "EXCEEDS_ORDER_QTY" ? "station_report_confirm_over_order" : "asm_ack_confirm"))}</button><button type="button" class="secondary-action" data-asm-ack-cancel="${pid}"${busy ? " disabled" : ""}>${escapeHtml(machtileAsmT(ack.code === "EXCEEDS_ORDER_QTY" ? "station_report_back_edit_qty" : "cancel"))}</button></div>` : ""}
+    ${ack ? `<div class="asm-ack" role="alertdialog" data-asm-ack="${pid}"><p>${escapeHtml(ack.message)}</p><button type="button" class="primary-action" data-asm-ack-confirm="${pid}"${busy ? " disabled" : ""}>${escapeHtml(machtileAsmT("asm_ack_confirm"))}</button><button type="button" class="secondary-action" data-asm-ack-cancel="${pid}"${busy ? " disabled" : ""}>${escapeHtml(machtileAsmT("cancel"))}</button></div>` : ""}
     ${result ? `<p class="asm-result is-${result.tone}" role="status" data-asm-result="${pid}">${escapeHtml(result.text)}</p>` : ""}
     ${actions}
     ${form.open ? machtileAsmFormHtml(order, form, lock) : ""}
@@ -465,8 +465,7 @@ async function machtileAsmRecordAndFinish(processId, finalArgs, finalRow, ctx) {
   }
   if (!["applied", "applied-late"].includes(card.kind)) {
     if (card.kind === "soft") {
-      const orderQtyAck = reportCore.orderQtyAckPrompt(finalRow);
-      machtileAsm.ack = { processId, code: card.code, message: orderQtyAck ? machtileAsmT("station_report_over_order_detail", orderQtyAck) : machtileAsmOperatorText(card.code, true), next: () => reportCore.retryWithAck(finalArgs, card.code, crypto.randomUUID()), ctx };
+      machtileAsm.ack = { processId, message: machtileAsmOperatorText(card.code, true), next: () => reportCore.retryWithAck(finalArgs, card.code, crypto.randomUUID()), ctx };
       return { tone: "warn", text: machtileAsmT("asm_needs_confirm") };
     }
     return { tone: "bad", text: `${machtileAsmT("asm_report_failed")}${machtileAsmOperatorText(card.code, false)}` };
@@ -581,8 +580,7 @@ async function machtileAsmSubmit(processId) {
       const card = reportCore.resultCard(followed.row);
       const ctx = { order, valid, mode, shortCompletion, coOperatorIds };
       if (card.kind === "preview-soft") {
-        const orderQtyAck = reportCore.orderQtyAckPrompt(followed.row);
-        machtileAsm.ack = { processId, code: card.guardCode, message: orderQtyAck ? machtileAsmT("station_report_over_order_detail", orderQtyAck) : machtileAsmOperatorText(card.guardCode, true),
+        machtileAsm.ack = { processId, message: machtileAsmOperatorText(card.guardCode, true),
           next: () => reportCore.retryPreviewWithAck(followed.args, followed.row, card.guardCode, crypto.randomUUID(), valid.note), ctx };
         outcome = { tone: "warn", text: machtileAsmT("asm_needs_confirm") };
       } else if (card.kind !== "previewed") {

@@ -39,7 +39,6 @@ const config = `window.MACHTILE_CONFIG={authMode:"strict",supabaseUrl:"${FAKE}",
 const upserts = [];
 const stationSubmits = [];
 let stationScenario = "clean";
-let progressDelayMs = 0, progressFail = false;
 let legacyOutputA04 = 140;
 let staleFinalsLeft = 0;
 let staleReceiptNeeded = false;
@@ -64,8 +63,6 @@ async function fake(route) {
   if (p.endsWith("/v_machine_management_cards")) return json(machines);
   if (p.endsWith("/app_users")) return json(url.searchParams.has("auth_user_id") ? [{ id: user.id, name: user.name }] : [user]);
   if (p.endsWith("/rpc/batch_report_progress")) {
-    if (progressDelayMs) await new Promise((resolve) => setTimeout(resolve, progressDelayMs));
-    if (progressFail) return json({ message: "progress down" }, 503);
     const pendingOutput = upserts.reduce((sum, item) => sum + Number(item.p_payload?.completed_qty || 0), 0);
     const pendingFail = upserts.reduce((sum, item) => sum + Number(item.p_payload?.defect_qty || 0), 0);
     return json([{ process_id: id(304), legacy_output: legacyOutputA04, legacy_fail: 0, pending_output: pendingOutput, pending_fail: pendingFail,
@@ -150,8 +147,7 @@ await context.route("**/*", (route) => {
 });
 const page = await context.newPage();
 page.on("pageerror", (error) => console.error("PAGEERROR", error.message));
-let dialogSeen = 0, dialogAccept = true;
-page.on("dialog", (dialog) => { dialogSeen += 1; return dialogAccept ? dialog.accept() : dialog.dismiss(); });
+page.on("dialog", (dialog) => dialog.accept());
 await page.goto(base, { waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => document.getElementById("dataSourceLabel")?.textContent.includes("Supabase"));
 await page.locator('.mobile-tab[data-view="batchLathe"]').evaluate((button) => button.click());
@@ -192,15 +188,6 @@ await rootView.locator('[data-batch-row="A04"] [data-batch-reason]').selectOptio
 await rootView.locator("[data-batch-submit]").click();
 ok(upserts.length === 0, "Other without an explanation is blocked before every write");
 await rootView.locator('[data-batch-row="A04"] [data-batch-reason]').selectOption({ index: 1 });
-// 退回洞：名單內機台不准走舊路 → 0 筆、那一列寫明原因、下方統計算進失敗；數字保留可再處理
-await page.evaluate(() => { config.fieldReportBlockedMachines = ["A04"]; machtileBatchRefreshSubmitButton(); });
-await rootView.locator("[data-batch-submit]").evaluate((button) => button.click());
-await page.waitForFunction(() => /已送出 0、待送 0、失敗 1/.test(document.getElementById("toast")?.textContent || ""));
-ok(upserts.length === 0, "blocked batch row sends nothing on the legacy path");
-ok((await rootView.locator('[data-batch-row="A04"] .batch-result').innerText()).includes("沒有送出"), "blocked batch row says why");
-ok(await rootView.locator('[data-batch-row="A04"] [data-batch-current]').inputValue() === "170", "blocked batch row keeps its number");
-await page.evaluate(() => { delete config.fieldReportBlockedMachines; });
-await page.waitForFunction(() => !document.querySelector('[data-batch-root="lathe"] [data-batch-refresh]')?.disabled);
 await page.evaluate(() => machtileBatchRefreshSubmitButton());
 await rootView.locator("[data-batch-submit]").evaluate((button) => button.click());
 await page.waitForFunction(() => document.querySelector('[data-batch-row="A04"] .batch-result')?.textContent.includes("已送出"));
@@ -301,17 +288,6 @@ await page.evaluate(() => {
   machtileRenderBatchReport();
 });
 stationScenario = "receipt-a04";
-// 批次面板的「先預覽」只預覽：不跳代收貨框、0 筆正式送出。
-const peekStart = stationSubmits.length;
-await rootView.locator('[data-batch-row="A04"] [data-batch-current]').fill("180");
-await page.evaluate(() => { machtileStationReportState(machtileBatchRow("A04")).expanded = true; machtileRenderBatchReport(); });
-await rootView.locator('[data-batch-row="A04"] [data-station-report-preview="A04"]').click();
-await rootView.locator('[data-batch-row="A04"] [data-receipt-preview-note]').waitFor({ timeout: 8000 });
-await page.waitForTimeout(1500);
-ok(await page.locator("#machtileOutsourceReceiptDialog").count() === 0, "batch panel 先預覽 never opens the receipt dialog");
-ok((await rootView.locator('[data-batch-row="A04"] [data-receipt-preview-note]').innerText()).includes("送出時會一併收貨 30 件"), "batch panel 先預覽 shows the receipt quantity");
-ok(stationSubmits.length === peekStart + 1 && stationSubmits.at(-1).p_preview === true, "batch panel 先預覽 sends one preview and 0 finals");
-await page.evaluate(() => { machtileBatchRow("A04").stationReport = null; machtileRenderBatchReport(); });
 const receiptStart = stationSubmits.length;
 await rootView.locator('[data-batch-row="A04"] [data-batch-current]').fill("180");
 await rootView.locator('[data-batch-row="A05"] [data-batch-current]').fill("");
@@ -417,66 +393,6 @@ ok(!/目前最多可報/.test(await rootView.locator('[data-batch-row="A04"]').i
 stationScenario = "clean";
 
 await page.evaluate(() => { for (const code of ["A04", "A05"]) { const row = machtileBatchRow(code); row.stationReport = null; row.result = null; row.error = ""; row.current = ""; row.good = ""; row.bad = ""; row.failReasonCode = ""; row.reportNote = ""; row.defectOpen = false; } machtileRenderBatchReport(); });
-
-// r5：批次送出連按兩下 → 只進來一次；第二下不可以被算成失敗；提早 return 後還能再按。
-async function prepareBatch(rows) {
-  await page.waitForTimeout(1500);   // 上一輪的背景更新先做完
-  await page.evaluate(() => {
-    for (const code of ["A04", "A05"]) {
-      const row = machtileBatchRow(code); Object.assign(row, { stationReport: null, result: null, error: "", current: "", bad: "", processId: `00000000-0000-4000-8000-0000000003${code.slice(1)}`, operatorId: machtileBatchState.users[0].id });
-      machtileBatchState.stationReportIdentityByProcess.set(row.processId, { legacy_index_sn: 1, manufacture_ii_id: `MII-${code}`, simulation_id: `SIM-${code}`, part_no: code === "A04" ? "D-1" : "D-2" });
-    }
-    machtileRenderBatchReport();
-    window.qaToasts = [];
-    window.qaToastWatch?.disconnect();
-    const toast = document.getElementById("toast");
-    window.qaToastWatch = new MutationObserver(() => window.qaToasts.push(toast.textContent));
-    window.qaToastWatch.observe(toast, { childList: true, characterData: true, subtree: true });
-  });
-  for (const [code, value] of Object.entries(rows)) await rootView.locator(`[data-batch-row="${code}"] [data-batch-current]`).fill(value);
-}
-const submitButton = rootView.locator("[data-batch-submit]");
-async function tapSubmit(times, gap = 120) {
-  await submitButton.scrollIntoViewIfNeeded();
-  const box = await submitButton.boundingBox();
-  for (let i = 0; i < times; i += 1) { if (i) await page.waitForTimeout(gap); await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); }
-}
-const tallyToasts = () => page.evaluate(() => window.qaToasts.filter((text) => /已送出 \d/.test(text)));
-for (const rows of [{ A04: "180" }, { A04: "180", A05: "60" }]) {
-  const names = Object.keys(rows).join("＋"), count = Object.keys(rows).length;
-  await prepareBatch(rows);
-  progressDelayMs = 500;
-  const start = stationSubmits.length, dialogs = dialogSeen;
-  await tapSubmit(2);
-  ok(await submitButton.isDisabled(), `${names} 按下當場送出鍵就停用`);
-  await page.evaluate(() => { void machtileSubmitBatchReport(); });   // 第三次：不經過按鍵直接叫，也要被擋
-  await page.waitForFunction(() => window.qaToasts.some((text) => /已送出 \d/.test(text)), null, { timeout: 15000 });
-  await page.waitForTimeout(2500);
-  progressDelayMs = 0;
-  const finals = stationSubmits.slice(start).filter((x) => !x.p_preview).map((x) => x.p_expected_order_no).sort();
-  ok(JSON.stringify(finals) === JSON.stringify(Object.keys(rows).map((code) => `WO-${code}`)), `${names} 連按兩下各只送一筆：${finals}`);
-  const tally = await tallyToasts();
-  ok(tally.length > 0 && tally.every((text) => text.includes(`已送出 ${count}、待送 0、失敗 0`)), `${names} 統計沒有假失敗：${JSON.stringify(tally)}`);
-  ok(dialogSeen - dialogs === 1, `${names} 確認框只出現一次：${dialogSeen - dialogs}`);
-  ok(await page.evaluate((codes) => codes.every((code) => !machtileBatchRow(code).error && machtileBatchRow(code).result?.status !== "failed"), Object.keys(rows)), `${names} 列上沒有殘留錯誤`);
-}
-for (const how of ["取消確認", "已報數讀不到", "欄位錯"]) {
-  await prepareBatch({ A04: how === "欄位錯" ? "1" : "180" });
-  const start = stationSubmits.length;
-  dialogAccept = how !== "取消確認"; progressFail = how === "已報數讀不到";
-  await tapSubmit(1);
-  await page.waitForTimeout(1200);
-  dialogAccept = true; progressFail = false;
-  ok(stationSubmits.length === start, `${how} → 0 筆`);
-  ok(await page.evaluate(() => !machtileBatchSubmitEntering && !machtileBatchState.submitting), `${how} → 沒有卡在送出中`);
-  await rootView.locator('[data-batch-row="A04"] [data-batch-current]').fill("180");
-  ok(await submitButton.isEnabled(), `${how} 後送出鍵可以再按`);
-  await tapSubmit(1);
-  await page.waitForFunction(() => window.qaToasts.some((text) => text.includes("已送出 1、待送 0、失敗 0")), null, { timeout: 15000 });
-  ok(stationSubmits.slice(start).filter((x) => !x.p_preview).length === 1, `${how} 後再按：送出一筆`);
-}
-await page.waitForTimeout(1500);
-await page.evaluate(() => { for (const code of ["A04", "A05"]) Object.assign(machtileBatchRow(code), { stationReport: null, result: null, error: "", current: "", bad: "" }); machtileRenderBatchReport(); });
 
 // Owner 2026-10-31: machine total includes defects (A05 row, flag on).
 const A05 = "00000000-0000-4000-8000-000000000305";
