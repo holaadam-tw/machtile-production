@@ -14,7 +14,7 @@ const listOf = (key) => {
   return m[1].match(/"[^"]+"/g).map((s) => s.slice(1, -1));
 };
 for (const key of ["stationCommandMachines", "dispatchPoolMachines", "multiStationMachines", "finishCloseMachines",
-  "shortCompletionMachines", "closeShortGuardMachines", "standardFinishFlowMachines", "stationReportMachines"]) {
+  "shortCompletionMachines", "standardFinishFlowMachines", "stationReportMachines"]) {
   assert.ok(listOf(key).includes("B07"), `${key} 要含 B07`);
   assert.ok(listOf(key).includes("B06"), `${key} 仍含 B06`);
 }

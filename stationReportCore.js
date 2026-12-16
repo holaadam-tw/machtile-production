@@ -453,24 +453,6 @@
     return row.status === "applied" || row.status === "rejected" || row.status === "expired";
   }
 
-  // L-110: show only quantities returned by Factory. Missing fields stay hidden;
-  // never reconstruct an overrun from local work-order or counter state.
-  function orderQtyAckPrompt(value) {
-    if (!isPlainObject(value)) return null;
-    const source = isPlainObject(value.preview_result) ? value.preview_result : value;
-    const code = source.guard_code || value.reject_code || source.code || source.legacy_snapshot?.report?.guard?.code || "";
-    if (code !== "EXCEEDS_ORDER_QTY") return null;
-    const details = source.legacy_snapshot?.report?.guard?.Details || source.legacy_snapshot?.report?.guard?.details || {};
-    const pick = (...keys) => keys.map((key) => source[key] ?? details[key]).find(Number.isInteger);
-    const prompt = {
-      order: pick("order_qty", "effective_need", "last_step_baseline_qty"),
-      reported: pick("already_reported", "done_c", "already_reported_good"),
-      requested: pick("requested", "good_qty"),
-      over: pick("over_order_qty", "last_step_over_qty"),
-    };
-    return Object.values(prompt).every((item) => Number.isInteger(item) && item >= 0) ? prompt : null;
-  }
-
   function resultCard(row, options = {}) {
     if (!row || typeof row !== "object") return { kind: "blocked", title: "讀取報工結果失敗", message: "請重新整理確認狀態；先不要重送。" };
     if (row.command_type === "report_preview") {
@@ -700,7 +682,7 @@
     TERMINAL_POLL_DEFAULT_MS, TERMINAL_POLL_MIN_MS, TERMINAL_POLL_MAX_MS, terminalPollMs, terminalPollPlan,
     ContractError, isPlainObject, reportMachineEnabled, isGuardConfig, guardConfigReportEnabled, legacyIdentityFromProjection, previewCycleTime, rateReasonableness, validateReportInput, buildSubmitArgs,
     commandReadPath, buildClientGuardSnapshot, isTerminal, resultCard, reportedBaselineChanged, reportLimitHint, firstStepOverrunNotice, retryWithAck, retryPreviewWithAck,
-    QTY_FIX_CODES, quantityLimitBlock, orderQtyAckPrompt,
+    QTY_FIX_CODES, quantityLimitBlock,
     findOutsourceReceiptSnapshot, outsourceReceiptCode, outsourceReceiptAction, withOutsourceReceipt, withoutOutsourceReceipt,
     refreshOutsourceReceiptPreview, confirmedPreviewReceipt, finalAfterFreshPreview, createClient, operatorMessageKey,
   });

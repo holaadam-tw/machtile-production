@@ -104,8 +104,8 @@ test("batch 10 fragment keys stay synchronized, exact in zh-Hant, and draft with
 test("r10 version, sequence, cache keys, and protected updater are synchronized", () => {
   const version = JSON.parse(fs.readFileSync(path.join(root, "version.json"), "utf8"));
   const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.ok(Number.isInteger(version.deploymentSequence));
-  assert.equal(index.match(/<meta name="machtile-version" content="([^"]+)">/)?.[1], version.version);
+  assert.deepEqual(version, { version: "20261214-b07-r1", deploymentSequence: 20261212008 });
+  assert.equal(index.match(/20261214-b07-r1/g)?.length, 63);
   assert.doesNotMatch(index, /20261208-app-zh-p1-r9/);
   assert.doesNotMatch(fs.readFileSync(path.join(root, "appUpdateCore.js"), "utf8"), /20261214-b07-r1/);
 });

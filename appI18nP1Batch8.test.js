@@ -53,7 +53,7 @@ test("batch 8 Traditional Chinese remains exact and interpolation is preserved",
 test("r8 version, deployment sequence, and index cache keys are synchronized", () => {
   const version = JSON.parse(fs.readFileSync(path.join(root, "version.json"), "utf8"));
   const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.ok(Number.isInteger(version.deploymentSequence));
-  assert.equal(index.match(/<meta name="machtile-version" content="([^"]+)">/)?.[1], version.version);
+  assert.deepEqual(version, { version: "20261214-b07-r1", deploymentSequence: 20261212008 });
+  assert.match(index, /<meta name="machtile-version" content="20261214-b07-r1">/);
   assert.doesNotMatch(index, /20261208-app-zh-p1-r7/);
 });

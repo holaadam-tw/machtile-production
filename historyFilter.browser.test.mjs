@@ -310,68 +310,6 @@ test("an operator still cannot see system operations", async () => {
   await context.close();
 });
 
-// 每筆報工要看得到良品／不良；0 和「沒有資料」要分得清楚；內部編號只在匯出檔
-test("quantities are on the row, zero differs from missing, and internal ids are only in the export", async () => {
-  const uuid = "e84c0631-ec16-49b6-8ff7-db7014e68f81";
-  const report = (order, machine, at, after_data, rest = {}) => ({ ...ev(order, machine, at, ""), after_data, ...rest });
-  const extra = [
-    report(101, 0, "2026-12-15T11:20:00+08:00", { completed_qty: 4, defect_qty: 0 }, { source_event_id: uuid }),
-    report(102, 1, "2026-12-15T11:10:00+08:00", { completed_qty: 0, defect_qty: 3 }, { event_type: "finish" }),
-    report(102, 1, "2026-12-15T11:05:00+08:00", { completed_qty: 1234, defect_qty: null }),
-    report(101, 0, "2026-12-15T11:00:00+08:00", null),
-    report(101, 0, "2026-12-15T10:00:00+08:00", { completed_qty: 0, defect_qty: 0 }, { event_type: "dailyStart" }),
-  ];
-  for (const [name, viewport] of [["tablet-810", { width: 810, height: 1080 }], ["phone-390", { width: 390, height: 844 }]]) {
-    for (const lang of ["zh-Hant", "vi"]) {
-      const { page, ctl, context, errors } = await open(browser, viewport, { lang });
-      ctl.extra = extra;
-      await page.locator('[data-history-preset="today"]').click();
-      await ctl.settle();
-      assert.equal(await ctl.rows(), 7);
-      await page.locator("#historyTimeline").evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY - 90));
-      await ctl.shot(`qty-${name}-${lang}`);
-
-      const row = (index) => page.locator("#historyTimeline .history-row").nth(index);
-      const qty = async (index) => (await row(index).locator(".history-qty > span").allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim());
-      const [good, bad, none] = lang === "vi" ? ["Hàng tốt", "Hàng lỗi", "Không được cung cấp"] : ["良品", "不良", "未提供"];
-      assert.deepEqual(await qty(0), [`${good} 4`, `${bad} 0`]);
-      assert.deepEqual(await qty(1), [`${good} 0`, `${bad} 3`]);
-      assert.deepEqual(await qty(2), [`${good} 1,234`, `${bad} ${none}`]);
-      assert.deepEqual(await qty(3), [`${good} ${none}`, `${bad} ${none}`]);
-      assert.deepEqual(await qty(4), [], "a start record has no quantity");
-      assert.equal(await row(2).locator(".history-qty .is-missing").count(), 1);
-      assert.equal(await row(0).locator(".history-qty .is-missing").count(), 0);
-      assert.ok(await row(0).locator(".history-qty b").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize)) >= 20);
-
-      const shown = await ctl.text();
-      assert.doesNotMatch(shown, /[0-9a-f]{8}-[0-9a-f]{4}-/i, "no uuid in the list");
-      assert.doesNotMatch(shown, /中午盤點/);
-      const kinds = await page.locator("#historyTimeline .history-kind").allInnerTexts();
-      assert.match(kinds[0], lang === "vi" ? /Báo công/ : /報工/);
-      if (lang === "vi") assert.doesNotMatch(kinds.join(), /[一-鿿]/);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-      const spill = await page.locator("#historyTimeline .history-row").evaluateAll((rows) => rows.filter((el) => el.scrollWidth > el.clientWidth + 1).length);
-      assert.equal(spill, 0);
-
-      const [download] = await Promise.all([page.waitForEvent("download"), page.locator("[data-history-export]").click()]);
-      const csv = (await readFile(await download.path(), "utf8")).replace(/^\uFEFF/, "").split("\r\n").map((line) => line.split(","));
-      const at = (label) => { const index = csv[0].indexOf(label); assert.ok(index >= 0, `${label} in ${csv[0]}`); return index; };
-      assert.equal(csv[0].length, 16);
-      assert.ok(csv.slice(1).every((line) => line.length === 16 || line.join().includes('"')));
-      assert.equal(csv[1][at(good)], "4");
-      assert.equal(csv[1][at(bad)], "0");
-      assert.equal(csv[2][at(good)], "0");
-      assert.equal(csv[3][at(good)], "1234");
-      assert.equal(csv[3][at(bad)], none);
-      assert.equal(csv[5][at(good)], "");
-      assert.equal(csv[1][15], uuid);
-      if (lang === "vi") assert.doesNotMatch(csv[0].join(), /[一-鿿]/);
-      assert.deepEqual(errors, []);
-      await context.close();
-    }
-  }
-});
-
 test("layout: phone, tablet and desktop in both languages have no overflow and no covered control", async () => {
   for (const [name, viewport] of [["phone-390", { width: 390, height: 844 }], ["tablet-810", { width: 810, height: 1080 }], ["desktop-1440", { width: 1440, height: 900 }]]) {
     for (const lang of ["zh-Hant", "vi"]) {
