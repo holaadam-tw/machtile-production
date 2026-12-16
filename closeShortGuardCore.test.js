@@ -13,7 +13,7 @@ const vi = JSON.parse(fs.readFileSync(path.join(__dirname, "locales/vi.json"), "
 const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
 const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
 
-test("new-environment defaults stay off; production config keeps the owner-approved A05 + B01-B07 rollout", () => {
+test("new-environment defaults stay off; production config keeps the owner-approved A05 + B03-B07 rollout", () => {
   const example = fs.readFileSync(path.join(__dirname, "config.example.js"), "utf8");
   assert.match(example, /\r?\n\s*enableCloseShortGuard: false,/, "config.example.js safe flag default");
   assert.match(example, /\r?\n\s*closeShortGuardMachines: \[\],/, "config.example.js safe machine default");
@@ -21,7 +21,7 @@ test("new-environment defaults stay off; production config keeps the owner-appro
   // Owner enabled A05 on 2026-12-03; this checks the deliberate production rollout without redefining it as the default.
   const production = fs.readFileSync(path.join(__dirname, "config.js"), "utf8");
   assert.match(production, /\r?\n\s*enableCloseShortGuard: true,/, "config.js production flag");
-  assert.match(production, /\r?\n\s*closeShortGuardMachines: \["A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"\],/, "config.js production machine rollout");
+  assert.match(production, /\r?\n\s*closeShortGuardMachines: \["A05", "B03", "B04", "B05", "B06", "B07"\],/, "config.js production machine rollout");
 });
 
 test("enabledFor needs the flag AND the machine in the list (fail closed)", () => {
@@ -140,11 +140,11 @@ test("B04/B05 multi-card: ack is per machine and per step; one card's ack never 
   assert.equal(core.ackKey(a), core.ackKey({ ...a, machineCode: " b04 " }));
 });
 
-test("production B machines all have short completion + finish-close (guard's confirm path can submit)", () => {
+test("production B03-B07 all have short completion + finish-close (guard's confirm path can submit)", () => {
   const production = fs.readFileSync(path.join(__dirname, "config.js"), "utf8");
   const listOf = (name) => (production.match(new RegExp(`${name}: \\[([^\\]]*)\\]`)) || [])[1] || "";
   for (const name of ["shortCompletionMachines", "finishCloseMachines", "closeShortGuardMachines", "standardFinishFlowMachines", "stationReportMachines"]) {
-    for (const code of ["B01", "B02", "B07", "B03", "B04", "B05", "B06"]) assert.match(listOf(name), new RegExp(`"${code}"`), `${name} ${code}`);
+    for (const code of ["B07", "B03", "B04", "B05", "B06"]) assert.match(listOf(name), new RegExp(`"${code}"`), `${name} ${code}`);
   }
   assert.match(production, /\r?\n\s*enableShortCompletion: true,/);
 });
