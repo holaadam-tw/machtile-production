@@ -30,6 +30,7 @@
       viewas_load_failed: "資料讀取失敗，請稍後再試",
       machine_add_card: "＋ 新增機台",
       part_number: "料號",
+      card_step_total_split: "這台 {{machine}}・其他機台 {{other}}",
       report_applied_success: "報工成功：良品 {{good}} 件",
       report_applied_success_with_defect: "報工成功：良品 {{good}} 件、不良 {{fail}} 件",
       app_update_available: "有新版本",
@@ -1349,6 +1350,7 @@
       viewas_load_failed: "Không đọc được dữ liệu, hãy thử lại sau",
       machine_add_card: "＋ Thêm máy",
       part_number: "Mã linh kiện",
+      card_step_total_split: "Máy này {{machine}}・máy khác {{other}}", // _draft
       report_applied_success: "Báo công thành công: {{good}} hàng tốt",
       report_applied_success_with_defect: "Báo công thành công: {{good}} hàng tốt, {{fail}} hàng lỗi",
       missing_doc4_defer_message: "Công đoạn trước {{step}} (nhà cung cấp) chưa có phiếu thuê ngoài. Bấm “Báo công trước, báo kế hoạch bổ sung phiếu” để báo công như bình thường nhưng không tự động trừ vật liệu; bộ phận kế hoạch sẽ nhận danh sách cần bổ sung trong Factory.",

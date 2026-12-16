@@ -1171,7 +1171,7 @@ test("LOW-A: machtile_held_pool_claims is on the read-only RPC list — strict m
   const names = [...listed[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
   assert.ok(names.includes(core.HELD_CLAIMS_RPC), "the held-claims RPC is on the list, under the core's name");
   assert.equal(names.filter((name) => name === core.HELD_CLAIMS_RPC).length, 1);
-  assert.deepEqual(names.filter((name) => name !== core.HELD_CLAIMS_RPC), ["batch_report_progress", "attention_case_snapshot", "cnc_calibration_snapshot",
+  assert.deepEqual(names.filter((name) => name !== core.HELD_CLAIMS_RPC), ["batch_report_progress", "card_step_total_progress", "attention_case_snapshot", "cnc_calibration_snapshot",
     "hmc_runtime_snapshot", "schedule_calendar_snapshot", "schedule_preview", "unified_event_list", "manufacturing_quote_tracking_snapshot"], "nothing else on the list changed");
   assert.equal([...fetchSource.matchAll(/readOnlyRpc/g)].length, 2, "the list is used in one place only: the department-access precheck");
   // 那一句橫幅只有課別權限讀取那支函式會寫；整個 app.js 只出現一次

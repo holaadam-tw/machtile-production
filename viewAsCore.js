@@ -20,7 +20,7 @@
 
   // 確定不改資料的 POST rpc，名稱完全相等才算。新增前要先看 SQL；不可改成黑名單、也不可用前綴比對
   // （machtile_get_station_report_guard_config 只讀，machtile_upsert_station_report_guard_config 會寫）。
-  const READ_RPCS = new Set(["machine_department_context", "batch_report_progress", "attention_case_snapshot",
+  const READ_RPCS = new Set(["machine_department_context", "batch_report_progress", "card_step_total_progress", "attention_case_snapshot",
     "cnc_calibration_snapshot", "hmc_runtime_snapshot", "schedule_calendar_snapshot", "schedule_preview",
     "unified_event_list", "manufacturing_quote_tracking_snapshot", "machtile_held_pool_claims",
     // 以下六支 2026-12-10 在正式庫確認是 STABLE、函式內沒有寫入

@@ -14,6 +14,7 @@ const config = {
   oauthRedirectUri: "",
   oauthScope: "openid email profile",
   tenantId: "00000000-0000-0000-0000-000000000001",
+  cardStepTotalEnabled: false,
   reportAttachmentBucket: "machtile-report-files",
   enableFileUpload: true,
   fieldReportBaseUrl: "",
@@ -11380,7 +11381,7 @@ function supabaseHeaders() {
 }
 
 async function machtileSupabaseFetchRequest(path, options = {}) {
-  const readOnlyRpc = new Set(["batch_report_progress", "attention_case_snapshot", "cnc_calibration_snapshot",
+  const readOnlyRpc = new Set(["batch_report_progress", "card_step_total_progress", "attention_case_snapshot", "cnc_calibration_snapshot",
     "hmc_runtime_snapshot", "schedule_calendar_snapshot", "schedule_preview", "unified_event_list",
     "manufacturing_quote_tracking_snapshot", "machtile_held_pool_claims"]);
   const rpc = path.split("?")[0].replace(/^rpc\//, "");
@@ -12554,6 +12555,20 @@ async function machtileLoadCardLegacyProgress(generation = machtileDeferredLoadG
       console.warn("batch_report_progress unavailable for monitor cards; keeping App-only completion", error);
     }
   }));
+  const stepByProcess = new Map();
+  if (config.cardStepTotalEnabled === true && typeof core.cardStepTotal === "function") {
+    await Promise.all(chunks.map(async (chunk) => {
+      try {
+        const rows = await supabaseFetch("rpc/card_step_total_progress", {
+          method: "POST",
+          body: JSON.stringify({ p_process_ids: chunk, p_pending_since: config.batchReportPendingSince || null }),
+        });
+        (Array.isArray(rows) ? rows : []).forEach((row) => { if (row?.process_id) stepByProcess.set(String(row.process_id), row); });
+      } catch (error) {
+        console.warn("card_step_total_progress unavailable; keeping per-machine card completion", error);
+      }
+    }));
+  }
   // 卡片「目前工單」挑選要用同一批結果（last_report_at／actual_start_at），不再多查一次
   const nowMs = Date.now();
   const overlayCore = config.cardQtyInstantEnabled === true ? window.MachTileCardQtyOverlayCore : null;
@@ -12574,6 +12589,9 @@ async function machtileLoadCardLegacyProgress(generation = machtileDeferredLoadG
           overlaysChanged = true;
         }
       }
+      const overlayMachineDone = applied?.state === "syncing" ? applied.completed : null;
+      const stepTotal = core.cardStepTotal(progress, stepByProcess.get(String(order.processId || "")) || null, overlayMachineDone);
+      if (stepTotal) progress.cardStepTotal = stepTotal;
       progressByOrder.set(order, progress);
     } catch (error) {
       console.warn("card progress failed; keeping App-only completion", error);
@@ -12626,7 +12644,10 @@ async function machtileLoadCardMachineTimes() {
 
 function machtileCardProgressNote(order) {
   const source = order?.progressSource;
-  if (config.cardQtyInstantEnabled === true && source?.cardQtyOverlayState === "syncing") return `<em class="machine-progress-source" data-card-qty-overlay="syncing">${escapeHtml(machtileTranslate("card_qty_syncing"))}</em>`;
+  const step = config.cardStepTotalEnabled === true ? source?.cardStepTotal : null;
+  const splitNote = step?.split ? `<em class="machine-progress-source card-step-split" data-progress-source="step-total">${escapeHtml(machtileTranslate("card_step_total_split", { machine: step.machineDone, other: step.otherDone }))}</em>` : "";
+  if (config.cardQtyInstantEnabled === true && source?.cardQtyOverlayState === "syncing") return `${splitNote}<em class="machine-progress-source" data-card-qty-overlay="syncing">${escapeHtml(machtileTranslate("card_qty_syncing"))}</em>`;
+  if (splitNote) return splitNote;
   if (config.cardQtyInstantEnabled === true && source?.cardQtyOverlayState === "slow") return `<em class="machine-progress-source is-missing" data-card-qty-overlay="slow">${escapeHtml(machtileTranslate("card_qty_sync_slow"))}</em>`;
   if (!source || !source.label) return "";
   return `<em class="machine-progress-source${source.legacyKnown ? "" : " is-missing"}" data-progress-source="${escapeHtml(source.source)}">${escapeHtml(machtileDisplayText(source.label))}</em>`;
@@ -21474,9 +21495,12 @@ function renderMachineCard(machine) {
   const orderRiskKey = order ? deriveOrderStatus(order) : "";
   const orderRisk = order ? (statusMeta[orderRiskKey] || statusMeta.normal) : null;
   const due = order ? dueInfo(order) : { label: machtileTranslate(machine.status === "maintenance" ? "machine_card_maintenance" : "machine_card_idle"), date: "-", diffDays: 999 };
-  const percent = order ? pct(order) : 0;
+  const cardDone = config.cardStepTotalEnabled === true && Number.isFinite(Number(order?.progressSource?.cardStepTotal?.done))
+    ? Number(order.progressSource.cardStepTotal.done) : Number(order?.done || 0);
+  const cardOrder = order ? { ...order, done: cardDone } : null;
+  const percent = cardOrder ? pct(cardOrder) : 0;
   // 超量（已報良品 ≥ 訂單數量）仍在站：百分比照實（例 128%）、進度條滿格改紅色、加「超量 +N」標籤
-  const overInfo = order ? machtileOverQtyInfo(order) : null;
+  const overInfo = cardOrder ? machtileOverQtyInfo(cardOrder) : null;
   const isOver = Boolean(overInfo?.full);
   const percentText = isOver ? overInfo.percent : percent;
   const barPercent = isOver ? 100 : percent;
@@ -21588,7 +21612,7 @@ function renderMachineCard(machine) {
       <div class="machine-metrics">
         <div>
           <span>${escapeHtml(machtileTranslate("progress"))}</span>
-          <strong${isOver ? ` class="card-progress-over"` : ""}>${order ? `${order.done}/${order.total}` : "-"}</strong>
+          <strong${isOver ? ` class="card-progress-over"` : ""}>${order ? `${cardDone}/${order.total}` : "-"}</strong>
           ${order ? `
             <small class="card-progress-pct${isOver ? " is-over" : ""}">${percentText}%</small>
             <div class="progress-track card-progress-track${isOver ? " is-over" : ""}" aria-label="完成進度 ${percentText}%">

@@ -4,6 +4,7 @@
 // through the signed-in session Bearer + RLS. Never put service-role or
 // other privileged keys here.
 window.MACHTILE_CONFIG = {
+  cardStepTotalEnabled: false,
   // Cloud RPC migration is not live yet. Enable only after PostgREST knows both parameters.
   sendReportedBaseline: true,
   cardQtyInstantEnabled: true,

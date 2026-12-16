@@ -183,6 +183,23 @@
     };
   }
 
+  // Card-only whole-step total. The additive RPC owns pending-report UUID
+  // deduplication; never add pending_output again in the browser.
+  function cardStepTotal(machineProgress, row, overlayMachineDone = null) {
+    if (!machineProgress || !row) return null;
+    const serverDone = Number(row.total_output);
+    const serverMachineDone = Number(row.machine_output);
+    const otherDone = Number(row.other_output);
+    if (![serverDone, serverMachineDone, otherDone].every(Number.isFinite)) return null;
+    // 這道完全沒有舊 MES 資料（本機台未知、其他機台 0）→ 沿用原本顯示，不可蓋成 0。
+    if (machineProgress.legacyKnown === false && otherDone === 0) return null;
+    const overlay = overlayMachineDone === null || overlayMachineDone === undefined ? null : Number(overlayMachineDone);
+    if (overlay !== null && !Number.isFinite(overlay)) return null;
+    const machineDone = overlay === null ? serverMachineDone : Math.max(serverMachineDone, overlay);
+    const done = overlay === null ? serverDone : otherDone + machineDone;
+    return { done, machineDone, otherDone, split: done !== machineDone };
+  }
+
   function isoOrNull(value) {
     if (!value) return null;
     const t = Date.parse(value);
@@ -532,7 +549,7 @@
     GROUPS, EXCLUDED_MACHINES, REPORT_TYPE, MODES, MODE_ORDER, FINISH_OVERTIME, MAX_QTY_PER_REPORT, STALE_PENDING_MS,
     MAX_MACHINE_SECONDS, parseMachineTime, splitSeconds, machineTimeToSend, buildRemark, buildReportPayload,
     latestMachineTimeByProcess,
-    groupFor, groupForView, machineCodeOf, candidateOrdersForMachine, displayProgress, cardProgress,
+    groupFor, groupForView, machineCodeOf, candidateOrdersForMachine, displayProgress, cardProgress, cardStepTotal,
     resolveStartedAt, counterCalculation, validateRow, rowFingerprint, ensureReportUuid, buildPayload, localDate, summarizeStationCommands, batchCommandChoice,
     operatorChoices, defaultOperatorId, simplifiedRowModel, starterOperatorId, summarizeResults, operatorSelectionLimit, validateOperatorSelection,
   };
