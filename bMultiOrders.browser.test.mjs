@@ -241,6 +241,13 @@ t("o 旗標全關整頁、只開 B03 時其他台，都跟底版逐字相同", a
   for (const code of ["A01", "B01", "B02", "B04", "B05", "B06", "B07"]) assert.equal(await html(only.page, code) === await html(before.page, code), true, `${code} 逐字不變`);
   assert.equal(await html(only.page, "B03") === await html(before.page, "B03"), false, "B03 應該有變（確認比對真的有作用）");
 });
+t("z 正式設定原樣：B03 用新畫面、B04–B07 也用；B01／B02 完全沒有新畫面的按鈕", async () => {
+  const { page } = await start(makeBackend(), { liveConfig: true });
+  assert.deepEqual(await page.evaluate(() => [...config.hmcAllOrdersMachines]), FLAG); assert.equal(await page.evaluate(() => config.cardStepTotalEnabled), false);
+  assert.equal(await cardOf(page, "B03").locator("[data-hmcall-strip-order]").count() >= 2, true);
+  for (const code of FLAG) assert.equal(await cardOf(page, code).locator("[data-hmcall-orders]").count(), 1, code);
+  for (const code of ["B01", "B02"]) { assert.equal(await cardOf(page, code).locator("[data-hmcall-orders],[data-hmc-action]").count(), 0, code); assert.equal(await cardOf(page, code).count(), 1, code); }
+});
 t("p 800 與 390：不超寬、捲到底時四顆鈕不被浮動列蓋住（中、越）", async () => {
   for (const viewport of [{ width: 800, height: 1280 }, { width: 390, height: 844 }]) for (const lang of ["", "vi"]) {
     const be = b06Two(different(makeBackend())); const { page } = await start(be, { viewport, lang });
