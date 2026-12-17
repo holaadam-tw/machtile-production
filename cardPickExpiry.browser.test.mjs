@@ -69,12 +69,12 @@ const pageErrors = [];
 async function open(prepare, cfg = {}) {
   const be = makeBackend(); for (const o of be.live()) { o.status = "running"; o.started = "2026-12-01T00:00:00Z"; } prepare?.(be); const context = await browser.newContext({ serviceWorkers: "block", viewport: { width: 900, height: 1200 }, timezoneId: "Asia/Taipei", locale: "zh-TW" }); context.setDefaultTimeout(20000);
   await context.addInitScript((t) => { if (location.hostname === "app.machtile.com") sessionStorage.setItem("machtileAuthSession", JSON.stringify({ version: 1, accessToken: t, refreshToken: "", mode: "session", createdAt: Date.now(), expiresAt: Date.now() + 7200000 })); }, token);
-  const over = { supabaseUrl: FAKE, supabaseAnonKey: "test", tenantId: T, disableServiceWorker: true, ...cfg };
+  const over = { supabaseUrl: FAKE, supabaseAnonKey: "test", tenantId: T, disableServiceWorker: true, hmcAllOrdersMachines: [], ...cfg };
   await context.route("**/*", (route) => {
     const u = new URL(route.request().url()); if (u.origin === FAKE) return be.handle(route);
     const name = u.pathname === "/" ? "index.html" : u.pathname.slice(1), f = path.resolve(appDir, name);
     if (u.hostname !== "app.machtile.com" || !f.startsWith(appDir) || !fs.existsSync(f)) return route.abort();
-    let b = fs.readFileSync(f); if (name === "config.js") b = `${b}\n;Object.assign(window.MACHTILE_CONFIG,${JSON.stringify(over)});`;
+    let b = fs.readFileSync(f); if (name === "config.js") b = `${b}\n;for(const k of ["stationCommandMachines","finishCloseMachines","shortCompletionMachines","closeShortGuardMachines","standardFinishFlowMachines","pausedResumeMachines","stickyCardPickMachines","stationReportMachines"])window.MACHTILE_CONFIG[k]=[...new Set([...window.MACHTILE_CONFIG[k],"B01","B02"])];Object.assign(window.MACHTILE_CONFIG,${JSON.stringify(over)});`;
     return route.fulfill({ status: 200, contentType: `${types[path.extname(f)] || "application/octet-stream"}; charset=utf-8`, body: b });
   });
   const page = await context.newPage(); page.on("pageerror", (e) => pageErrors.push(e.message)); page.on("dialog", (d) => { console.log("DIALOG", d.message()); d.accept(); });
