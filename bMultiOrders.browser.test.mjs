@@ -11,18 +11,9 @@ const W = (n) => `DEMO-2612-${String(n).padStart(4, "0")}`;
 const EVENING = "2026-12-17T16:50:00+08:00";
 let mutation = null;
 const opened = [];
-const start = async (be, options = {}) => {
-  // L-142 r2：報工只列今天 APP 開工過的單；舊 L-138 報工案例補上明確的今日開工 fixture。
-  for (const order of be.live().filter((o) => FLAG.includes(o.machine) && ["running", "paused"].includes(o.status))) {
-    if (!be.today.some((r) => r.process_id === pid(order) && r.report_type === "dailyStart")) be.today.push({ id: `l142-${order.n}`, process_id: pid(order), report_type: "dailyStart", completed_qty: order.reported, report_payload: { machine_qty: order.reported }, created_at: be.now(), ended_at: be.now() });
-  }
-  const value = await rawOpen(be, { flag: FLAG, ...(mutation ? { patch: mutation } : {}), ...options }); opened.push(value); return value;
-};
+const start = async (be, options = {}) => { const value = await rawOpen(be, { flag: FLAG, ...(mutation ? { patch: mutation } : {}), ...options }); opened.push(value); return value; };
 const tests = [];
-const replacedByL142 = new Map([
-  ["e", "L-142 規則 1：不再顯示「以舊 MES 為準」；B03–B07 不出現舊 MES 由 bOnline a／f 與本檔 s、q 守"],
-]);
-const t = (name, fn) => { const key = name.split(" ")[0]; if (replacedByL142.has(key)) console.log(`SKIP ${key}：${replacedByL142.get(key)}`); else tests.push({ name, fn }); };
+const t = (name, fn) => tests.push({ name, fn });
 const finals = (be) => be.finals().map((r) => [r.p_machine_code, r.p_expected_order_no, r.p_expected_index_sn, r.p_good_qty]);
 const commands = (be, type) => be.commands(type).map((c) => [c.p_command_type, c.p_machine_code, c.p_expected_order_no, c.p_expected_index_sn]);
 const strip = (page, code, wo) => cardOf(page, code).locator(`[data-hmcall-strip-order="${wo}"]`);
@@ -95,30 +86,30 @@ t("e 只有舊 MES 開工（pending、已報 0、沒開工時間）：寫以舊 
   assert.match(squash(await cardOf(page, "B03").locator("[data-hmcall-why]").innerText()), /請先按「開新單」/);
   assert.equal(await cardOf(page, "B03").locator('[data-hmc-action="start"]').isEnabled(), true);
 });
-t("e2 已報大於 0 但仍 pending（L-142：當成做中）：不寫舊 MES、寫生產中、列進報工照樣可以報", async () => {
+t("e2 已報大於 0 但仍 pending：也寫以舊 MES 為準，照樣可以報工", async () => {
   const be = makeBackend({ at: EVENING }); Object.assign(be.of(W(301)), { status: "pending", started: null }); const { page } = await start(be);
-  for (const n of [301, 302]) { assert.doesNotMatch(await stripText(page, "B03", W(n)), /舊 MES|以舊 MES 為準/); assert.match(await stripText(page, "B03", W(n)), /生產中/, String(n)); }
-  await openReportPage(page, "B03"); assert.equal(await rowOf(page, W(301)).count(), 1, "雲端 pending、已報>0 也列進報工");
-  await fill(page, W(301), 12); await sendAll(page); assert.deepEqual(finals(be), [["B03", W(301), 1, 2]]);
+  assert.match(await stripText(page, "B03", W(301)), /開工狀態以舊 MES 為準/); assert.match(await stripText(page, "B03", W(302)), /生產中/);
+  await openReportPage(page, "B03"); await fill(page, W(301), 12); await sendAll(page); assert.deepEqual(finals(be), [["B03", W(301), 1, 2]]);
 });
-t("f 工廠回已在做：該張視為已送出，重新整理後可報工", async () => {
+t("f 舊 MES 已在做的單按開工：工廠回已在做→說可以報工；重新整理後仍報得了", async () => {
   const be = legacyOnly(makeBackend({ at: EVENING, role: "admin" }), 301, 302); const { page } = await start(be);
   be.hooks.submit = (b) => (b.p_command_type === "start" ? { row: { status: "rejected", reject_code: "ALREADY_RUNNING", reject_message: "already running" } } : null);
-  await openAction(page, "start", "B03"); const checks = sheet(page).locator("[data-hmcall-action-check]"); await checks.nth(0).check(); await sheet(page).locator("[data-hmcall-action-submit]").click();
-  await until(() => be.commands("start").length === 1, "已在做回覆"); assert.match(await sheet(page).innerText(), /開工成功/);
-  assert.deepEqual(commands(be), [["start", "B03", W(301), 1]]);
-  await reload(page); await openReportPage(page, "B03"); assert.equal(await rowOf(page, W(301)).count(), 1);
-  await fill(page, W(301), 5); await sendAll(page); assert.deepEqual(finals(be), [["B03", W(301), 1, 5]]);
+  await openAction(page, "start", "B03"); await page.waitForTimeout(500); assert.match(squash(await sheet(page).innerText()), /開工狀態以舊 MES 為準/); await pick(page, W(302)).click(); await confirm(page);
+  await until(async () => /這張已經在做/.test(await cmd(page).innerText().catch(() => "")), "已在做的說明"); assert.match(await cmd(page).innerText(), /可以直接按「報工」/);
+  assert.deepEqual(commands(be), [["start", "B03", W(302), 1]]);
+  await reload(page); for (const n of [301, 302]) { assert.match(await stripText(page, "B03", W(n)), /以舊 MES 為準/); assert.doesNotMatch(await stripText(page, "B03", W(n)), /生產中/); }
+  await openReportPage(page, "B03"); assert.equal(await sheet(page).locator("[data-hmcall-row]").count(), 1); assert.match(squash(await sheet(page).innerText()), /還有 1 張的開工狀態以舊 MES 為準/);
+  await fill(page, W(302), 5); await sendAll(page); assert.deepEqual(finals(be), [["B03", W(302), 1, 5]]);
 });
-t("g 預排（沒有掛機台編號、pending、0）：卡片列為還沒開工、開工視窗列在加新單、報工不列；只有預排的機台不拿它當生產中", async () => {
+t("g 只是預排（沒有掛機台編號）不列進卡片、報工、開工、批次清單；剛接的單不受影響", async () => {
   const be = makeBackend({ at: EVENING }); be.add({ machine: "B03", wo: W(390), part: "只是預排", process: "銑床加工", sn: 4, mii: null, status: "pending", started: null });
   be.add({ machine: "B04", wo: W(490), part: "只是預排", process: "銑床加工", sn: 4, mii: null, status: "pending", started: null }); be.of(W(401)).off = true;
-  const { page } = await start(be); assert.equal(await strip(page, "B03", W(390)).count(), 1); assert.doesNotMatch(await stripText(page, "B03", W(390)), /生產中|舊 MES/);
-  const b04 = squash(await cardOf(page, "B04").innerText()); assert.doesNotMatch(b04, /生產中|加工中|舊 MES/, "只有預排的機台不可寫成在做");
-  assert.equal(await page.locator('[data-hmc-all-open="B04"]').isDisabled(), true, "B04 今天沒開工：報工鈕停用");
-  await openAction(page, "start", "B03"); assert.equal(await sheet(page).locator(`[data-hmcall-attached] [data-hmcall-pick-row="${W(390)}"] [data-hmcall-action-check]`).isEnabled(), true, "預排列在加新單、可勾");
-  assert.equal(await sheet(page).locator(`[data-hmcall-continue] [data-hmcall-pick-row="${W(390)}"]`).count(), 0); await closeSheet(page);
-  await openReportPage(page, "B03"); assert.equal(await rowOf(page, W(390)).count(), 0, "預排沒開工不列進報工");
+  const { page } = await start(be); assert.equal(await strip(page, "B03", W(390)).count(), 0); assert.match(await cardOf(page, "B03").innerText(), /同時做 2 張/);
+  assert.doesNotMatch(await cardOf(page, "B04").innerText(), /DEMO-2612-0490/, "只有預排的機台不可拿預排當目前工單");
+  await openAction(page, "start", "B03"); await page.waitForTimeout(400); assert.doesNotMatch(await page.locator("body").innerText(), /DEMO-2612-0390/); await closeSheet(page);
+  assert.equal(await page.evaluate(() => machtileBatchCandidates("B03").some((o) => o.id === "DEMO-2612-0390")), false);
+  const claimed = await page.evaluate(() => { const base = { ...machtileHmcAllOrderCandidates("B03")[0], manufactureIiId: null, processStatus: "pending", done: 0, dispatchPoolSourceKey: "K", dispatchPoolStatus: "claimed" }; return [machtileHmcReallyAttached(base), machtileHmcReallyAttached({ ...base, dispatchPoolStatus: "gone" })]; });
+  assert.deepEqual(claimed, [true, false]);
 });
 t("h 只有一張可選直接進確認；剛看過別台也不會找錯機台", async () => {
   const be = different(makeBackend()); const { page } = await start(be);
@@ -152,61 +143,59 @@ t("j3 點名清單開著時那張已被停工：不開確認畫面", async () =>
 const pickRows = async (page, kind, code = "B03") => { await openAction(page, kind, code); await page.waitForTimeout(400); const list = await sheet(page).locator("[data-hmcall-pick-row]").evaluateAll((e) => e.map((x) => x.dataset.hmcallPickRow)); await closeSheet(page); return list.sort(); };
 const unchangedRow = (status, code = null) => ({ row: { status, reject_code: code, reject_message: code } });   // 工廠有回結果，但雲端工序狀態沒有跟著變（舊 MES 的真實樣子）
 const blindReported = (be) => { Object.assign(be.of(W(301)), { status: "pending", started: null, planned: 125, reported: 46 }); Object.assign(be.of(W(302)), { status: "pending", started: null, planned: 125, reported: 7 }); return be; };
-t("q 工廠回已在做之後、雲端仍 pending：本機記得在做，重新整理後報工／停工／完工照樣可按；不寫舊 MES", async () => {
-  const be = legacyOnly(makeBackend({ at: EVENING, role: "admin" }), 301, 302); const { page } = await start(be);
-  be.hooks.submit = (b) => (b.p_command_type === "start" ? unchangedRow("rejected", "ALREADY_RUNNING") : null);
-  await openAction(page, "start", "B03"); await sheet(page).locator(`[data-hmcall-pick-row="${W(302)}"] [data-hmcall-action-check]`).check(); await sheet(page).locator("[data-hmcall-action-submit]").click();
-  await page.waitForFunction(() => machtileHmcAllOrdersState.batch?.done === true); assert.match(await sheet(page).innerText(), /開工成功（這張本來就在做）/); assert.deepEqual(commands(be), [["start", "B03", W(302), 1]]);
-  await reload(page);
-  assert.doesNotMatch(squash(await cardOf(page, "B03").innerText()), /舊 MES/); assert.doesNotMatch(await pill(page, "B03"), /舊 MES/);
+t("q 另一台平板停工後（雲端看不到），重新整理不寫生產中、開新單仍列得到也開得了；報工／停工／完工照樣可按", async () => {
+  const be = legacyOnly(makeBackend({ at: EVENING, role: "admin" }), 301, 302); const { page } = await start(be); let reply = unchangedRow("rejected", "ALREADY_RUNNING");
+  be.hooks.submit = (b) => (b.p_command_type === "start" ? reply : null);
+  await openAction(page, "start", "B03"); await pick(page, W(302)).click(); await confirm(page); await until(async () => /這張已經在做/.test(await cmd(page).innerText().catch(() => "")), "已在做的說明");
+  await reload(page);   // 這時別台平板已經停了 W302：雲端還是 pending，這台的本機記錄也還在
+  assert.match(await stripText(page, "B03", W(302)), /開工狀態以舊 MES 為準/); assert.equal(await footer(page, "B03"), "開工狀態以舊 MES 為準"); assert.match(await pill(page, "B03"), /以舊 MES 為準/);
   assert.equal(await page.locator('[data-hmc-all-open="B03"]').isEnabled(), true);
-  for (const kind of ["stop", "finish"]) assert.equal(await page.locator(`[data-hmc-action="${kind}"][data-hmc-machine="B03"]`).isEnabled(), true, kind);
-  await openReportPage(page, "B03"); assert.equal(await rowOf(page, W(302)).count(), 1); assert.equal(await rowOf(page, W(301)).count(), 0, "沒開工的不列"); await closeSheet(page);
+  assert.deepEqual(await pickRows(page, "start"), [W(301), W(302)]);
+  reply = unchangedRow("applied"); await openAction(page, "start", "B03"); await pick(page, W(302)).click(); await confirm(page);
+  await until(() => be.commands("start").length === 2, "第二次開工有送出"); assert.deepEqual(commands(be, "start").at(-1), ["start", "B03", W(302), 1]);
+  await reload(page); assert.deepEqual(await pickRows(page, "start"), [W(301), W(302)]);
   await openAction(page, "stop", "B03"); await cmd(page).waitFor(); assert.match(await cmd(page).innerText(), /DEMO-2612-0302/, "本機記得工廠說過在做的那張可以停工");
 });
-t("q2 已報大於 0 的 pending 單（L-142 規則改變：當成做中）：寫生產中、開工視窗是做中不能勾；報工／停工／完工可按", async () => {
+t("q2 已報大於 0 的 pending 單：不寫生產中；同時可以開工、報工、停工、完工", async () => {
   const be = blindReported(makeBackend({ at: EVENING, role: "admin" })); const { page } = await start(be);
-  for (const n of [301, 302]) { assert.match(await stripText(page, "B03", W(n)), /生產中/); assert.doesNotMatch(await stripText(page, "B03", W(n)), /舊 MES/); }
-  assert.equal(await cardOf(page, "B03").locator("[data-hmcall-why]").count(), 0);
-  for (const kind of ["stop", "finish"]) assert.deepEqual(await pickRows(page, kind), [W(301), W(302)], kind);
-  await openAction(page, "start", "B03");
-  for (const n of [301, 302]) { const row = sheet(page).locator(`[data-hmcall-continue] [data-hmcall-pick-row="${W(n)}"]`); assert.match(squash(await row.innerText()), /做中/); assert.equal(await row.locator("[data-hmcall-action-check]").isDisabled(), true, `${W(n)} 不能勾`); }
-  await closeSheet(page); await openReportPage(page, "B03"); await fill(page, W(301), 50); await fill(page, W(302), 9); await sendAll(page); assert.deepEqual(finals(be), [["B03", W(301), 1, 4], ["B03", W(302), 1, 2]]);
+  for (const n of [301, 302]) { assert.match(await stripText(page, "B03", W(n)), /開工狀態以舊 MES 為準/); assert.doesNotMatch(await stripText(page, "B03", W(n)), /生產中/); }
+  assert.equal(await footer(page, "B03"), "開工狀態以舊 MES 為準"); assert.equal(await cardOf(page, "B03").locator("[data-hmcall-why]").count(), 0);
+  for (const kind of ["start", "stop", "finish"]) assert.deepEqual(await pickRows(page, kind), [W(301), W(302)], kind);
+  await openAction(page, "start", "B03"); assert.match(squash(await page.locator(`[data-hmcall-pick-row="${W(301)}"]`).innerText()), /開工狀態以舊 MES 為準/);
+  be.hooks.submit = (b) => (b.p_command_type === "start" ? unchangedRow("rejected", "ALREADY_RUNNING") : null);
+  await pick(page, W(301)).click(); await confirm(page); assert.deepEqual(commands(be), [["start", "B03", W(301), 1]]); await until(async () => /這張已經在做/.test(await cmd(page).innerText().catch(() => "")), "已在做的說明");
+  await reload(page); await openReportPage(page, "B03"); await fill(page, W(301), 50); await fill(page, W(302), 9); await sendAll(page); assert.deepEqual(finals(be), [["B03", W(301), 1, 4], ["B03", W(302), 1, 2]]);
 });
-t("r 待做池載入掛住：已派單開工仍可送，不會自動送池單", async () => {
+t("r 待做池載入掛住：再按有提示，5 秒後照現有清單往下走", async () => {
   const be = different(makeBackend({ role: "admin" })); const { page } = await start(be); be.hooks.any = (p) => (p === "/dispatch_pool_items" ? new Promise(() => {}) : null);
-  await openAction(page, "start", "B03"); assert.equal(await sheet(page).isVisible(), true); const qty = sheet(page).locator("[data-hmcall-action-qty]"); await qty.fill("22");
-  await sheet(page).locator("[data-hmcall-action-submit]").click(); await until(() => be.commands("start").length === 1, "已派單送出");
-  assert.deepEqual(commands(be), [["start", "B03", W(302), 1]]); assert.equal(be.claims.length, 0, "不可自動送池單");
+  const at = Date.now(); await openAction(page, "start", "B03"); assert.equal(await cmd(page).count(), 0);
+  await openAction(page, "start", "B03"); assert.match(await page.locator("body").innerText(), /讀取中…/); assert.ok(Date.now() - at < 4500, "測試前提：還在等");
+  await cmd(page).waitFor({ timeout: 8000 }); assert.ok(Date.now() - at >= 4500); assert.match(await cmd(page).innerText(), /DEMO-2612-0302/); await confirm(page); assert.deepEqual(commands(be), [["start", "B03", W(302), 1]]);
 });
 t("r2 B03 載入掛住時 B04 不受影響，之後也不會自己跳出 B03 的畫面", async () => {
   const be = different(makeBackend({ role: "admin" })); const { page } = await start(be); be.hooks.any = (p) => (p === "/dispatch_pool_items" ? new Promise(() => {}) : null);
-  await openAction(page, "start", "B03"); assert.equal(await sheet(page).isVisible(), true); await closeSheet(page); await openAction(page, "stop", "B04"); await cmd(page).waitFor({ timeout: 2000 }); assert.match(await cmd(page).innerText(), /DEMO-2612-0401/);
+  await openAction(page, "start", "B03"); await openAction(page, "stop", "B04"); await cmd(page).waitFor({ timeout: 2000 }); assert.match(await cmd(page).innerText(), /DEMO-2612-0401/);
   await confirm(page); assert.deepEqual(commands(be), [["stop", "B04", W(401), 1]]); await page.evaluate(() => machtileStationCmdCloseSheet()); await page.waitForTimeout(5500); assert.equal(await cmd(page).count(), 0); assert.equal(await sheet(page).isVisible().catch(() => false), false);
 });
-t("s 越南文：B07 卡片、開工視窗、B03 卡片都沒有 MES cũ／舊 MES（已報 0 與已報過都一樣）", async () => {
+t("s 越南文單張：看不到開工狀態時路線這一道也不寫未開始／進行中（已報 0 與已報過都一樣）", async () => {
   for (const reported of [0, 10]) {
-    const be = legacyOnly(makeBackend(), 701, 301); be.of(W(701)).reported = reported; const { page } = await start(be, { lang: "vi" });
-    for (const code of ["B07", "B03"]) assert.doesNotMatch(squash(await cardOf(page, code).innerText()), /MES cũ|舊 MES/, `${code} ${reported}`);
-    assert.doesNotMatch(squash(await cardOf(page, "B07").locator('.process-flow [aria-current="step"]').innerText()), /MES cũ|xem ở/);
-    await openAction(page, "start", "B07"); const text = squash(await sheet(page).innerText()); assert.match(text, /Bắt đầu/); assert.doesNotMatch(text, /MES cũ|舊 MES/, `開工視窗 ${reported}`); await closeSheet(page);
+    const be = legacyOnly(makeBackend(), 701); be.of(W(701)).reported = reported; const { page } = await start(be, { lang: "vi" });
+    const now = squash(await cardOf(page, "B07").locator('.process-flow [aria-current="step"]').innerText()); assert.match(now, /xem ở MES cũ/, String(reported)); assert.doesNotMatch(now, /未開始|進行中|Chưa bắt đầu|Đang làm/);
   }
 });
-t("u 掛機台編號空的：已報過、雲端說在做或停工中、預排都列在卡片；報工只列做中或今天開工的", async () => {
+t("u 掛機台編號空的：已報過、雲端說在做或停工中都要列；只有預排（pending、0）才不列", async () => {
   const be = makeBackend(); const add = (n, extra) => be.add({ machine: "B03", wo: W(n), part: `編號空${n}`, process: "銑床加工", mii: null, started: null, ...extra });
   add(391, { status: "pending", reported: 5 }); add(392, { status: "running" }); add(393, { status: "paused" }); add(394, { status: "pending" });
-  const { page } = await start(be); for (const n of [391, 392, 393, 394]) assert.equal(await strip(page, "B03", W(n)).count(), 1, String(n));
-  await openReportPage(page, "B03"); for (const [n, count] of [[391, 1], [392, 1], [393, 1], [394, 0]]) assert.equal(await rowOf(page, W(n)).count(), count, `報工 ${n}`);
+  const { page } = await start(be); for (const [n, count] of [[391, 1], [392, 1], [393, 1], [394, 0]]) assert.equal(await strip(page, "B03", W(n)).count(), count, String(n));
+  await openReportPage(page, "B03"); assert.equal(await rowOf(page, W(391)).count(), 1); assert.equal(await rowOf(page, W(392)).count(), 1);
 });
-t("v 雲端 pending 只改卡片上的字：機台狀態、空閒篩選照原本判斷，不會變成未回報機台；不寫舊 MES", async () => {
-  const be = legacyOnly(makeBackend(), 301, 302); const { page } = await start(be); assert.doesNotMatch(await pill(page, "B03"), /舊 MES/); assert.match(await pill(page, "B03"), /空閒/);
+t("v 看不到開工狀態只改卡片上的字：機台狀態、空閒篩選照原本判斷，不會變成未回報機台", async () => {
+  const be = legacyOnly(makeBackend(), 301, 302); const { page } = await start(be); assert.match(await pill(page, "B03"), /以舊 MES 為準/);
   assert.deepEqual(await page.evaluate(() => { const m = state.machines.find((x) => x.name === "B03"); return [m.status, matchesStatusFilter(m, "空閒"), machineAdminMeta(m).status.label === statusMeta.idle.label]; }), ["idle", true, true]);
 });
-t("w 今天在 APP 開過工、雲端仍 pending：底部寫今日已開工、報工鈕可按，不同時寫「今天還沒開工」", async () => {
+t("w 今天在 APP 開過工、但雲端仍看不到：單張底部也寫以舊 MES 為準，不寫今日已開工", async () => {
   const be = legacyOnly(makeBackend(), 701); be.today.push({ id: "t1", process_id: pid(be.of(W(701))), report_type: "dailyStart", completed_qty: 0, defect_qty: 0, operator_ids: [], created_at: be.now(), started_at: be.now() });
-  const { page } = await start(be); assert.equal(await page.evaluate(() => [...machtileCardState.today.values()].some((x) => x.type !== "finish")), true, "測試前提：今天有開工紀錄");
-  assert.match(await footer(page, "B07"), /今日已開工/); const all = squash(await cardOf(page, "B07").innerText()); assert.doesNotMatch(all, /今天還沒開工|舊 MES/);
-  assert.equal(await page.locator('[data-hmc-all-open="B07"]').isEnabled(), true);
+  const { page } = await start(be); assert.equal(await page.evaluate(() => [...machtileCardState.today.values()].some((x) => x.type !== "finish")), true, "測試前提：今天有開工紀錄"); assert.equal(await footer(page, "B07"), "開工狀態以舊 MES 為準");
 });
 const openFinish = async (page) => { await openAction(page, "finish", "B03"); await pick(page, W(302)).click(); await page.locator("#finishSheet.is-open").waitFor(); assert.match(await page.locator("#finishSheet").innerText(), /DEMO-2612-0302/); await page.waitForTimeout(800); await page.locator("#completedQty").fill("100"); await page.waitForTimeout(800); };
 t("k 完工只報、只關點的那一張", async () => {
@@ -239,7 +228,7 @@ t("l B06 兩張其中一張已套用但斷線：重新整理後查原編號，�
 t("m B07 單張維持原來版面：目前工單、路線、進度、程式都在；底部寫狀態", async () => {
   const be = makeBackend(); const { page } = await start(be); const card = cardOf(page, "B07"); const all = squash(await card.innerText());
   assert.match(all, /目前工單 DEMO-2612-0701 · 展示件庚/); assert.doesNotMatch(all, /同時做|尚未開工/); assert.equal(await card.locator(".process-flow").count(), 1); assert.equal(await card.locator(".machine-metrics").count(), 1); assert.equal(await card.locator(".machine-program-details").count(), 1);
-  assert.match(await footer(page, "B07"), /今日已開工/); await openAction(page, "stop", "B07"); await cmd(page).waitFor(); assert.match(await cmd(page).innerText(), /DEMO-2612-0701/);
+  assert.equal(await footer(page, "B07"), "生產中 1 張"); await openAction(page, "stop", "B07"); await cmd(page).waitFor(); assert.match(await cmd(page).innerText(), /DEMO-2612-0701/);
 });
 t("n B01 旗標開也維持原路：停工先點名，不走直達", async () => {
   const be = makeBackend(); be.orders.filter((o) => o.machine === "B01" && o.wo !== W(101)).forEach((o) => { o.off = true; }); const { page } = await start(be, { flag: ["B01", "B02", ...FLAG] });

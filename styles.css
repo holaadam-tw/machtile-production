@@ -13575,13 +13575,6 @@ body.hmcall-open .machtile-session-badge { display: none; }
 .hmcall-note.is-ok { background: var(--green-soft); color: #0f5f2c; }
 .hmcall-note.is-bad { background: var(--red-soft); color: #9f1d14; }
 .hmcall-note.is-warn { background: var(--amber-soft); color: #7a4300; }
-.hmcall-note.is-wait { background: var(--amber-soft); color: #7a4300; }
-.hmcall-batch-progress { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface-soft); border: 1px solid #d0d5dd; }
-.hmcall-batch-progress > p { margin: 0 0 6px; font-size: 18px; font-weight: 800; color: #1d2939; }
-.hmcall-batch-progress ol { margin: 0; padding-left: 22px; display: grid; gap: 4px; font-size: 15px; overflow-wrap: anywhere; }
-.hmcall-batch-progress li.is-ok { color: #0f5f2c; }
-.hmcall-batch-progress li.is-bad { color: #9f1d14; }
-.hmcall-batch-progress li.is-wait { color: #7a4300; }
 .hmcall-rows { display: grid; gap: 8px; }
 .hmcall-row { padding: 10px 12px; border: 1px solid var(--border-strong); border-left: 6px solid var(--border-strong); border-radius: var(--radius); background: #fff; }
 .hmcall-row.is-ready { border-left-color: var(--brand-blue); background: #f6faff; }
@@ -13635,10 +13628,6 @@ body.hmcall-open .machtile-session-badge { display: none; }
 .hmcall-pick:disabled { border: 1px solid var(--border); background: var(--gray-soft); color: var(--muted); cursor: not-allowed; }
 .hmcall-search { width: 100%; min-height: 48px; margin-bottom: 8px; padding: 6px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; color: #111; font-size: 18px; }
 .hmcall-later { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; font-weight: 700; }
-.hmcall-select { flex: 0 0 28px; display: grid; place-items: center; }
-.hmcall-select input { width: 24px; height: 24px; margin: 0; accent-color: var(--green-strong); }
-.hmcall-start-qty { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 180px); align-items: center; gap: 8px; margin-top: 8px; color: #475467; font-size: 15px; font-weight: 800; }
-.hmcall-start-qty input { width: 100%; min-width: 0; min-height: 48px; padding: 4px 10px; border: 2px solid var(--border-strong); border-radius: var(--radius); background: #fff; color: #111; font-size: 22px; font-weight: 800; }
 
 .hmcall-strip { margin: 10px 0; padding: 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; }
 .hmcall-strip > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }

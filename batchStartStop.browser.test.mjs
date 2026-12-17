@@ -11,8 +11,7 @@ let pass = 0;
 const ok = (value, label) => { if (!value) throw new Error(label); pass += 1; console.log(`PASS ${label}`); };
 const appSource = await readFile(path.join(root, "app.js"), "utf8");
 const sharedCalls = appSource.match(/machtileStationCmdRunSubmission\s*\(\s*\{/g) || [];
-// L-142 (r22): B03–B07 開工視窗送「加新單」也走同一個 submit helper → 呼叫點 8 → 9。
-ok(sharedCalls.length === 9 && (appSource.match(/const rpc = rpcName \|\| \(payload\.p_replace_stopped === true \? core\.REPLACE_STOPPED_RPC : core\.SUBMIT_RPC\)/g) || []).length === 1 && (appSource.match(/core\.SUBMIT_RPC/g) || []).length === 1,
+ok(sharedCalls.length === 8 && (appSource.match(/const rpc = rpcName \|\| \(payload\.p_replace_stopped === true \? core\.REPLACE_STOPPED_RPC : core\.SUBMIT_RPC\)/g) || []).length === 1 && (appSource.match(/core\.SUBMIT_RPC/g) || []).length === 1,
   "single-machine and batch paths share one submit lifecycle helper");
 const server = createServer(async (req, res) => {
   const pathname = new URL(req.url, "http://localhost").pathname === "/" ? "/index.html" : new URL(req.url, "http://localhost").pathname;
