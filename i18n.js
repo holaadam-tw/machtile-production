@@ -511,6 +511,42 @@
       hmcall_stop_title: "{{code}} 停工：選一張",
       hmcall_finish_title: "{{code}} 完工：選一張",
       hmcall_start_hint: "只會開你點的那一張，其他張照常做。",
+      hmcall_start_action: "開工",
+      hmcall_start_batch_title: "{{code}} 開工",
+      hmcall_start_batch_hint: "勾選要開工的單，按下面一次送出",
+      hmcall_continue_orders: "繼續做的單",
+      hmcall_continue_none: "沒有可繼續做的單",
+      hmcall_add_orders: "加新單",
+      hmcall_doing: "做中",
+      hmcall_machine_total: "機台目前總數",
+      hmcall_machine_total_required: "請填這張的機台目前總數",
+      hmcall_start_n: "開工 {{n}} 張",
+      hmcall_start_success: "開工成功",
+      hmcall_start_failed: "開工失敗",
+      hmcall_start_failed_reason: "開工失敗：{{reason}}",
+      hmcall_starting_n: "開工中 {{i}}/{{n}}",
+      hmcall_batch_queued: "排隊中",
+      hmcall_batch_claiming: "接單中…",
+      hmcall_batch_claim_waiting: "已接單，等工廠確認接單…",
+      hmcall_batch_claim_unconfirmed: "待確認：還不知道有沒有接到單，這張沒有開工。請重新整理後再看。",
+      hmcall_batch_claim_rejected: "工廠退回這次接單，這張沒有開工。",
+      hmcall_batch_wait_previous: "等上一筆指令有結果…",
+      hmcall_batch_wait_factory: "已送出，等工廠確認…",
+      hmcall_batch_start_unconfirmed: "待確認：還不知道有沒有開工，請不要重按，稍後重新整理看這張。",
+      hmcall_batch_already_running: "開工成功（這張本來就在做）",
+      hmcall_batch_done: "完成：成功 {{ok}} 張、失敗 {{bad}} 張、待確認 {{wait}} 張",
+      hmcall_batch_done_cancel: "、未送 {{n}} 張",
+      hmcall_batch_cancelled: "未送（已取消）",
+      hmcall_batch_cancelled_noreply: "未送：工廠沒回應，稍後再按",
+      hmcall_batch_claimed_cancel: "已接單，開工未送（已取消）",
+      hmcall_batch_handoff: "已送出，等工廠確認（結果會顯示在卡片上，請不要重按）",
+      hmcall_batch_card: "開工：{{list}}",
+      hmcall_batch_card_ok: "{{n}} 張成功",
+      hmcall_batch_card_wait: "{{n}} 張等工廠確認",
+      hmcall_batch_card_bad: "{{n}} 張失敗",
+      hmcall_batch_card_cancel: "{{n}} 張未送（已取消）",
+      hmcall_batch_card_cancel_noreply: "{{n}} 張未送（工廠沒回應，稍後再按）",
+      hmcall_no_started_today: "今天還沒開工，請先按開工",
       hmcall_stop_hint: "停工＝暫停，單還掛在機台上；只停你點的那一張。",
       hmcall_finish_hint: "只會完工你點的那一張，會先請你填最後總數。",
       hmcall_pool_gone: "這張剛剛被接走了，請選別張",
@@ -656,6 +692,7 @@
       station_report_defect_reason_required: "不良原因（有不良時必選）",
       station_report_old_order_note: "備註（舊單確認時必填）",
       station_report_preview_button: "先預覽，不寫入舊 MES",
+      station_report_preview_button_app: "先預覽，確認後才送出",
       finish_reported_qty: "已報 {{quantity}} 件",
       finish_total_help: "填這一道從頭到尾的良品總數；系統只補報尚未回報的差額。",
       counter_qty_help: "報工請照機台計數器填累計數量",
@@ -1980,6 +2017,42 @@
       hmcall_stop_title: "{{code}} Dừng: chọn một đơn", // _draft
       hmcall_finish_title: "{{code}} Hoàn thành: chọn một đơn", // _draft
       hmcall_start_hint: "Chỉ bắt đầu đơn bạn chọn, các đơn khác vẫn làm bình thường.", // _draft
+      hmcall_start_action: "Bắt đầu", // _draft
+      hmcall_start_batch_title: "{{code}} Bắt đầu", // _draft
+      hmcall_start_batch_hint: "Chọn các đơn cần bắt đầu, rồi bấm nút bên dưới để gửi một lần.", // _draft
+      hmcall_continue_orders: "Đơn tiếp tục làm", // _draft
+      hmcall_continue_none: "Không có đơn để tiếp tục", // _draft
+      hmcall_add_orders: "Thêm đơn mới", // _draft
+      hmcall_doing: "Đang làm", // _draft
+      hmcall_machine_total: "Tổng hiện tại trên máy", // _draft
+      hmcall_machine_total_required: "Hãy nhập tổng hiện tại của đơn này", // _draft
+      hmcall_start_n: "Bắt đầu {{n}} đơn", // _draft
+      hmcall_start_success: "Bắt đầu thành công", // _draft
+      hmcall_start_failed: "Bắt đầu thất bại", // _draft
+      hmcall_start_failed_reason: "Bắt đầu thất bại: {{reason}}", // _draft
+      hmcall_starting_n: "Đang bắt đầu {{i}}/{{n}}", // _draft
+      hmcall_batch_queued: "Đang chờ lượt", // _draft
+      hmcall_batch_claiming: "Đang nhận đơn…", // _draft
+      hmcall_batch_claim_waiting: "Đã nhận đơn, chờ xưởng xác nhận…", // _draft
+      hmcall_batch_claim_unconfirmed: "Chờ xác nhận: chưa biết đã nhận được đơn chưa, đơn này chưa bắt đầu. Hãy tải lại rồi xem.", // _draft
+      hmcall_batch_claim_rejected: "Xưởng từ chối lần nhận đơn này, đơn chưa bắt đầu.", // _draft
+      hmcall_batch_wait_previous: "Đang chờ lệnh trước có kết quả…", // _draft
+      hmcall_batch_wait_factory: "Đã gửi, chờ xưởng xác nhận…", // _draft
+      hmcall_batch_start_unconfirmed: "Chờ xác nhận: chưa biết đã bắt đầu chưa, đừng bấm lại; lát nữa tải lại để xem đơn này.", // _draft
+      hmcall_batch_already_running: "Bắt đầu thành công (đơn này vốn đang làm)", // _draft
+      hmcall_batch_done: "Xong: thành công {{ok}}, thất bại {{bad}}, chờ xác nhận {{wait}}", // _draft
+      hmcall_batch_done_cancel: ", chưa gửi {{n}}", // _draft
+      hmcall_batch_cancelled: "Chưa gửi (đã hủy)", // _draft
+      hmcall_batch_cancelled_noreply: "Chưa gửi: xưởng không phản hồi, lát nữa bấm lại", // _draft
+      hmcall_batch_claimed_cancel: "Đã nhận đơn, chưa gửi lệnh bắt đầu (đã hủy)", // _draft
+      hmcall_batch_handoff: "Đã gửi, chờ xưởng xác nhận (kết quả hiện trên thẻ, đừng bấm lại)", // _draft
+      hmcall_batch_card: "Bắt đầu: {{list}}", // _draft
+      hmcall_batch_card_ok: "{{n}} đơn thành công", // _draft
+      hmcall_batch_card_wait: "{{n}} đơn chờ xưởng xác nhận", // _draft
+      hmcall_batch_card_bad: "{{n}} đơn thất bại", // _draft
+      hmcall_batch_card_cancel: "{{n}} đơn chưa gửi (đã hủy)", // _draft
+      hmcall_batch_card_cancel_noreply: "{{n}} đơn chưa gửi (xưởng không phản hồi)", // _draft
+      hmcall_no_started_today: "Hôm nay chưa bắt đầu, hãy bấm Bắt đầu", // _draft
       hmcall_stop_hint: "Dừng = tạm dừng, đơn vẫn gắn ở máy; chỉ dừng đơn bạn chọn.", // _draft
       hmcall_finish_hint: "Chỉ hoàn thành đơn bạn chọn, sẽ yêu cầu nhập tổng số cuối cùng trước.", // _draft
       hmcall_pool_gone: "Đơn này vừa được nhận, hãy chọn đơn khác", // _draft
@@ -2125,6 +2198,7 @@
       station_report_defect_reason_required: "Nguyên nhân lỗi (bắt buộc khi có lỗi)", // _draft
       station_report_old_order_note: "Ghi chú (bắt buộc khi xác nhận lệnh cũ)", // _draft
       station_report_preview_button: "Xem trước trước, không ghi vào MES cũ", // _draft
+      station_report_preview_button_app: "Xem trước, chỉ gửi sau khi xác nhận", // _draft
       finish_reported_qty: "Đã báo {{quantity}} sản phẩm", // _draft
       finish_total_help: "Nhập tổng số sản phẩm đạt của toàn bộ công đoạn; hệ thống chỉ báo bổ sung phần chênh lệch chưa báo.", // _draft
       counter_qty_help: "Khi báo cáo, hãy nhập số tích lũy trên bộ đếm máy", // _draft

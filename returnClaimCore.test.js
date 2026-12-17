@@ -1370,7 +1370,7 @@ test("card-details load: the held-key lookup runs concurrently with the dispatch
   assert.equal(staleDone.done, true);
   assert.equal(stale.orders[0].dispatchPoolStatus, undefined);
   // 接線：卡片明細那一步照舊只傳 generation（第二個參數只有函式自己用）
-  assert.equal([...appSource.matchAll(/machtileLoadAssignedDispatchPoolStatuses\(/g)].length, 6, "definition, card-details caller, the B01/B02 claim-then-start wait (hmcAllOrdersMachines only), return-claim status-only call, bounded pending-claim poll, and the light-refresh stage call (config.enableDataRefreshControls; reads into the staged cards before state is swapped)");
+  assert.equal([...appSource.matchAll(/machtileLoadAssignedDispatchPoolStatuses\(/g)].length, 7, "definition, card-details caller, the B01/B02 claim-then-start wait, L-142 batch pool claim wait (hmcAllOrdersMachines only), return-claim status-only call, bounded pending-claim poll, and the light-refresh stage call (config.enableDataRefreshControls; reads into the staged cards before state is swapped)");
   assert.equal([...appSource.matchAll(/await machtileLoadAssignedDispatchPoolStatuses\(generation\);/g)].length, 1);
 });
 
