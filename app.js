@@ -12788,6 +12788,8 @@ function machineStatus(machine) {
   if (machine.isUnassignedBucket) return "unassigned";
   const rawStatus = String(machine.rawStatus || "idle").toLowerCase();
   if (rawStatus === "maintenance" || rawStatus === "offline") return rawStatus;
+  const hmcStatus = machtileHmcOrdersMachineStatus(machine);
+  if (hmcStatus && hmcStatus !== "stale") return hmcStatus;   // 雲端看不到開工狀態只影響卡片上的字，篩選／統計／排程照原本判斷
   if (rawStatus === "paused" || machine.order?.processStatus === "paused") return "paused";
   if (machine.order?.processStatus === "running" || rawStatus === "running") return "running";
   return "idle";
@@ -12871,7 +12873,7 @@ function deriveMachines() {
   });
 
   const ordersByMachine = new Map();
-  machtileMachineCardOrders().filter(machtileIsCardCandidateOrder).forEach((order) => {
+  machtileMachineCardOrders().filter((order) => machtileIsCardCandidateOrder(order) && machtileHmcReallyAttached(order)).forEach((order) => {
     const hasAssignedMachine = isReportableMachineName(order.machine);
     const name = hasAssignedMachine ? order.machine : UNASSIGNED_MACHINE;
     // Never recreate a filtered-out machine from an order, local defaults or its type.
@@ -13014,6 +13016,16 @@ function machtileHmcAllOrdersEnabled(name) {
   const code = String(name || "").trim().toUpperCase();
   return Array.isArray(config.hmcAllOrdersMachines) && config.hmcAllOrdersMachines.includes(code);
 }
+// 交換盤能力的單一來源；沒有正式盤位設定的機台不得讀取或顯示任何交換盤／白天計畫資料。
+function machtileHmcHasExchangePallet(name) {
+  const code = String(name?.code || name?.name || name || "").trim().toUpperCase();
+  return Boolean(config.hmcPalletMap?.[code]);
+}
+// 全部掛單畫面＋沒有交換盤（B03–B07）：以下 L-138 的規則都只看這一個判斷
+function machtileHmcNoPalletOrders(name) {
+  const code = String(name?.code || name?.name || name || "").trim().toUpperCase();
+  return machtileHmcAllOrdersEnabled(code) && !machtileHmcHasExchangePallet(code);
+}
 function machtileStickyPickReadAll() {
   try {
     const raw = window.localStorage.getItem(MACHTILE_STICKY_PICK_KEY);
@@ -13130,7 +13142,7 @@ function machtileStickyReportSheetBlock(name) {
 // 送出前向雲端重查這一道還在不在這台（平板資料可能是舊的）。true＝確定已離站／改派／結掉 → 擋。
 // 讀不到（斷線、逾時、權限錯誤）→ false：照原本的離線流程，不可因為查不到就擋。只有 stickyCardPickMachines 會查。
 const MACHTILE_STEP_LEFT_CHECK_MS = 4000;
-async function machtileStickyStepLeft(order) {
+async function machtileStickyStepLeft(order, seen = null) {
   if (machtileReportStaleUnread && String(machtileSingleStationReportState.processId || "") === String(order?.processId || "")) return false;
   if (!machtileStickyBindEnabled(order?.machine) || state.source !== "supabase" || !isUuid(order.processId) || navigator.onLine === false) return false;
   try {
@@ -13138,6 +13150,7 @@ async function machtileStickyStepLeft(order) {
     if (!Array.isArray(rows)) return false;
     const row = rows[0];
     if (!row) return true;
+    if (seen) seen.status = String(row.status || "").toLowerCase();
     return Boolean(row.off_station_at) || row.status === "completed" || ["completed", "shipped", "cancelled"].includes(row.work_orders?.status)
       || String(row.machines?.machine_code || "").trim().toUpperCase() !== String(order.machine).trim().toUpperCase();
   } catch (error) {
@@ -13492,7 +13505,7 @@ function machtileHmcPalletDoingRead(code) {
 
 function machtileLoadHmcNoOrderQty(machine) {
   const code = String(machine?.code || machine?.name || "").toUpperCase();
-  if (!machtileHmcAllOrdersEnabled(code) || !machtileHmcPalletDoingCore) return;
+  if (!machtileHmcAllOrdersEnabled(code) || !machtileHmcHasExchangePallet(code) || !machtileHmcPalletDoingCore) return;
   const cached = machtileHmcNoOrderQtyState.get(code);
   if (cached?.status === "loading" || (cached && performance.now() - cached.loadedAt < MACHTILE_HMC_PALLET_DOING_REFRESH_MS)) return;
   machtileHmcNoOrderQtyState.set(code, { status: "loading", loadedAt: performance.now() });
@@ -16468,6 +16481,7 @@ function renderWorkOrders() {
     ? machines.map(renderMachineCard).join("")
     : `<article class="empty-card"><strong>${escapeHtml(machtileTranslate("machine_filter_empty"))}</strong><span>${escapeHtml(machtileTranslate("machine_filter_adjust"))}</span></article>`;
   if (machtileCanAddMachineCard()) holder.insertAdjacentHTML("beforeend", `<button type="button" class="machine-add-card" data-machine-add>${escapeHtml(machtileTranslate("machine_add_card"))}</button>`);
+  holder.classList.toggle("has-hmcall-orders", Boolean(holder.querySelector("[data-hmcall-orders]")));   // 頁尾留空間，浮動列才不會蓋住按鈕
   machtileRefreshDetailHmc();
 }
 
@@ -18109,7 +18123,7 @@ function machtileStationCmdNewSheet(fields) {
 
 async function machtileStationCmdOpen(type, code, returnFocus, boundOrder = null) {
   if (machtileStickyPickMissing(code)) { showToast(machtileStickyPickBlockMessage(code), "error"); return; }
-  if (machtileTakeoverActive(code) && type === "stop") { await machtileTakeoverOpenStop(code, returnFocus); return; }
+  if (machtileTakeoverActive(code) && type === "stop" && !(boundOrder && machtileHmcNoPalletOrders(code))) { await machtileTakeoverOpenStop(code, returnFocus); return; }
   const core = machtileStationCmdCore;
   if (!core || !core.COMMAND_TYPES.includes(type)) return;
   const machine = machtileStationCmdMachineByCode(code);
@@ -18128,7 +18142,7 @@ async function machtileStationCmdOpen(type, code, returnFocus, boundOrder = null
   const actorRole = isAdmin ? "admin" : "operator";
   const actorName = () => machtileAuthState.appUserName || machtileAccountDisplay(machtileAuthState.email) || "";
   const sheet = {
-    code, type, order, uuid, phase: "confirm", loading: true, fresh: null, attempts: 0, returnFocus: returnFocus || null,
+    code, type, order, uuid, phase: "confirm", loading: true, fresh: null, attempts: 0, returnFocus: returnFocus || null, hmcOpenState: machtileHmcOpenState(order),
     fields: { orderNo: order.id, step: order.stationStep, manufactureIiId: order.manufactureIiId || null, partNo: null },
     model: core.confirmModel({ commandType: type, machineCode: code, order, otherOrderCount: others, actorRole, actorName: actorName() }),
     // 開工時一起填今日開工數量（owner 2026-10-08）：作業員＋開工＋今天這道還沒有今日開工紀錄才問；管理員不問
@@ -18994,7 +19008,7 @@ async function machtileStationCmdSubmit() {
     if (machtileStationCmd.sheet !== sheet || !machtileStationCmdCanSubmit(sheet)) return;
     if (left) {
       if (sheet.dailyStart?.state === "awaitAck") sheet.dailyStart.state = "ask";
-      Object.assign(sheet, { startBackfill: null, phase: "sendError", canRetry: false, errorText: machtileTranslate("report_order_left_machine") });
+      Object.assign(sheet, { startBackfill: null, phase: "sendError", canRetry: false, errorText: left === "changed" ? machtileHmcText("state_changed") : machtileTranslate("report_order_left_machine") });
       machtileStationCmdRenderSheet();
       return;
     }
@@ -19071,10 +19085,15 @@ function machtileStationCmdFinish(code, view) {
   machtileStationCmdSavePending();
   const alreadyClosed = machtileStationCmdAlreadyClosedText(view, record.commandType);
   if (alreadyClosed) { view.title = alreadyClosed.title; view.text = alreadyClosed.text; }
+  // B03–B07：舊 MES 早就開工的單按「開工」→ 工廠回已在做。這不是失敗：說清楚可以直接報工，並讓這張進報工頁
+  const alreadyRunning = record.commandType === "start" && view?.code === "ALREADY_RUNNING" && machtileHmcNoPalletOrders(code);
+  if (alreadyRunning) Object.assign(view, { tone: "ok", title: machtileHmcText("already_running_title"), text: machtileHmcText("already_running"), detail: "" });
+  if (alreadyRunning || view?.phase === "applied" && record.commandType === "start") machtileHmcLegacyRunningSet(code, record.orderNo, record.step, true);
+  else if (view?.phase === "applied" || view?.code === "ALREADY_STOPPED") machtileHmcLegacyRunningSet(code, record.orderNo, record.step, false);
   machtileStationCmd.lastResult[code] = { view, at: Date.now() };
   if (record.commandType === "start") {
     delete machtileInstantStartPending[code];
-    machtileStartRejectWrite(code, view?.phase === "applied" ? null : machtileStationCmdCore.startRejectRecord({
+    machtileStartRejectWrite(code, view?.phase === "applied" || alreadyRunning ? null : machtileStationCmdCore.startRejectRecord({
       machineCode: code, orderNo: record.orderNo, step: record.step, view, rejectMessage: view?.rejectMessage, at: Date.now() }));
     if (view?.phase === "applied") state.localStationStartRows.push({ machine_code: code, command_type: "start", status: "applied",
       expected_order_no: record.orderNo, expected_index_sn: record.step, applied_at: new Date().toISOString() });
@@ -21602,21 +21621,104 @@ function machtileHmcAllOrderKey(order) {
 // 這台現在掛著的單（逐道；含停工中）
 function machtileHmcAllOrderCandidates(code) {
   return (machtileBatchCore()?.candidateOrdersForMachine?.(machtileMachineCardOrders(), String(code || "").toUpperCase()) || [])
-    .filter((order) => machtileIsCardCandidateOrder(order));
+    .filter((order) => machtileIsCardCandidateOrder(order) && machtileHmcReallyAttached(order));
+}
+// 機台欄位是這台、但沒有舊 MES 掛機台編號（manufacture_ii_id）＝只是預排，不是掛在機台上。
+// 剛從 APP 接單、工廠還沒回編號的例外，不然接單後會找不到自己接的單。只管 B03–B07。
+function machtileHmcReallyAttached(order) {
+  if (!order?.perProcessCard || !machtileHmcNoPalletOrders(order.machine) || order.manufactureIiId) return true;
+  if (Number(order.done || 0) > 0 || ["running", "paused"].includes(String(order.processStatus || "").toLowerCase())) return true;   // 已報過或雲端說在做／停工中＝一定掛上了
+  const claim = machtilePoolClaimContext(order.machine, order);
+  return claim.pending || claim.stale || claim.recent;
+}
+// 工廠確認過「這張在做」（開工成功，或回 ALREADY_RUNNING）但雲端還是 pending：記在這台平板一天，
+// 只用來讓這張可以直接報工／停工／完工。別台平板或舊 MES 可能已經停掉，所以不可拿來寫「生產中」，也不可從「開新單」拿掉。
+const MACHTILE_HMC_LEGACY_RUNNING_KEY = "machtile.hmcLegacyRunning.v1";
+const MACHTILE_HMC_LEGACY_RUNNING_MS = 24 * 3600 * 1000;
+let machtileHmcLegacyRunningMemory = null;   // localStorage 不能用時只記這次開啟
+function machtileHmcLegacyRunningRead() {
+  if (machtileHmcLegacyRunningMemory) return machtileHmcLegacyRunningMemory;
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(MACHTILE_HMC_LEGACY_RUNNING_KEY) || "{}");
+    return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+  } catch { return {}; }
+}
+function machtileHmcLegacyRunningSlot(code, orderNo, step) { return `${config.tenantId || ""}|${String(code || "").trim().toUpperCase()}|${String(orderNo || "")}|${Number(step)}`; }
+function machtileHmcLegacyRunningSet(code, orderNo, step, on) {
+  if (!machtileHmcNoPalletOrders(code)) return;
+  const all = Object.fromEntries(Object.entries(machtileHmcLegacyRunningRead()).filter(([, at]) => Date.now() - Number(at) < MACHTILE_HMC_LEGACY_RUNNING_MS));
+  const slot = machtileHmcLegacyRunningSlot(code, orderNo, step);
+  if (on) all[slot] = Date.now(); else delete all[slot];
+  try { window.localStorage.setItem(MACHTILE_HMC_LEGACY_RUNNING_KEY, JSON.stringify(all)); machtileHmcLegacyRunningMemory = null; }
+  catch { machtileHmcLegacyRunningMemory = all; }
+}
+function machtileHmcLegacyRunning(order) {
+  if (!machtileHmcNoPalletOrders(order?.machine)) return false;
+  const age = Date.now() - Number(machtileHmcLegacyRunningRead()[machtileHmcLegacyRunningSlot(order.machine, order.id, order.stationStep)]);
+  return age >= 0 && age < MACHTILE_HMC_LEGACY_RUNNING_MS;
 }
 
 // running＝在做（可報工／停工／完工）；stopped＝停工中（要先開工，或直接完工）；unstarted＝掛上了還沒開工
-function machtileHmcOrderPhase(order) {
+function machtileHmcLocalPhase(order) {
   const code = String(order?.machine || "").trim().toUpperCase();
   const local = [...(state.localStationStartRows || [])].reverse().find((row) => row.status === "applied"
     && String(row.machine_code || "").toUpperCase() === code && String(row.expected_order_no) === String(order?.id)
     && Number(row.expected_index_sn) === Number(order?.stationStep));
-  if (local && Date.parse(local.applied_at) > Number(state.cardProcessReadAt || 0)) return local.command_type === "start" ? "running" : "stopped";
+  return local && Date.parse(local.applied_at) > Number(state.cardProcessReadAt || 0) ? (local.command_type === "start" ? "running" : "stopped") : "";
+}
+function machtileHmcOrderPhase(order) {
+  const local = machtileHmcLocalPhase(order);
+  if (local) return local;
   const status = String(order?.processStatus || "").toLowerCase();
   if (status === "paused") return "stopped";
   if (["pending", "waiting", "not_started", "not-started"].includes(status) && !(Number(order?.done || 0) > 0)
-    && !machtileCardActivityOf(order)?.actualStartAt) return "unstarted";
+    && !machtileCardActivityOf(order)?.actualStartAt) return machtileHmcLegacyRunning(order) ? "running" : "unstarted";
   return "running";
+}
+// B03–B07：雲端工序還是 pending、沒有開工時間，這台也沒有比雲端新的開／停工結果＝看不到舊 MES 現在在做還是停工。
+function machtileHmcCloudBlind(order) {
+  return machtileHmcNoPalletOrders(order?.machine) && !machtileHmcLocalPhase(order) && !machtileCardActivityOf(order)?.actualStartAt
+    && ["pending", "waiting", "not_started", "not-started"].includes(String(order?.processStatus || "").toLowerCase());
+}
+// 「開新單」可以按的單。看不到狀態的一律可以按：工廠會自己判斷（已在做＝不寫資料，停工中＝真的開工）。
+function machtileHmcCanStart(order) {
+  return machtileHmcOrderPhase(order) !== "running" || machtileHmcCloudBlind(order);
+}
+function machtileHmcStartable(phases) {
+  return [...phases.stopped, ...phases.unstarted, ...phases.running.filter(machtileHmcCanStart)];
+}
+// 卡片上給人看的狀態（B03–B07）。machtileHmcOrderPhase 管「能不能報工／停工／完工」，這裡管「敢不敢說在做」。
+// 看不到＝unknown；只有剛從 APP 接、工廠還沒確認的才敢說「還沒開工」。
+function machtileHmcOrderState(order) {
+  if (!machtileHmcCloudBlind(order)) return machtileHmcOrderPhase(order);
+  const claim = machtilePoolClaimContext(order.machine, order);
+  return claim.pending || claim.stale ? "unstarted" : "unknown";
+}
+function machtileHmcOrderStateCounts(code) {
+  const counts = { running: 0, stopped: 0, unstarted: 0, unknown: 0 };
+  machtileHmcAllOrderCandidates(code).forEach((order) => { counts[machtileHmcOrderState(order)] += 1; });
+  return counts;
+}
+// 機台上方「加工中／暫停／空閒」跟各張一致；null＝不是這種機台或沒有掛單，照原本判斷
+function machtileHmcOrdersMachineStatus(machine) {
+  if (!machtileHmcNoPalletOrders(machine)) return null;
+  const counts = machtileHmcOrderStateCounts(machine.code || machine.name);
+  return counts.running ? "running" : counts.unknown ? "stale" : counts.stopped ? "paused" : counts.unstarted ? "idle" : null;
+}
+// 卡片右上那顆：維修／停用照原本；其他看各張，有看不到狀態的才寫「以舊 MES 為準」
+function machtileHmcCardStatus(machine) {
+  const status = machineStatus(machine);
+  return ["maintenance", "offline"].includes(status) ? status : machtileHmcOrdersMachineStatus(machine) || status;
+}
+function machtileHmcStateTag(order) {
+  const kind = machtileHmcOrderState(order);
+  return `<span class="hmcall-tag is-${kind}" data-hmcall-state="${kind}">${escapeHtml(machtileHmcText(`state_${kind}`))}</span>`;
+}
+function machtileHmcStateSummary(code) {
+  const counts = machtileHmcOrderStateCounts(code);
+  const kinds = Object.keys(counts).filter((kind) => counts[kind]);
+  if (kinds.length === 1 && kinds[0] === "unknown") return machtileHmcText("state_unknown");
+  return kinds.map((kind) => machtileHmcText(`sum_${kind}`, { n: counts[kind] })).join("・");
 }
 function machtileHmcOrdersByPhase(code) {
   const out = { running: [], stopped: [], unstarted: [] };
@@ -21959,7 +22061,7 @@ async function machtileOpenHmcAllOrders(code) {
   machtileRenderHmcAllOrders();
   try {
     if (config.reportTotalSemanticsEnabled !== true) throw new Error(machtileHmcText("not_ready"));
-    const day = machtileHmcDayLoad(key, { force: true });
+    const day = machtileHmcHasExchangePallet(key) ? machtileHmcDayLoad(key, { force: true }) : Promise.resolve();
     await machtileHmcPrepareReport(key);
     const [actorId, users] = await Promise.all([machtileResolveAppUserId(), machtileBatchFetchUsers(), machtileHmcLoadBaselines(machtileHmcRows().filter((row) => !row.uncertain && !row.left)), day]);
     if (seq !== st.loadSeq) return;
@@ -22015,6 +22117,7 @@ function machtileHmcSheetMarkup({ title, sub = "", body, footer = "" }) {
   return `<section class="hmcall-sheet" role="dialog" aria-modal="true" aria-labelledby="hmcallTitle"><header class="hmcall-head"><div><h2 id="hmcallTitle">${escapeHtml(title)}</h2>${sub}</div><button type="button" class="hmcall-close" data-hmcall-close aria-label="${escapeHtml(machtileTranslate("close"))}"${st.submitting ? " disabled" : ""}>×</button></header><div class="hmcall-body">${body}</div>${footer}</section>`;
 }
 function machtileHmcDayBarMarkup(code) {
+  if (!machtileHmcHasExchangePallet(code)) return "";
   const day = machtileHmcDay(code);
   const { morning } = machtileHmcShift();
   const busy = machtileHmcAllOrdersState.submitting ? " disabled" : "";
@@ -22025,6 +22128,7 @@ function machtileHmcDayBarMarkup(code) {
   return `<div class="hmcall-daybar"><span data-hmcall-day-summary>${escapeHtml(machtileHmcText(day.saved ? "day_saved_count" : "day_not_saved", { n: machtileHmcDayTicks(code).length }))}</span><button type="button" data-hmcall-day-edit${busy}>${escapeHtml(machtileHmcText("day_edit"))}</button></div>${message}`;
 }
 function machtileHmcDayCellMarkup(code, row) {
+  if (!machtileHmcHasExchangePallet(code)) return "";
   const day = machtileHmcDay(code);
   if (day.status !== "ready" || row.left) return "";
   const on = day.ticks.has(row.processId);
@@ -22049,7 +22153,7 @@ function machtileHmcRowMarkup(row, pallets) {
 function machtileHmcSubmitState() {
   const st = machtileHmcAllOrdersState;
   const count = machtileHmcAllOrdersSendable().length;
-  const day = machtileHmcDayNeedsSave(st.machineCode);
+  const day = machtileHmcHasExchangePallet(st.machineCode) && machtileHmcDayNeedsSave(st.machineCode);
   const label = st.submitting ? st.progress || machtileHmcText("sending") : count ? machtileHmcText("submit", { n: count }) : day ? machtileHmcText("submit_day") : machtileHmcText("submit", { n: 0 });
   return { count, day, label, disabled: st.pendingCorrupt || st.loading || st.submitting || st.entering || Boolean(st.error) || (!count && !day) || (count > 0 && !st.operatorId) };
 }
@@ -22064,7 +22168,9 @@ function machtileHmcReportMarkup() {
   const operator = `<label class="hmcall-operator"><span>${escapeHtml(machtileHmcText("operator"))}</span><select data-hmcall-operator${st.submitting ? " disabled" : ""}><option value="">${escapeHtml(machtileHmcText("choose_operator"))}</option>${users.map((user) => `<option value="${escapeHtml(user.id)}"${user.id === st.operatorId ? " selected" : ""}>${escapeHtml(user.name)}</option>`).join("")}</select></label>`;
   const corrupt = st.pendingCorrupt ? `<p class="hmcall-note is-bad" role="alert" data-hmcall-pending-corrupt>${escapeHtml(machtileHmcText("saved_broken"))}</p>` : "";
   const notice = `${corrupt}${st.notice ? `<p class="hmcall-note ${st.noticeBad ? "is-bad" : "is-ok"}" role="status" data-hmcall-notice>${escapeHtml(st.notice)}</p>` : ""}`;
-  const waiting = [phases.unstarted.length ? `<p class="hmcall-note" data-hmcall-unstarted>${escapeHtml(machtileHmcText("unstarted", { n: phases.unstarted.length }))}</p>` : "",
+  const unknown = machtileHmcNoPalletOrders(code) ? phases.unstarted.filter((order) => machtileHmcOrderState(order) === "unknown").length : 0;
+  const waiting = [unknown ? `<p class="hmcall-note" data-hmcall-unknown>${escapeHtml(machtileHmcText("unknown_wait", { n: unknown }))}</p>` : "",
+    phases.unstarted.length > unknown ? `<p class="hmcall-note" data-hmcall-unstarted>${escapeHtml(machtileHmcText("unstarted", { n: phases.unstarted.length - unknown }))}</p>` : "",
     phases.stopped.length ? `<p class="hmcall-note" data-hmcall-stopped>${escapeHtml(machtileHmcText("stopped", { n: phases.stopped.length }))}</p>` : ""].join("");
   const list = rows.map((row) => machtileHmcRowMarkup(row, pallets.get(row.order))).join("") || `<p class="hmcall-note">${escapeHtml(machtileHmcText("no_running"))}</p>`;
   return machtileHmcSheetMarkup({
@@ -22281,7 +22387,7 @@ async function machtileHmcBuildConfirm(st) {
     row.error = "";
     items.push({ row, good: status.good, bad: status.bad, added: status.added, total: status.total, done: row.done, fail: row.fail });
   }
-  const day = machtileHmcDayNeedsSave(code);
+  const day = machtileHmcHasExchangePallet(code) && machtileHmcDayNeedsSave(code);
   if (!items.length && !day) { Object.assign(st, { notice: machtileHmcText("nothing"), noticeBad: true }); return; }
   if (items.length && !st.operatorId) { Object.assign(st, { notice: machtileHmcText("choose_operator"), noticeBad: true }); return; }
   if (!items.length) { await machtileHmcDaySave(code); return; }   // 只有勾選：不用再確認一次
@@ -22350,8 +22456,9 @@ function machtileHmcActionMarkup() {
   const row = (order, kind) => {
     const phase = machtileHmcOrderPhase(order);
     const claiming = kind === "start" && machtilePoolClaimContext(code, order).pending;
-    const tagKey = claiming ? "tag_claiming" : phase === "stopped" ? "tag_stopped" : phase === "unstarted" ? "tag_unstarted" : "";
-    const tag = tagKey ? `<span class="hmcall-tag is-${phase}">${escapeHtml(machtileHmcText(tagKey))}</span>` : "";
+    const blind = machtileHmcCloudBlind(order);
+    const tagKey = claiming ? "tag_claiming" : phase === "stopped" ? "tag_stopped" : blind ? `state_${machtileHmcOrderState(order)}` : phase === "unstarted" ? "tag_unstarted" : "";
+    const tag = tagKey ? `<span class="hmcall-tag is-${blind ? "unstarted" : phase}">${escapeHtml(machtileHmcText(tagKey))}</span>` : "";
     const label = kind === "start" ? (phase === "stopped" ? "resume" : "start_only") : kind;
     return `<article class="hmcall-row is-pick" data-hmcall-pick-row="${escapeHtml(order.id)}"><div class="hmcall-rowtop">${machtileHmcOrderInfo({ ...machtileHmcOrderFields(order, pallets.get(order)), tag })}<button type="button" class="hmcall-pick is-${kind}" data-hmcall-pick="${escapeHtml(kind)}" data-hmcall-key="${escapeHtml(machtileHmcAllOrderKey(order))}"${block || claiming ? " disabled" : ""}>${escapeHtml(machtileHmcText(label))}</button></div></article>`;
   };
@@ -22360,7 +22467,7 @@ function machtileHmcActionMarkup() {
   let body;
   if (st.action === "start") {
     const placeholder = escapeHtml(machtileTranslate("pick_order_search_placeholder"));
-    body = `${blockNote}<h3>${escapeHtml(machtileHmcText("attached"))}</h3><div class="hmcall-rows" data-hmcall-attached>${[...phases.stopped, ...phases.unstarted].map((order) => row(order, "start")).join("") || none("attached_none")}</div>
+    body = `${blockNote}<h3>${escapeHtml(machtileHmcText("attached"))}</h3><div class="hmcall-rows" data-hmcall-attached>${machtileHmcStartable(phases).map((order) => row(order, "start")).join("") || none("attached_none")}</div>
       <h3>${escapeHtml(machtileHmcText("pool"))}</h3><input type="search" class="hmcall-search" data-hmcall-search value="${escapeHtml(st.query)}" placeholder="${placeholder}" aria-label="${placeholder}"><div class="hmcall-rows" data-hmcall-pool-list>${machtileHmcPoolListMarkup(code, block)}</div>`;
   } else {
     const orders = st.action === "stop" ? phases.running : machtileHmcSortByPallet(code, [...phases.running, ...phases.stopped]);
@@ -22378,6 +22485,11 @@ async function machtileHmcPick(kind, key, button) {
   if (st.pendingCorrupt) { showToast(machtileHmcText("saved_broken"), "error"); return; }
   const order = machtileHmcAllOrderCandidates(code).find((item) => machtileHmcAllOrderKey(item) === key);
   if (!order) { showToast(machtileHmcText("left"), "error"); machtileRenderHmcAllOrders(); return; }
+  // 清單開著時這張剛被別台停工／開工：按鈕是舊的，不開確認畫面
+  const phase = machtileHmcOrderPhase(order);
+  if (machtileHmcNoPalletOrders(code) && (kind === "stop" ? phase !== "running" : kind === "start" ? !machtileHmcCanStart(order) : phase === "unstarted")) {
+    showToast(machtileHmcText("state_changed"), "error"); machtileRenderHmcAllOrders(); return;
+  }
   if (kind !== "finish") { await machtileStationCmdOpen(kind, code, button, order); return; }
   // 這張剛送的報工還不知道有沒有進去：先去報工頁「再查一次」，不可以從完工再報一次
   if ([...st.rows.values()].some((row) => row.uncertain && row.processId === String(order.processId))) { showToast(machtileHmcText("uncertain"), "error"); return; }
@@ -22517,11 +22629,22 @@ async function machtileHmcClaimThenStart(sheet) {
     fail(machtileHmcText(claim.claimed ? "claimed_not_started" : "claim_uncertain"));
   }
 }
+// 打開畫面當下這張的狀態；送出前用重讀到的狀態比，別台剛停工／開工就擋（只管 B03–B07；讀不到照原本離線規則）。
+// 雲端狀態會比本機慢，所以「本機已知」跟「打開時雲端就是這樣」都不算變了。
+function machtileHmcOpenState(order) {
+  return order && machtileHmcNoPalletOrders(order.machine) ? { processId: String(order.processId || ""), raw: String(order.processStatus || "").toLowerCase(), phase: machtileHmcOrderPhase(order) } : null;
+}
+function machtileHmcStateChanged(opened, status) {
+  if (!opened || !status || status === opened.raw) return false;
+  return (status === "paused" && opened.phase !== "stopped") || (status === "running" && opened.phase !== "running");
+}
 // 開工／停工送出前：畫面開著的時候這張單可能已經被移走 → 查一次，不在就 0 寫入
 async function machtileHmcCommandLeft(sheet) {
   const same = (order) => String(order.processId) === String(sheet.order?.processId) && String(order.id) === String(sheet.order?.id) && Number(order.stationStep) === Number(sheet.order?.stationStep);
   if (Array.isArray(state.assignedCardOrders) && !state.cardProcessError && !machtileHmcAllOrderCandidates(sheet.code).some(same)) return true;
-  return machtileStickyStepLeft(sheet.order);
+  const seen = {};
+  if (await machtileStickyStepLeft(sheet.order, seen)) return true;
+  return machtileHmcStateChanged(sheet.hmcOpenState, seen.status) ? "changed" : false;
 }
 
 function machtileHmcRefreshSubmit() {
@@ -22578,6 +22701,7 @@ function machtileHandleHmcAllOrdersClick(event) {
   const opener = event.target.closest("[data-hmc-all-open],[data-hmc-action]");
   if (opener) {
     if (opener.dataset.hmcAllOpen) void machtileOpenHmcAllOrders(opener.dataset.hmcAllOpen);
+    else if (machtileHmcNoPalletOrders(opener.dataset.hmcMachine)) void machtileOpenHmcOrderActionDirect(opener.dataset.hmcMachine, opener.dataset.hmcAction, opener);
     else machtileOpenHmcOrderAction(opener.dataset.hmcMachine, opener.dataset.hmcAction);
     return true;
   }
@@ -22643,6 +22767,84 @@ function machtileHmcStripOrderMarkup(entry, machine) {
     <div class="hmcall-strip-foot"><span${last ? " data-hmcall-last-report" : ""}>${escapeHtml(last)}</span>${shown ? `<em>${escapeHtml(machtileHmcText("shown"))}</em>` : `<button type="button" data-card-pick="${escapeHtml(machine.name)}" data-card-pick-key="${escapeHtml(keyOf(order))}">${escapeHtml(machtileHmcText("show_this"))}</button>`}</div>
   </article>`;
 }
+// 路線一行：上一道 → 這一道 → 下一道（同一份 machtileProcessFlows，顯示層級照各角色設定）
+function machtileHmcRouteLineMarkup(order, level) {
+  if (level === "hidden") return "";
+  const core = window.MachTileProcessFlow;
+  const route = machtileProcessFlows.get(order.id);
+  const list = route && !route.unavailable && core ? core.steps(route.processes, order.processId, route.quantity, { outsourceStatusEnabled: config.enableOutsourceStatusStrip === true, outsourceLabels: machtileOutsourceStatusLabels() }) : [];
+  const at = list.findIndex((step) => step.current);
+  if (at < 0) return `<p class="hmcall-route is-empty" data-hmcall-route>${escapeHtml(machtileTranslate("process_route_unavailable"))}</p>`;
+  const cell = (kind, step) => `<span class="hmcall-route-step is-${kind}" data-hmcall-route-step="${kind}"><small>${escapeHtml(machtileHmcText(`route_${kind}`))}${kind === "prev" && step?.status === "completed" ? " ✓" : ""}</small><b>${escapeHtml(step ? `${Number(step.process_order) > 0 ? `${step.number} ` : ""}${step.name}` : machtileHmcText("route_none"))}</b>${step?.outsourced ? `<i>${escapeHtml(step.outsourceStatus?.summary || step.resource)}</i>` : ""}</span>`;
+  const cells = [level === "next_only" || !at ? "" : cell("prev", list[at - 1]), cell("now", list[at]), cell("next", list[at + 1])].filter(Boolean);
+  return `<div class="hmcall-route" data-hmcall-route>${cells.join(`<span class="hmcall-route-arrow" aria-hidden="true">→</span>`)}</div>${level === "full" ? `<small class="hmcall-route-hint">${escapeHtml(machtileHmcText("route_open", { n: list.length }))}</small>` : ""}`;
+}
+const machtileHmcOrderMoreOpen = new Set();   // 重畫卡片時保留展開
+document.addEventListener("toggle", (event) => {
+  const key = event.target?.dataset?.hmcallMore;
+  if (!key || !event.target.isConnected) return;
+  if (event.target.open) machtileHmcOrderMoreOpen.add(key); else machtileHmcOrderMoreOpen.delete(key);
+}, true);
+// 同時掛兩張以上：每張自己的狀態、進度、路線、交期、加工時間、程式都在自己的框裡
+function machtileHmcMultiOrderMarkup(machine, order) {
+  const code = String(machine.code || machine.name).toUpperCase();
+  const key = machtileHmcAllOrderKey(order);
+  const own = { ...machine, order };
+  const shown = machine.order && machtileHmcAllOrderKey(machine.order) === key;
+  const step = order.progressSource?.cardStepTotal;
+  const done = config.cardStepTotalEnabled === true && Number.isFinite(Number(step?.done)) ? Number(step.done) : Number(order.done || 0);
+  const over = Number(order.total) > 0 && done > Number(order.total);
+  const bar = Number(order.total) > 0 ? Math.min(100, Math.max(0, done / Number(order.total) * 100)) : 0;
+  const level = machtileFlowVisibilityLevel();
+  const due = dueInfo(order);
+  const profile = getProgramProfile(order);
+  const riskKey = deriveOrderStatus(order);
+  const risk = riskKey && !["running", "normal", "overdue"].includes(riskKey) ? statusMeta[riskKey] : null;   // 逾期已寫在交期
+  const today = machtileCardFooterStatus(order, own);
+  const open = level === "full" ? ` data-flow-open="${escapeHtml(order.id)}" data-flow-current="${escapeHtml(order.processId || "")}" role="button" tabindex="0" aria-label="${escapeHtml(`${order.part || order.id} ${machtileHmcText("route_aria")}`)}"` : "";
+  // 退回／換道次原本就只認卡片目前那一張：是那張才放按鈕，別張先按一下切過去
+  const acts = shown ? `${machtileReturnClaimCardMarkup(machine)}${machtileSwitchStartedCardMarkup(machine)}${machtileSwitchMoveCardMarkup(machine)}`
+    : machtileReturnClaimGate(own).show || machtileSwitchStartedGate(own).show || machtileSwitchMoveGate(own).show
+      ? `<button type="button" class="card-select-entry pool-return-action" data-card-pick="${escapeHtml(machine.name)}" data-card-pick-key="${escapeHtml(key)}">${escapeHtml(machtileHmcText("fix_this"))}</button>` : "";
+  return `<article class="hmcall-strip-row is-multi${over ? " is-over" : ""}" data-hmcall-strip-order="${escapeHtml(order.id)}" data-hmcall-strip-step="${escapeHtml(order.stationStep)}">
+      <div class="hmcall-order-main"${open}>
+        ${machtileHmcOrderInfo({ ...machtileHmcOrderFields(order, null, done), tag: machtileHmcStateTag(order) })}
+        <div class="progress-track hmcall-strip-bar" aria-hidden="true"><div class="progress-fill" style="width:${bar}%"></div></div>
+        ${machtileHmcRouteLineMarkup(order, level)}
+      </div>
+      <div class="hmcall-order-meta"><span${due.diffDays < 0 ? ` class="is-late"` : ""} data-hmcall-due>${escapeHtml(machtileTranslate("due_date"))} <b>${escapeHtml(due.date)}</b>（${escapeHtml(machtileDisplayText(due.label))}）</span>${risk ? `<span class="status-pill ${escapeHtml(risk.className)}">${escapeHtml(machtileDisplayText(risk.label))}</span>` : ""}${machtileCardProgressNote(order)}${today.includes("data-today-status=") && !today.includes('data-today-status="none"') ? today : ""}</div>
+      <details class="hmcall-order-more" data-hmcall-more="${escapeHtml(`${code}|${key}`)}"${machtileHmcOrderMoreOpen.has(`${code}|${key}`) ? " open" : ""}><summary>${escapeHtml(machtileHmcText("more"))}</summary>${machtileCardCycleGrid(machine, order, profile, cycleDelta(profile), "")}${machtileCardDailyCell(machine, order, profile, dailyPureCapacity(profile))}${machtileCardProgramDetailsMarkup(profile)}<a class="machine-open-link" href="${escapeHtml(workOrderDetailUrl(order.id))}" target="_blank" rel="noopener">${escapeHtml(machtileTranslate("details"))}</a></details>
+      ${machtileInspectionStatusMarkup(own, order)}${machtileInspectionLinkMarkup(own, order)}${machtileDispatchPoolReturnMarkup(order, code)}${acts}
+    </article>`;
+}
+function machtileHmcOrdersCardMarkup(machine) {
+  const code = String(machine.code || machine.name).toUpperCase();
+  const orders = machtileHmcAllOrderCandidates(code);
+  if (!orders.length) return "";
+  const rows = orders.length > 1 ? orders.map((order) => machtileHmcMultiOrderMarkup(machine, order)).join("") : orders.map((order) => {
+    const over = Number(order.total) > 0 && Number(order.done) > Number(order.total);
+    const bar = Number(order.total) > 0 ? Math.min(100, Math.max(0, Number(order.done || 0) / Number(order.total) * 100)) : 0;
+    return `<article class="hmcall-strip-row${over ? " is-over" : ""}" data-hmcall-strip-order="${escapeHtml(order.id)}">
+      ${machtileHmcOrderInfo({ ...machtileHmcOrderFields(order, null), tag: machtileHmcStateTag(order) })}
+      <div class="progress-track hmcall-strip-bar" aria-hidden="true"><div class="progress-fill" style="width:${bar}%"></div></div>
+    </article>`;
+  }).join("");
+  return `<section class="hmcall-strip hmcall-orders" data-no-detail data-hmcall-orders="${escapeHtml(code)}"><header><strong>${escapeHtml(machtileHmcText("attached"))}</strong></header><div class="hmcall-strip-panel">${rows}</div></section>`;
+}
+// 只有一張時沿用原本的路線預覽；雲端看不到開工狀態的單，這一道不可寫「未開始」或「進行中」。只認位置、不認字，任何語言都有效
+function machtileHmcSingleFlowMarkup(order, options) {
+  const markup = machtileProcessFlowMarkup(order, options);
+  return order && machtileHmcOrderState(order) === "unknown"
+    ? markup.replace(/(aria-current="step"[^>]*>(?:(?!<\/li>)[\s\S])*?<span class="process-flow-status"><i[^>]*><\/i>)[^<]*(?=<\/span>)/, (all, head) => `${head}${escapeHtml(machtileHmcText("machine_unknown"))}`) : markup;
+}
+// 卡片最底下那一句。只有一張時，APP 今天有開工／完工紀錄就照原本寫，沒有才改寫這張的狀態（不可寫「今日尚未開工」）
+function machtileHmcFooterStatus(order, machine, count) {
+  const original = machtileCardFooterStatus(order, machine);
+  const blindStarted = original.includes('data-today-status="started"') && machtileHmcOrderState(order) === "unknown";   // 今天開過工，但看不到現在還在不在做
+  if (!count || (count === 1 && !original.includes('data-today-status="none"') && !blindStarted)) return original;
+  const code = machine.code || machine.name;
+  return `<span class="card-today-status is-${machtileHmcOrderStateCounts(code).running ? "started" : "none"}" data-hmcall-state-summary>${escapeHtml(machtileHmcStateSummary(code))}</span>`;
+}
 function machtileHmcStripMarkup(machine, model) {
   const code = String(machine.code || machine.name).toUpperCase();
   const day = machtileHmcDay(code);
@@ -22678,13 +22880,70 @@ function machtileHmcCardActionsMarkup(machine, { canReport, reportNotOpen, locke
     report ? button("report", why(none), `data-hmc-all-open="${escapeHtml(code)}"`) : "",
     command ? button("stop", why(none), act("stop")) : "",
     report && machtileFinishButtonEnabled() ? button("finish", why(none && !phases.stopped.length), act("finish")) : ""].join("");
-  const note = !buttons ? "" : lockText || (none ? machtileHmcText(phases.stopped.length || phases.unstarted.length ? "why_not_started" : "why_no_order") : "");
+  const unknown = none && machtileHmcNoPalletOrders(code) && phases.unstarted.some((order) => machtileHmcOrderState(order) === "unknown");
+  const note = !buttons ? "" : lockText || (none ? machtileHmcText(unknown ? "why_legacy" : phases.stopped.length || phases.unstarted.length ? "why_not_started" : "why_no_order") : "");
   return `${buttons}${note ? `<p class="hmcall-why" data-hmcall-why>${escapeHtml(note)}</p>` : ""}`;
+}
+
+// B03–B07：能選的只有一張就直接進原本的確認畫面，不多一步；兩張以上照樣先點名
+const MACHTILE_HMC_POOL_WAIT_MS = 5000;   // 待做池讀取最多等這麼久，網路掛住就照現有清單往下走
+const machtileHmcDirectBusy = new Set();   // 每台各自的鎖：這台載入中不擋別台
+let machtileHmcDirectSeq = 0;
+async function machtileOpenHmcOrderActionDirect(code, action, button = null) {
+  const st = machtileHmcAllOrdersState;
+  const key = String(code || "").toUpperCase();
+  if (st.submitting || st.entering) return;
+  if (machtileHmcDirectBusy.has(key)) { showToast(machtileHmcText("loading")); return; }
+  const seq = ++machtileHmcDirectSeq;
+  if (action === "start") {
+    machtileHmcDirectBusy.add(key);
+    let timer = null;
+    await Promise.race([machtileLoadDispatchPool({ preserveItemsOnFailure: true }).catch(() => {}), new Promise((resolve) => { timer = setTimeout(resolve, MACHTILE_HMC_POOL_WAIT_MS); })]);
+    clearTimeout(timer);
+    machtileHmcDirectBusy.delete(key);
+    if (seq !== machtileHmcDirectSeq) return;   // 等的時候他去按了別台：不可以之後自己跳出這台的畫面
+    if (st.open || st.submitting || st.entering || machtileStationCmd.sheet) return;   // 等待時他已經開了別的畫面
+  }
+  const phases = machtileHmcOrdersByPhase(key);
+  const orders = action === "start" ? machtileHmcStartable(phases)
+    : action === "stop" ? phases.running : [...phases.running, ...phases.stopped];
+  const poolCount = action === "start" ? machtileHmcPoolGroups(key).filter(({ main }) => !machtileHmcPoolClaimState(key, main).reason).length : 0;
+  if (orders.length !== 1 || poolCount) { machtileOpenHmcOrderAction(key, action); return; }
+  if (st.machineCode !== key) { st.rows.clear(); st.orderKeys = []; st.machineCode = key; }   // machtileHmcPick 用這台去找單，不可留著上一台
+  await machtileHmcPick(action, machtileHmcAllOrderKey(orders[0]), button);
+}
+
+function machtileCardProgramDetailsMarkup(profile) {
+  const programPending = !profile || profile.programName === "待上傳";
+  const programSameAsPrevious = !programPending && profile.previousVersion && profile.previousVersion === profile.programVersion;
+  const programBadgeTone = programPending ? "pending" : programSameAsPrevious ? "same" : "uploaded";
+  const programBadgeLabel = programPending
+    ? "待上傳"
+    : programSameAsPrevious
+      ? "同上版"
+      : `已上傳${profile.programVersion && profile.programVersion !== "-" ? ` ${profile.programVersion}` : ""}`;
+  return `
+        <details class="machine-program-details" data-no-detail>
+          <summary aria-label="${escapeHtml(machtileTranslate("machine_card_program_aria", { program: programBadgeLabel }))}">
+            <span>${escapeHtml(machtileTranslate("machine_card_program"))}</span>
+            <strong class="machine-program-badge is-${programBadgeTone}">${escapeHtml(machtileDisplayText(programBadgeLabel))}</strong>
+            <small>${escapeHtml(machtileTranslate("machine_card_program_details"))}</small>
+          </summary>
+          <div class="machine-program-panel">
+            <p><span>${escapeHtml(machtileTranslate("machine_card_program_uploader"))}</span><strong>${escapeHtml(profile.programUploadedBy || "—")}</strong></p>
+            <p><span>${escapeHtml(machtileTranslate("machine_card_program_uploaded_at"))}</span><strong>${profile.programUploadedAt ? escapeHtml(formatDateTime(profile.programUploadedAt)) : "—"}</strong></p>
+            <p><span>${escapeHtml(machtileTranslate("machine_card_program_version"))}</span><strong>${escapeHtml(profile.programVersion || "—")}</strong></p>
+            <p><span>${escapeHtml(machtileTranslate("machine_card_program_filename"))}</span><strong>${escapeHtml(profile.programName || "—")}</strong></p>
+            <p><span>${escapeHtml(machtileTranslate("machine_card_program_compare"))}</span><strong>${escapeHtml(machtileTranslate(profile.previousVersion && profile.previousVersion !== profile.programVersion ? "machine_card_program_diff" : "machine_card_program_same", { version: profile.previousVersion }))}</strong></p>
+          </div>
+        </details>
+      `;
 }
 
 function renderMachineCard(machine) {
   const order = machine.order;
-  const status = statusMeta[machine.status] || statusMeta.idle;
+  const machineStatusKey = machtileHmcNoPalletOrders(machine) ? machtileHmcCardStatus(machine) : machine.status;
+  const status = statusMeta[machineStatusKey] || statusMeta.idle;
   const orderRiskKey = order ? deriveOrderStatus(order) : "";
   const orderRisk = order ? (statusMeta[orderRiskKey] || statusMeta.normal) : null;
   const due = order ? dueInfo(order) : { label: machtileTranslate(machine.status === "maintenance" ? "machine_card_maintenance" : "machine_card_idle"), date: "-", diffDays: 999 };
@@ -22720,14 +22979,6 @@ function renderMachineCard(machine) {
   const overtimeSegment = config.overtimeStartCardEnabled === true
     ? state.overtimeStartSegments.get(String(machine.code || machine.name || "").trim().toUpperCase()) : null;
   const overtimeStart = overtimeSegment && (!overtimeSegment.appliedAt || machtileFactoryDateIso(overtimeSegment.appliedAt) === machtileFactoryDateIso(new Date().toISOString())) ? overtimeSegment : null;
-  const programPending = !profile || profile.programName === "待上傳";
-  const programSameAsPrevious = !programPending && profile.previousVersion && profile.previousVersion === profile.programVersion;
-  const programBadgeTone = programPending ? "pending" : programSameAsPrevious ? "same" : "uploaded";
-  const programBadgeLabel = programPending
-    ? "待上傳"
-    : programSameAsPrevious
-      ? "同上版"
-      : `已上傳${profile.programVersion && profile.programVersion !== "-" ? ` ${profile.programVersion}` : ""}`;
   // 選工單／開工分開（旗標開的機台）：pickActions 決定這個階段要不要報工／完工／選單入口；旗標關＝null＝照舊
   const pickActions = stationCmd.pickPhase ? stationCmd.pickActions || [] : null;
   // 這台有一筆「接錯了，退回」在等結果 → 報工／完工先鎖住（旗標關＝永遠 false）
@@ -22736,6 +22987,9 @@ function renderMachineCard(machine) {
   const finishClosed = closeState?.finishDisabled === true;
   const reportNotOpen = machtilePrevStepCore?.fieldReportNotOpen(config, machine.code || machine.name, { source: state.source }) === true;
   const hmcAllOrders = machtileHmcAllOrdersEnabled(machine.code || machine.name);
+  const hmcNoPallet = machtileHmcNoPalletOrders(machine);
+  const hmcCount = hmcNoPallet ? machtileHmcAllOrderCandidates(machine.code || machine.name).length : 0;
+  const hmcMulti = hmcCount > 1;   // 兩張以上：以單張為準的欄位全部移進各張自己的框
   const reportAction = hmcAllOrders ? "" : pickActions && !pickActions.includes("report") ? "" : reportNotOpen ? "" : order && canReport && !returnClaimLocked
     ? `<button type="button" class="machine-report-button" ${reportAttr}>${escapeHtml(machtileTranslate("report"))}</button>`
     : `<button type="button" class="machine-report-button" data-no-detail disabled>${escapeHtml(machtileTranslate("report"))}</button>`;
@@ -22745,7 +22999,7 @@ function renderMachineCard(machine) {
   const hmcAllActions = hmcAllOrders ? machtileHmcCardActionsMarkup(machine, { canReport: isReportableMachineName(machine.name), reportNotOpen, locked: returnClaimLocked }) : "";
 
   return `
-    <article class="machine-tile-card ${status.className} ${deptTone}" ${detailAttr}>
+    <article class="machine-tile-card ${status.className} ${deptTone}" ${hmcMulti ? "" : detailAttr}>
       <header class="machine-tile-header">
         <div>
           <div class="machine-title-line">
@@ -22758,9 +23012,9 @@ function renderMachineCard(machine) {
           <span class="overtime-start-pill" data-overtime-start-card>${escapeHtml(machtileTranslate("overtime_start_active", { time: overtimeStart.startHm }))}</span>` : ""}
         </div>
         <div class="machine-header-actions">
-          <span class="status-pill ${escapeHtml(status.className)}">${escapeHtml(machtileTranslate("machine_status", { status: machtileDisplayText(status.label) }))}</span>
-          ${orderRisk && !["running", "normal"].includes(orderRiskKey) ? `<span class="status-pill ${escapeHtml(orderRisk.className)}">${escapeHtml(machtileTranslate("work_order_status", { status: machtileDisplayText(orderRisk.label) }))}</span>` : ""}
-          ${order
+          <span class="status-pill ${escapeHtml(status.className)}">${escapeHtml(machtileTranslate("machine_status", { status: hmcCount && machineStatusKey === "stale" ? machtileHmcText("machine_unknown") : machtileDisplayText(status.label) }))}</span>
+          ${!hmcMulti && orderRisk && !["running", "normal"].includes(orderRiskKey) ? `<span class="status-pill ${escapeHtml(orderRisk.className)}">${escapeHtml(machtileTranslate("work_order_status", { status: machtileDisplayText(orderRisk.label) }))}</span>` : ""}
+          ${hmcMulti ? "" : order
             ? `<a class="machine-open-link" data-no-detail ${flowLevel === "full" ? `data-flow-open="${escapeHtml(order.id)}" data-flow-current="${escapeHtml(order.processId || '')}" ` : ""}href="${escapeHtml(detailUrl)}" target="_blank" rel="noopener">${escapeHtml(machtileTranslate("details"))}</a>`
             : isHmc
               ? `<button class="machine-open-link" type="button" data-no-detail data-hmc-machine-detail="${escapeHtml(machine.code || machine.name)}">${escapeHtml(machtileTranslate("machine_details"))}</button>`
@@ -22771,7 +23025,9 @@ function renderMachineCard(machine) {
 
       <div class="machine-job-strip">
         <span>${escapeHtml(machtileTranslate("current_work_order"))}</span>
-        ${order ? `
+        ${hmcMulti ? `
+          <strong class="job-order-highlight" data-hmcall-multi-title>${escapeHtml(machtileHmcText("multi_title", { n: hmcCount }))}</strong>
+        ` : order ? `
           <strong class="job-order-highlight">${escapeHtml(order.id)} · ${escapeHtml(order.part)}</strong>${isOver ? machtileOverQtyTag(order) : ""}
           ${order.partNo ? `<small class="job-part-number"><span>${escapeHtml(machtileTranslate("part_number"))}</span><strong>${escapeHtml(order.partNo)}</strong></small>` : ""}
           <small class="job-order-subline">${escapeHtml(machtileDisplayText(order.customer))} · ${escapeHtml(machtileOperationLabel(order))}</small>
@@ -22781,30 +23037,15 @@ function renderMachineCard(machine) {
         `}
       </div>
       ${"" /* 原本中段「舊 MES 開工／停工」區塊的位置：已移到卡片底部（保留這一行，沒開功能的機台卡片 HTML 才會跟以前逐字相同） */}
-      ${machine.cardPickMissing ? "" : `${machtileStickyOtherUserMarkup(machine)}${machtileHmcPalletCardMarkup(machine)}`}${machine.cardPickMissing || machtileHmcPalletStripReady(machine) ? "" : machtileCardOrdersMarkup(machine)}
-      ${machtileProcessFlowMarkup(order, { level: flowLevel, machine })}
+      ${machine.cardPickMissing ? "" : hmcNoPallet ? machtileHmcOrdersCardMarkup(machine) : `${machtileStickyOtherUserMarkup(machine)}${machtileHmcPalletCardMarkup(machine)}`}${machine.cardPickMissing || hmcNoPallet || machtileHmcPalletStripReady(machine) ? "" : machtileCardOrdersMarkup(machine)}
+      ${hmcMulti ? "" : hmcNoPallet ? machtileHmcSingleFlowMarkup(order, { level: flowLevel, machine }) : machtileProcessFlowMarkup(order, { level: flowLevel, machine })}
       ${(!pickActions || pickActions.includes("select")) && !machine.isUnassignedBucket && machtileCanEditSchedule() && machtileCanAssignToMachine(machine.code || machine.name)
-        ? `<button type="button" class="card-select-entry" data-no-detail data-card-select-open="${escapeHtml(machine.code || machine.name)}">${escapeHtml(machtileTranslate("select_work_order"))}</button>` : ""}${order ? machtileDispatchPoolReturnMarkup(order, machine.code || machine.name) : ""}${machtileReturnClaimCardMarkup(machine)}${machtileSwitchStartedCardMarkup(machine)}${machtileSwitchMoveCardMarkup(machine)}
+        ? `<button type="button" class="card-select-entry" data-no-detail data-card-select-open="${escapeHtml(machine.code || machine.name)}">${escapeHtml(machtileTranslate("select_work_order"))}</button>` : ""}${hmcMulti ? "" : `${order ? machtileDispatchPoolReturnMarkup(order, machine.code || machine.name) : ""}${machtileReturnClaimCardMarkup(machine)}${machtileSwitchStartedCardMarkup(machine)}${machtileSwitchMoveCardMarkup(machine)}`}
       ${!pickActions || pickActions.includes("select") ? machtileCardPoolEntryMarkup(machine) : ""}
 
-      ${order ? `
-        <details class="machine-program-details" data-no-detail>
-          <summary aria-label="${escapeHtml(machtileTranslate("machine_card_program_aria", { program: programBadgeLabel }))}">
-            <span>${escapeHtml(machtileTranslate("machine_card_program"))}</span>
-            <strong class="machine-program-badge is-${programBadgeTone}">${escapeHtml(machtileDisplayText(programBadgeLabel))}</strong>
-            <small>${escapeHtml(machtileTranslate("machine_card_program_details"))}</small>
-          </summary>
-          <div class="machine-program-panel">
-            <p><span>${escapeHtml(machtileTranslate("machine_card_program_uploader"))}</span><strong>${escapeHtml(profile.programUploadedBy || "—")}</strong></p>
-            <p><span>${escapeHtml(machtileTranslate("machine_card_program_uploaded_at"))}</span><strong>${profile.programUploadedAt ? escapeHtml(formatDateTime(profile.programUploadedAt)) : "—"}</strong></p>
-            <p><span>${escapeHtml(machtileTranslate("machine_card_program_version"))}</span><strong>${escapeHtml(profile.programVersion || "—")}</strong></p>
-            <p><span>${escapeHtml(machtileTranslate("machine_card_program_filename"))}</span><strong>${escapeHtml(profile.programName || "—")}</strong></p>
-            <p><span>${escapeHtml(machtileTranslate("machine_card_program_compare"))}</span><strong>${escapeHtml(machtileTranslate(profile.previousVersion && profile.previousVersion !== profile.programVersion ? "machine_card_program_diff" : "machine_card_program_same", { version: profile.previousVersion }))}</strong></p>
-          </div>
-        </details>
-      ` : ""}
+      ${order && !hmcMulti ? machtileCardProgramDetailsMarkup(profile) : ""}
 
-      <div class="machine-metrics">
+${hmcMulti ? "" : `      <div class="machine-metrics">
         <div>
           <span>${escapeHtml(machtileTranslate("progress"))}</span>
           <strong${isOver ? ` class="card-progress-over"` : ""}>${order ? `${cardDone}/${order.total}` : "-"}</strong>
@@ -22841,12 +23082,12 @@ function renderMachineCard(machine) {
           <div class="advice-title"><span></span>${escapeHtml(machtileTranslate("handling_advice"))}</div>
           <p>${escapeHtml(order ? riskSuggestion(order) : machtileTranslate(machine.status === "idle" ? "machine_card_idle_advice" : "machine_card_check_status_advice"))}</p>
         </section>
-      </details>
+      </details>`}
 
-      ${machtileInspectionStatusMarkup(machine, order)}${stationCmd.status}${reportNotOpen ? `<p class="machine-report-not-open" data-no-detail data-report-not-open>${escapeHtml(machtileTranslate("legacy_report_blocked_not_open"))}</p>` : ""}<footer class="machine-tile-footer${stationCmd.active ? " has-station-cmd" : ""}">
-        ${machtileCardFooterStatus(order, machine)}
+      ${hmcMulti ? "" : machtileInspectionStatusMarkup(machine, order)}${stationCmd.status}${reportNotOpen ? `<p class="machine-report-not-open" data-no-detail data-report-not-open>${escapeHtml(machtileTranslate("legacy_report_blocked_not_open"))}</p>` : ""}<footer class="machine-tile-footer${stationCmd.active ? " has-station-cmd" : ""}">
+        ${hmcNoPallet ? machtileHmcFooterStatus(order, machine, hmcCount) : machtileCardFooterStatus(order, machine)}
         <div class="machine-tile-actions${hmcAllOrders ? " is-hmcall" : ""}">
-          ${hmcAllActions}${reportAction}${machtileInspectionLinkMarkup(machine, order)}${hmcAllOrders ? "" : stationCmd.buttons}${finishAction}
+          ${hmcAllActions}${reportAction}${hmcMulti ? "" : machtileInspectionLinkMarkup(machine, order)}${hmcAllOrders ? "" : stationCmd.buttons}${finishAction}
           ${isHmc && !hmcAllOrders && !machine.cardPickMissing ? `<a class="machine-hmc-report-link" data-no-detail href="${escapeHtml(hmcUrl)}">多盤多工件每日盤點</a>` : ""}
         </div>
       </footer>
@@ -29382,6 +29623,10 @@ function setSelectedOrder(order) {
 let machtileReportSheetOpenSeq = 0;
 let machtileReportSheetOpenToken = "";
 let machtileReportOpenIdentity = null;
+let machtileHmcFinishOpenState = null;   // B03–B07：完工／報工視窗打開當下那一張的狀態
+function machtileHmcFinishStateChanged(order, status) {
+  return machtileHmcFinishOpenState?.processId === String(order?.processId || "") && machtileHmcStateChanged(machtileHmcFinishOpenState, status);
+}
 function machtileReportIdentity(order) {
   return order ? { machine: String(order.machine || "").trim().toUpperCase(), order: String(order.id || ""), processId: String(order.processId || "") } : null;
 }
@@ -29467,6 +29712,7 @@ function openReport(orderId, options = {}) {
     machtileRenderReportStep(null);
   }
   machtileReportOpenIdentity = machtileReportIdentity(selectedOrder);
+  machtileHmcFinishOpenState = machtileHmcOpenState(selectedOrder);
   setReportType(availableType);
   if (config.reportTotalSemanticsEnabled === true && ["noon", "finish"].includes(availableType)) void machtileRefreshReportTotalState(order, { prefill: true });
   if (availableType === "finish" && config.reportTotalSemanticsEnabled !== true) void machtileLoadFinishReportedQty(order);
@@ -29527,6 +29773,7 @@ function closeReport() {
   const closingSheetToken = machtileReportSheetOpenToken;
   machtileReportSheetOpenToken = "";
   machtileReportOpenIdentity = null;
+  machtileHmcFinishOpenState = null;
   machtileCloseOutsourceReceiptDialogForSheet(closingSheetToken);   // 報工畫面關掉，收貨框一起關＝取消、不送
   machtileReportStaleProcessId = "";
   machtileReportStaleUnread = false;
@@ -32446,13 +32693,15 @@ async function machtileStickyFinalBlocked(code, options) {
   const order = options.batch ? (flow.batchOrder || machtileBatchSelectedOrder(code)) : machtileStationReportOrderForCode(code);
   const previewUuid = flow.preview.command_uuid;
   const sheetToken = machtileReportSheetOpenToken;
-  const left = await machtileStickyStepLeft(order);
+  const seen = {};
+  const left = await machtileStickyStepLeft(order, seen);
+  const changed = !left && !options.batch && machtileHmcFinishStateChanged(order, seen.status);
   // 等的時候畫面關掉、換單、或預覽已作廢 → 這一下不算，不可拿別張接著送
   if (!options.batch && sheetToken !== machtileReportSheetOpenToken) { machtileReportNotSentNotice(code, order?.id); return true; }
   if (flow.preview?.command_uuid !== previewUuid) return true;
-  if (!left) return false;
+  if (!left && !changed) return false;
   flow.phase = "blocked"; flow.preview = null;
-  flow.error = machtileTranslate("report_order_left_machine");
+  flow.error = changed ? machtileHmcText("state_changed") : machtileTranslate("report_order_left_machine");
   if (!options.batch) machtileShowReportSubmitError(flow.error);
   machtileRenderStationReportSurfaces();
   return true;
@@ -33023,7 +33272,7 @@ async function machtileFetchMachineTimes(processIds) {
 
 function machtileBatchCandidates(code) {
   const core = machtileBatchCore();
-  return core ? core.candidateOrdersForMachine(machtileMachineCardOrders(), code) : [];
+  return core ? core.candidateOrdersForMachine(machtileMachineCardOrders(), code).filter(machtileHmcReallyAttached) : [];
 }
 
 // L-113：A01–A05 同一張單掛好幾道時，批次列記住的道次只在「當時卡片那一道」沒變時有效；
@@ -34210,9 +34459,11 @@ async function machtileStickyOpenReportLeft() {
   const order = machtileSingleStationReportOrder(selectedOrder?.machine) || selectedOrder;
   const sheetToken = machtileReportSheetOpenToken;
   try {
-    const left = await machtileStickyStepLeft(order);
+    const seen = {};
+    const left = await machtileStickyStepLeft(order, seen);
+    const changed = !left && machtileHmcFinishStateChanged(order, seen.status);
     if (sheetToken !== machtileReportSheetOpenToken) { machtileReportNotSentNotice(order.machine, order.id); return true; }
-    const message = left ? machtileTranslate("report_order_left_machine") : machtileReportStaleMessage() || machtileStickyReportSheetBlock(order.machine);
+    const message = left ? machtileTranslate("report_order_left_machine") : changed ? machtileHmcText("state_changed") : machtileReportStaleMessage() || machtileStickyReportSheetBlock(order.machine);
     if (message) machtileShowReportSubmitError(message);
     return Boolean(message);
   } finally { machtileStickyLeftChecking = false; }

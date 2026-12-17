@@ -55,7 +55,7 @@ export function makeBackend({ at = "2026-12-17T08:10:00+08:00", role = "operator
     status: live().some((o) => o.machine === code && o.status === "running") ? "running" : "idle", display_order: ALL.indexOf(code) + 1 });
   const proc = (o) => ({ id: pid(o), tenant_id: T, legacy_index_sn: o.sn, process_order: o.sn, process_name: o.process, process_type: "cnc", status: o.status, off_station_at: o.off ? now() : null, qty_completed: o.reported, qty_defect: o.fail, queue_order: o.queue ?? null,
     actual_start_at: o.started, manufacture_ii_id: o.mii, simulation_id: o.sim, work_order_id: id(100 + (o.woN || o.n)),
-    work_orders: { id: id(100 + (o.woN || o.n)), work_order_no: o.wo, part_no: o.partNo, part_name: o.part, quantity: o.planned, due_date: "2026-12-30", status: "in_progress", legacy_mes_source: o.sourceKey ? "dispatch_pool" : null, external_ref: o.sourceKey || null }, machines: machine(o.machine) });
+    work_orders: { id: id(100 + (o.woN || o.n)), work_order_no: o.wo, part_no: o.partNo, part_name: o.part, quantity: o.planned, due_date: o.due || "2026-12-30", status: "in_progress", legacy_mes_source: o.sourceKey ? "dispatch_pool" : null, external_ref: o.sourceKey || null }, machines: machine(o.machine) });
   be.guard = (code, hard, message, extra = {}) => ({ status: "previewed", allowed: !hard && !code, hard, guard_code: code, message, available: 9999, shown_at: now(), legacy_snapshot: { report: { guard: { code, hard, message, Details: { available: 9999, ...extra } } } }, ...extra });
   be.apply = (b) => {   // 工廠端：認不出單就退、不會亂套；同一個編號只套一次
     if (be.cmds.has(b.p_command_uuid)) return be.cmds.get(b.p_command_uuid);
@@ -135,14 +135,14 @@ export function makeBackend({ at = "2026-12-17T08:10:00+08:00", role = "operator
       if (/select=machine_code,command_type/.test(q) || q.includes("command_type=in.(start")) return json(be.history);
       return json([]);
     }
-    if (p === "/v_work_order_cards") return json(live().filter((o, i, all) => all.findIndex((x) => x.wo === o.wo) === i).map((o) => ({ id: id(100 + (o.woN || o.n)), tenant_id: T, work_order_no: o.wo, part_no: o.partNo, part_name: o.part, quantity: o.planned, due_date: "2026-12-30", priority: "normal", work_order_status: "in_progress",
+    if (p === "/v_work_order_cards") return json(live().filter((o, i, all) => all.findIndex((x) => x.wo === o.wo) === i).map((o) => ({ id: id(100 + (o.woN || o.n)), tenant_id: T, work_order_no: o.wo, part_no: o.partNo, part_name: o.part, quantity: o.planned, due_date: o.due || "2026-12-30", priority: "normal", work_order_status: "in_progress",
       customer_name: "展示客戶", current_process_id: pid(o), current_process_name: o.process, current_process_status: o.status, machine_name: o.machine, qty_completed: o.reported, qty_defect: o.fail, progress_percent: 0, last_report_at: o.lastReport, current_process_off_station: false })));
     if (p === "/work_orders" && q.includes("work_order_processes(")) {
       const wos = [...new Set(live().map((o) => o.wo))].filter((wo) => q.includes(`"${wo}"`));
       return json(wos.map((wo) => { const mine = live().filter((o) => o.wo === wo), o = mine[0]; return { id: id(100 + (o.woN || o.n)), work_order_no: wo, quantity: o.planned, work_order_processes: [
-        { id: id(3000 + o.n * 10), machine_id: null, process_order: 0, process_name: "素材備料", process_type: "manual", status: "completed", qty_completed: o.planned, qty_defect: 0 },
+        { id: id(3000 + o.n * 10), machine_id: null, process_order: 0, process_name: o.prev || "素材備料", process_type: "manual", status: "completed", qty_completed: o.planned, qty_defect: 0 },
         ...mine.map((x) => ({ id: pid(x), machine_id: id(200 + ALL.indexOf(x.machine)), process_order: x.sn, process_name: x.process, process_type: "cnc", status: x.status, qty_completed: x.reported, qty_defect: x.fail })),
-        { id: id(3005 + o.n * 10), machine_id: null, process_order: 90, process_name: "檢驗入庫", process_type: "manual", status: "pending", qty_completed: 0, qty_defect: 0 }] }; }));
+        { id: id(3005 + o.n * 10), machine_id: null, process_order: 90, process_name: o.next || "檢驗入庫", process_type: "manual", status: "pending", qty_completed: 0, qty_defect: 0 }] }; }));
     }
     if (p === "/v_machine_management_cards") return json(ALL.map(machine));
     if (p === "/app_users") return json([user]);

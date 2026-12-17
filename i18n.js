@@ -532,6 +532,29 @@
       hmcall_idle_parts: "沒有工單的工件 {{n}} 項",
       hmcall_why_not_started: "目前掛著的單都還沒開工，請先按「開新單」。",
       hmcall_why_no_order: "這台現在沒有工單，請先按「開新單」。",
+      hmcall_state_running: "生產中",
+      hmcall_state_stopped: "停工中",
+      hmcall_state_unstarted: "還沒開工",
+      hmcall_state_unknown: "開工狀態以舊 MES 為準",
+      hmcall_sum_running: "生產中 {{n}} 張",
+      hmcall_sum_stopped: "停工 {{n}} 張",
+      hmcall_sum_unstarted: "還沒開工 {{n}} 張",
+      hmcall_sum_unknown: "{{n}} 張以舊 MES 為準",
+      hmcall_machine_unknown: "以舊 MES 為準",
+      hmcall_state_changed: "這張單的狀態剛剛變了，沒有送出；請關掉，看新的狀態再按一次。",
+      hmcall_already_running_title: "這張已經在做",
+      hmcall_already_running: "舊 MES 已經開工，不用再開一次；現在可以直接按「報工」。",
+      hmcall_unknown_wait: "還有 {{n}} 張的開工狀態以舊 MES 為準；要在這裡報工，請先按「開新單」把那張開工。",
+      hmcall_why_legacy: "開工狀態以舊 MES 為準；要在這裡報工，請先按「開新單」把那張開工，已經在做也沒關係。",
+      hmcall_multi_title: "同時做 {{n}} 張",
+      hmcall_route_prev: "上一道",
+      hmcall_route_now: "這一道",
+      hmcall_route_next: "下一道",
+      hmcall_route_none: "沒有了",
+      hmcall_route_open: "共 {{n}} 道，點這張看完整路線",
+      hmcall_route_aria: "看完整路線",
+      hmcall_more: "這張的加工時間、程式",
+      hmcall_fix_this: "這張接錯或要換道次",
       claim: "接單",
       claiming: "接單中…",
       claim_processing: "接單處理中",
@@ -1978,6 +2001,29 @@
       hmcall_idle_parts: "{{n}} chi tiết không có đơn", // _draft
       hmcall_why_not_started: "Các đơn đang gắn đều chưa bắt đầu, hãy bấm \"Mở đơn mới\" trước.", // _draft
       hmcall_why_no_order: "Máy này hiện không có đơn, hãy bấm \"Mở đơn mới\" trước.", // _draft
+      hmcall_state_running: "Đang làm", // _draft
+      hmcall_state_stopped: "Đang dừng", // _draft
+      hmcall_state_unstarted: "Chưa bắt đầu", // _draft
+      hmcall_state_unknown: "Trạng thái xem ở MES cũ", // _draft
+      hmcall_sum_running: "Đang làm {{n}} đơn", // _draft
+      hmcall_sum_stopped: "Đang dừng {{n}} đơn", // _draft
+      hmcall_sum_unstarted: "Chưa bắt đầu {{n}} đơn", // _draft
+      hmcall_sum_unknown: "{{n}} đơn xem ở MES cũ", // _draft
+      hmcall_machine_unknown: "xem ở MES cũ", // _draft
+      hmcall_state_changed: "Trạng thái đơn này vừa thay đổi, chưa gửi; hãy đóng lại, xem trạng thái mới rồi bấm lại.", // _draft
+      hmcall_already_running_title: "Đơn này đang làm", // _draft
+      hmcall_already_running: "MES cũ đã bắt đầu, không cần bắt đầu lại; bây giờ có thể báo sản lượng.", // _draft
+      hmcall_unknown_wait: "Còn {{n}} đơn có trạng thái theo MES cũ; muốn báo sản lượng ở đây, hãy bấm \"Mở đơn mới\" để bắt đầu đơn đó.", // _draft
+      hmcall_why_legacy: "Trạng thái theo MES cũ; muốn báo sản lượng ở đây, hãy bấm \"Mở đơn mới\" để bắt đầu đơn đó, dù đang làm cũng không sao.", // _draft
+      hmcall_multi_title: "Làm cùng lúc {{n}} đơn", // _draft
+      hmcall_route_prev: "Công đoạn trước", // _draft
+      hmcall_route_now: "Công đoạn này", // _draft
+      hmcall_route_next: "Công đoạn sau", // _draft
+      hmcall_route_none: "Không còn", // _draft
+      hmcall_route_open: "Tổng {{n}} công đoạn, bấm để xem toàn bộ", // _draft
+      hmcall_route_aria: "Xem toàn bộ công đoạn", // _draft
+      hmcall_more: "Thời gian gia công, chương trình của đơn này", // _draft
+      hmcall_fix_this: "Nhận nhầm hoặc đổi công đoạn", // _draft
       claim: "Nhận việc",
       claiming: "Đang nhận việc…",
       claim_processing: "Đang xử lý nhận việc",

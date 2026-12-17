@@ -13648,6 +13648,27 @@ body.hmcall-open .machtile-session-badge { display: none; }
 .hmcall-strip-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #475467; font-size: 15px; font-weight: 700; }
 .hmcall-strip-foot em { color: var(--muted); font-size: 14px; font-style: normal; }
 .hmcall-strip-foot button { min-height: 44px; padding: 4px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; color: #344054; font-size: 15px; font-weight: 800; cursor: pointer; }
+/* B03–B07 同時做多張：每張一框；右下角浮動列會擋最後一排按鈕，頁尾留可以捲開的空間 */
+.hmcall-tag.is-running { background: var(--green-soft); color: #0f5f2c; }
+.hmcall-strip-row.is-multi { border-left: 6px solid #98a2b3; }
+.hmcall-strip-row.is-multi:has([data-hmcall-state="running"]) { border-left-color: var(--green-strong); }
+.hmcall-strip-row.is-multi:has([data-hmcall-state="stopped"]) { border-left-color: #b42318; }
+.hmcall-order-main[data-flow-open] { cursor: pointer; }
+.hmcall-route { display: flex; align-items: stretch; gap: 6px; margin-top: 4px; }
+.hmcall-route-step { display: grid; flex: 1 1 0; align-content: start; min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-soft); overflow-wrap: anywhere; }
+.hmcall-route-step.is-now { border: 2px solid var(--brand-blue); background: #eaf2ff; }
+.hmcall-route-step small { color: #475467; font-size: 13px; font-weight: 700; }
+.hmcall-route-step b { font-size: 15px; line-height: 1.3; }
+.hmcall-route-step i { color: #7a4300; font-size: 13px; font-style: normal; }
+.hmcall-route-arrow { align-self: center; color: var(--muted); }
+.hmcall-route.is-empty { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.hmcall-route-hint { display: block; margin-top: 4px; color: #0052cc; font-size: 13px; font-weight: 700; }
+.hmcall-order-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; color: #475467; font-size: 15px; font-weight: 700; }
+.hmcall-order-meta b { color: var(--text); font-size: 16px; }
+.hmcall-order-meta .is-late, .hmcall-order-meta .is-late b { color: #b42318; }
+.hmcall-order-more > summary { padding: 12px 0; color: #0052cc; font-size: 15px; font-weight: 700; cursor: pointer; }
+.hmcall-order-more > * + * { margin-top: 8px; }
+#workOrderGrid.has-hmcall-orders { padding-bottom: 84px; }
 .hmcall-strip-note { margin: 0; color: var(--muted); font-size: 15px; font-weight: 700; }
 .hmcall-idle-toggle { width: 100%; min-height: 44px; padding: 6px 12px; border: 1px dashed #98a2b3; border-radius: var(--radius); background: #fff; color: #475467; font-size: 15px; font-weight: 800; text-align: left; cursor: pointer; }
 .hmcall-idle-toggle::after { content: "▾"; float: right; }
