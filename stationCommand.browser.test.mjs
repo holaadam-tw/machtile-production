@@ -122,6 +122,7 @@ const testConfig = (extra) => `window.MACHTILE_CONFIG = {
   enableScheduleContracts: false, enableCalibrationGovernance: false, enableManufacturingQuoteTracking: false,
   useHmcWorklistSupabase: false, oauthEnabled: false, enableJevTriage: false, enableAccountDelete: false,
   enableFaceStatus: false, faceAdminUrl: "", disableServiceWorker: true, hmcFixedStagingEnabled: false,
+  hmcAllOrdersMachines: [],
   ${extra || ""}
 };`;
 

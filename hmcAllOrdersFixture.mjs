@@ -38,7 +38,9 @@ const poolSeed = () => [
 ];
 
 // opts.at＝畫面上的時間（ISO，台灣時間）；假後端用同一個時鐘
-export function makeBackend({ at = "2026-12-17T08:10:00+08:00", role = "operator", day = {}, reasons = ["尺寸不良", "其他"], noOrderQty = 0 } = {}) {
+// factory＝{ lagMs }：開／停工指令照正式時序——送出先回 pending，過 lagMs 後（App 輪詢時）工廠才套用；
+// 同一台還有 pending／claimed 就回 400 MACHINE_COMMAND_IN_FLIGHT（正式 uq_station_commands_inflight_machine）。沒給＝舊行為（送出就套用）
+export function makeBackend({ at = "2026-12-17T08:10:00+08:00", role = "operator", day = {}, reasons = ["尺寸不良", "其他"], noOrderQty = 0, factory = null } = {}) {
   const shift = { ms: Date.parse(at) - Date.now() };
   const clock = () => Date.now() + shift.ms, now = () => new Date(clock()).toISOString(), ago = (h) => new Date(clock() - h * 3600000).toISOString();
   let n = 0;
@@ -48,7 +50,19 @@ export function makeBackend({ at = "2026-12-17T08:10:00+08:00", role = "operator
   const be = { orders, pool, clock, now, shift, role, cmds: new Map(), log: [], claims: [], appRecords: [], other: [], history: [], today: [], requests: [], reasons, noOrderQty,
     day: { version: 0, saved: {}, missing: false, sets: [], uuids: new Map(), ...day },
     hooks: {},            // 測試用：submit(body, isPreview) → 可回 {abort}／{status, body}／{apply:false, row}
-    ackClaims: true };    // 接單後工廠是否馬上確認
+    ackClaims: true,      // 接單後工廠是否馬上確認
+    factory: factory ? { lagMs: 1500, ...factory } : null, factoryQueue: [], inflightRejects: [] };
+  // 工廠套用到期的指令（App 查指令狀態時觸發）；hold＝先全部壓著
+  be.factoryTick = () => {
+    if (!be.factory) return;
+    for (const job of [...be.factoryQueue]) {
+      if (be.factory.hold || Date.now() < job.dueAt) continue;
+      be.factoryQueue.splice(be.factoryQueue.indexOf(job), 1); be.cmds.delete(job.body.p_command_uuid);
+      const out = job.hook?.row ? { ...be.apply({ ...job.body, p_preview: true }), ...job.hook.row, command_type: job.body.p_command_type } : be.apply(job.body);
+      out.requested_at = job.row.requested_at; be.cmds.set(job.body.p_command_uuid, out); job.done = out;
+    }
+  };
+  be.factoryRelease = () => { const job = be.factoryQueue[0]; if (job) job.dueAt = 0; };
   const live = () => orders.filter((o) => !o.off);
   const find = (b) => live().find((o) => o.wo === b.p_expected_order_no && o.sn === Number(b.p_expected_index_sn) && o.machine === b.p_machine_code);
   const machine = (code) => ({ id: id(200 + ALL.indexOf(code)), machine_code: code, machine_name: code, machine_type: /^B0[12]$/.test(code) ? "HMC 臥式加工中心" : /^A/.test(code) ? "車床" : "銑床", department_name: /^A/.test(code) ? "車床課" : "銑床課",
@@ -103,6 +117,20 @@ export function makeBackend({ at = "2026-12-17T08:10:00+08:00", role = "operator
       if (be.noOrderQty === "error") return json({ message: "simulated" }, 500);
       return json({ machine_code: body.p_machine_code, pallets: [], pending_unmerged_count: be.noOrderQty, pending_no_order: [] });
     }
+    if (p === "/rpc/machtile_submit_station_command" && be.factory) {
+      be.log.push({ rpc: p.slice(5), ...body });
+      if (be.cmds.has(body.p_command_uuid)) return json(be.cmds.get(body.p_command_uuid));
+      if ([...be.cmds.values()].some((c) => c.machine_code === body.p_machine_code && ["pending", "claimed"].includes(c.status))) {
+        be.inflightRejects.push(body); return json({ code: "P0001", message: "MACHINE_COMMAND_IN_FLIGHT", details: null, hint: null }, 400);
+      }
+      const hook = await be.hooks.submit?.(body, false);
+      if (hook?.status) return json(hook.body, hook.status);
+      const row = { id: id(9000 + be.cmds.size), command_uuid: body.p_command_uuid, command_type: body.p_command_type, machine_code: body.p_machine_code, expected_order_no: body.p_expected_order_no, expected_index_sn: body.p_expected_index_sn,
+        expected_part_no: body.p_expected_part_no, manufacture_ii_id: body.p_manufacture_ii_id, status: "pending", requested_at: now(), claimed_at: null, applied_at: null, reject_code: null, reject_message: null, legacy_snapshot: {} };
+      be.cmds.set(body.p_command_uuid, row); be.factoryQueue.push({ body, hook, row, dueAt: Date.now() + be.factory.lagMs });
+      if (hook?.abort) return route.abort("internetdisconnected");
+      return json(row);
+    }
     if (p === "/rpc/machtile_submit_station_command" || p === "/rpc/machtile_submit_station_report") {
       be.log.push({ rpc: p.slice(5), ...body });
       const hook = await be.hooks.submit?.(body, body.p_preview === true);
@@ -130,6 +158,7 @@ export function makeBackend({ at = "2026-12-17T08:10:00+08:00", role = "operator
       return json(keys ? be.pool.filter((x) => keys[1].includes(`"${x.source_key}"`)) : be.pool.filter((x) => x.status === "waiting"));
     }
     if (p === "/station_commands") {
+      be.factoryTick();
       const m = q.match(/command_uuid=eq\.([0-9a-f-]+)/);
       if (m) return json(be.cmds.has(m[1]) ? [be.cmds.get(m[1])] : []);
       if (/select=machine_code,command_type/.test(q) || q.includes("command_type=in.(start")) return json(be.history);
