@@ -419,6 +419,8 @@
       hmcall_none: "沒有",
       hmcall_day_save_failed: "「今天白天做」沒存進去，請再按一次。報工不受影響。",
       hmcall_sent_added: "✓ 已送出 +{{n}}",
+      hmcall_resolved_added: "上次報工已經進去（＋{{n}} 件）",
+      hmcall_applied_followup_skipped: "報工已進去，但這張還沒關站，請找主管或重新按完工",
       hmcall_uncertain: "還不知道有沒有送成功，請按「再查一次」，不要重報。",
       hmcall_left: "這張單已經不在這台機台，沒有送出。",
       hmcall_loading: "讀取中…",
@@ -1863,6 +1865,8 @@
       hmcall_none: "không có", // _draft
       hmcall_day_save_failed: "Chưa lưu được \"Làm ban ngày hôm nay\", hãy bấm lại. Báo công không bị ảnh hưởng.", // _draft
       hmcall_sent_added: "✓ Đã gửi +{{n}}", // _draft
+      hmcall_resolved_added: "Báo công lần trước đã được ghi nhận (+{{n}} sản phẩm)", // _draft
+      hmcall_applied_followup_skipped: "Báo công đã được ghi nhận nhưng lệnh này chưa đóng trạm. Hãy liên hệ quản lý hoặc nhấn Hoàn thành lại.", // _draft
       hmcall_uncertain: "Chưa biết đã gửi thành công chưa. Hãy bấm \"Kiểm tra lại\", đừng báo lại.", // _draft
       hmcall_left: "Đơn này không còn ở máy này, chưa gửi.", // _draft
       hmcall_loading: "Đang đọc…", // _draft

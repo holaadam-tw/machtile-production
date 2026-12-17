@@ -21804,6 +21804,7 @@ function machtileHmcPendingSave(code, row, args) {
     singleReport: row.stationReport?.singleReport || null, close: row.stationReport?.close || null,
     operatorId: row.operatorId || machtileHmcAllOrdersState.operatorId || "",
     senderAppUserId, tenantId: String(machtileAuthState.tenantId || config.tenantId || ""), savedAt: new Date().toISOString(),
+    workDate: machtileHmcShift().workDate,
     done: row.done, fail: row.fail,
   };
   const records = saved.records.filter((item) => item.processId !== row.processId);
@@ -22123,7 +22124,7 @@ function machtileHmcSettleRow(row, flow) {
   row.ack = null;
   if (["applied", "applied-late"].includes(card?.kind)) {
     const added = Number(flow.args?.p_good_qty || 0) + Number(flow.args?.p_fail_qty || 0);
-    Object.assign(row, { sent: true, uncertain: false, error: "", done: Number(row.done || 0) + Number(flow.args?.p_good_qty || 0), sentText: machtileHmcText("sent_added", { n: added }) + (flow.error ? ` ${machtileDisplayText(flow.error)}` : "") });
+    Object.assign(row, { sent: true, uncertain: false, error: "", done: Number(row.done || 0) + Number(flow.args?.p_good_qty || 0), sentText: machtileHmcText(row.resolvedApplied ? "resolved_added" : "sent_added", { n: added }) + (flow.error ? ` ${machtileDisplayText(flow.error)}` : "") });
     machtileHmcAllOrdersState.sentAny = true;
     machtileHmcPendingClear(flow.args?.p_machine_code || machtileHmcAllOrdersState.machineCode, row);
     return;
@@ -22161,7 +22162,7 @@ async function machtileHmcRecheck(code, row, expected) {
 async function machtileHmcSendRow(code, item) {
   const { row } = item;
   if (row.sent || row.uncertain) return;
-  Object.assign(row, { error: "", ack: null });
+  Object.assign(row, { error: "", ack: null, resolvedApplied: false });
   machtileHmcAllOrdersState.sendingName = `${row.order.part || ""}（${row.order.id}）`;   // 收貨確認框要看得出是哪一張
   const blocked = await machtileHmcRecheck(code, row, item);
   if (blocked) { row.error = row.left ? "" : blocked; return; }
@@ -22217,7 +22218,18 @@ async function machtileHmcResolveRow(code, row, { auto = false, resolveSeq = nul
       Object.assign(flow, { result: found, report: found, phase: core.isTerminal(found) ? "finished" : "waiting-report" });
       if (!core.isTerminal(found)) await machtileStationReportWait(code, args.p_command_uuid, "report");
       if (["applied", "applied-late"].includes(machtileStationReportResultCard(flow.result)?.kind)) {
-        await machtileStationReportFinalizeApplied(code, args, { order: row.hmcOrder, autoCloseEligible: false });
+        const saved = row.pendingRecord || {};
+        const sender = String(saved.senderAppUserId || "");
+        const current = String(machtileAuthState.appUserId || "");
+        const sameWorkDate = Boolean(saved.workDate) && saved.workDate === machtileHmcShift().workDate;
+        const stillHere = machtileHmcAllOrderCandidates(code).some((order) => String(order.processId || "") === String(saved.processId || "")
+          && String(order.id || "") === String(saved.order?.id || "") && Number(order.stationStep) === Number(saved.order?.stationStep));
+        row.resolvedApplied = true;
+        if (sender && current && sender === current && sameWorkDate && stillHere) {
+          await machtileStationReportFinalizeApplied(code, args, { order: row.hmcOrder, autoCloseEligible: false });
+        } else if (saved.singleReport?.reportType === "finish") {   // 只有完工才提醒還沒關站；一般報工不可叫人去按完工
+          flow.error = machtileHmcText("applied_followup_skipped");
+        }
       }
     }
     machtileHmcSettleRow(row, flow);
@@ -22226,6 +22238,7 @@ async function machtileHmcResolveRow(code, row, { auto = false, resolveSeq = nul
 async function machtileHmcAckRow(code, row) {
   const ack = row.ack;
   if (!ack || row.sent || row.uncertain) return;
+  row.resolvedApplied = false;
   const blocked = await machtileHmcRecheck(code, row, ack);
   if (blocked) { Object.assign(row, { ack: null, error: row.left ? "" : blocked }); return; }
   await machtileHmcWithRow(code, row, async (flow) => {
