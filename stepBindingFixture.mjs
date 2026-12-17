@@ -111,7 +111,7 @@ export async function open(browser,root,b,{vp={width:800,height:1280},cfg={},at=
     const f=path.join(root,u.pathname==='/'?'index.html':decodeURIComponent(u.pathname));
     if(!f.startsWith(root)){res.writeHead(403);res.end();return}
     try{let d=await readFile(f);
-      if(u.pathname==='/config.js')d=d+`\n;Object.assign(window.MACHTILE_CONFIG,${JSON.stringify({supabaseUrl:base.slice(0,-1),supabaseAnonKey:'fixture',oauthEnabled:false,disableServiceWorker:true,enableFaceStatus:false,faceAdminUrl:'',autoDataRefreshMs:0,...cfg})});`;
+      if(u.pathname==='/config.js')d=d+`\n;for(const k of ['stationCommandMachines','finishCloseMachines','shortCompletionMachines','closeShortGuardMachines','standardFinishFlowMachines','pausedResumeMachines','stickyCardPickMachines','stationReportMachines'])window.MACHTILE_CONFIG[k]=[...new Set([...window.MACHTILE_CONFIG[k],'B01','B02'])];window.MACHTILE_CONFIG.hmcAllOrdersMachines=[];Object.assign(window.MACHTILE_CONFIG,${JSON.stringify({supabaseUrl:base.slice(0,-1),supabaseAnonKey:'fixture',oauthEnabled:false,disableServiceWorker:true,enableFaceStatus:false,faceAdminUrl:'',autoDataRefreshMs:0,...cfg})});`;
       res.writeHead(200,{'Content-Type':mime[path.extname(f)]||'application/octet-stream'});res.end(d)}catch{res.writeHead(404);res.end()}});
   await new Promise(r=>server.listen(0,'127.0.0.1',r));base=`http://127.0.0.1:${server.address().port}/`;
   const ctx=await browser.newContext({viewport:vp,serviceWorkers:'block',timezoneId:'Asia/Taipei',locale:'zh-TW',hasTouch:false});

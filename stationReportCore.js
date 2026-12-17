@@ -468,7 +468,11 @@
       requested: pick("requested", "good_qty"),
       over: pick("over_order_qty", "last_step_over_qty"),
     };
-    return Object.values(prompt).every((item) => Number.isInteger(item) && item >= 0) ? prompt : null;
+    if (!Object.values(prompt).every((item) => Number.isInteger(item) && item >= 0)) return null;
+    const previous = pick("last_step_baseline_qty");
+    const after = prompt.reported + prompt.requested;
+    if (Number.isInteger(previous) && previous >= 0 && after > previous && after <= prompt.order) prompt.previousOver = after - previous;
+    return prompt;
   }
 
   function resultCard(row, options = {}) {

@@ -1171,7 +1171,7 @@ test("LOW-A: machtile_held_pool_claims is on the read-only RPC list — strict m
   const names = [...listed[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
   assert.ok(names.includes(core.HELD_CLAIMS_RPC), "the held-claims RPC is on the list, under the core's name");
   assert.equal(names.filter((name) => name === core.HELD_CLAIMS_RPC).length, 1);
-  assert.deepEqual(names.filter((name) => name !== core.HELD_CLAIMS_RPC), ["batch_report_progress", "attention_case_snapshot", "cnc_calibration_snapshot",
+  assert.deepEqual(names.filter((name) => name !== core.HELD_CLAIMS_RPC), ["batch_report_progress", "card_step_total_progress", "attention_case_snapshot", "cnc_calibration_snapshot",
     "hmc_runtime_snapshot", "schedule_calendar_snapshot", "schedule_preview", "unified_event_list", "manufacturing_quote_tracking_snapshot"], "nothing else on the list changed");
   assert.equal([...fetchSource.matchAll(/readOnlyRpc/g)].length, 2, "the list is used in one place only: the department-access precheck");
   // 那一句橫幅只有課別權限讀取那支函式會寫；整個 app.js 只出現一次
@@ -1370,7 +1370,7 @@ test("card-details load: the held-key lookup runs concurrently with the dispatch
   assert.equal(staleDone.done, true);
   assert.equal(stale.orders[0].dispatchPoolStatus, undefined);
   // 接線：卡片明細那一步照舊只傳 generation（第二個參數只有函式自己用）
-  assert.equal([...appSource.matchAll(/machtileLoadAssignedDispatchPoolStatuses\(/g)].length, 5, "definition, card-details caller, return-claim status-only call, bounded pending-claim poll, and the light-refresh stage call (config.enableDataRefreshControls; reads into the staged cards before state is swapped)");
+  assert.equal([...appSource.matchAll(/machtileLoadAssignedDispatchPoolStatuses\(/g)].length, 6, "definition, card-details caller, the B01/B02 claim-then-start wait (hmcAllOrdersMachines only), return-claim status-only call, bounded pending-claim poll, and the light-refresh stage call (config.enableDataRefreshControls; reads into the staged cards before state is swapped)");
   assert.equal([...appSource.matchAll(/await machtileLoadAssignedDispatchPoolStatuses\(generation\);/g)].length, 1);
 });
 

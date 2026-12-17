@@ -5,6 +5,7 @@
 // bundle); every read/write goes through the signed-in session Bearer.
 // Never put service-role or other privileged keys here.
 window.MACHTILE_CONFIG = {
+  cardStepTotalEnabled: false,
   // Enable only after machtile_submit_station_report has both expected reported parameters.
   sendReportedBaseline: false,
   enableReportUncertainRecover: false,

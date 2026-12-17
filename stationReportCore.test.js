@@ -89,6 +89,8 @@ check("EXCEEDS_ORDER_QTY uses only Factory-returned quantities for the confirmat
   assert.deepEqual(core.orderQtyAckPrompt({ preview_result: { guard_code: "EXCEEDS_ORDER_QTY", order_qty: 1073, done_c: 1073, requested: 1, over_order_qty: 1 } }), prompt);
   assert.equal(core.orderQtyAckPrompt({ guard_code: "EXCEEDS_ORDER_QTY", order_qty: 1073, done_c: 1073, requested: 1 }), null);
   assert.equal(core.orderQtyAckPrompt({ guard_code: "QTY_EXCEEDS_AVAILABLE", order_qty: 1073, done_c: 1073, requested: 1, over_order_qty: 1 }), null);
+  const previous = core.orderQtyAckPrompt({ guard_code: "EXCEEDS_ORDER_QTY", order_qty: 110, done_c: 90, requested: 15, over_order_qty: 13, last_step_baseline_qty: 92 });
+  assert.deepEqual(previous, { order: 110, reported: 90, requested: 15, over: 13, previousOver: 13 });
 });
 
 check("rate check prioritizes Factory owner time, warns without blocking, and hides without timing", () => {

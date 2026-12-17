@@ -1,4 +1,5 @@
 {
+  "card_step_total_split": { "value": "Máy này {{machine}}・máy khác {{other}}", "_draft": true },
   "part_number": { "value": "Mã linh kiện", "_draft": true },
   "report_applied_success": { "value": "Báo công thành công: {{good}} hàng tốt", "_draft": true },
   "report_applied_success_with_defect": { "value": "Báo công thành công: {{good}} hàng tốt, {{fail}} hàng lỗi", "_draft": true },

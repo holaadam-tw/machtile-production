@@ -13537,6 +13537,162 @@ body.tv-mode .p0-safe-mode-banner { display: none !important; }
 .machine-tile-actions .station-cmd-button.is-start { border-color: var(--green-strong); background: var(--green-strong); }
 .machine-tile-actions .station-cmd-button.is-stop { border-color: #b42318; background: #b42318; }
 .machine-tile-actions .machine-finish-button { min-height: 44px; min-width: 0; padding: 8px 16px; border: 1px solid #6f42c1; border-radius: var(--radius); background: #6f42c1; color: #fff; font-size: 16px; font-weight: 800; cursor: pointer; }
+
+/* B01／B02 全部掛單畫面（hmcAllOrdersMachines）：底部四顆鈕、交換盤精簡版、報工／開新單／停工／完工 */
+.machine-tile-actions.is-hmcall { display: grid; grid-template-columns: 1fr 1.7fr 1fr 1fr; gap: 8px; width: 100%; margin: 0; }
+.machine-tile-footer:has(> .is-hmcall) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.machine-tile-actions.is-hmcall .hmcall-action { width: 100%; min-width: 0; min-height: 58px; padding: 6px 4px; border: 0; border-radius: var(--radius); color: #fff; font-size: 18px; font-weight: 800; white-space: nowrap; cursor: pointer; }
+.machine-tile-actions.is-hmcall .hmcall-action.is-start { background: var(--green-strong); }
+.machine-tile-actions.is-hmcall .hmcall-action.is-report { background: var(--brand-blue); font-size: 24px; }
+.machine-tile-actions.is-hmcall .hmcall-action.is-stop { background: #b42318; }
+.machine-tile-actions.is-hmcall .hmcall-action.is-finish { background: #6f42c1; }
+.machine-tile-actions.is-hmcall .hmcall-action:disabled { border: 1px solid var(--border); background: var(--surface-soft); color: var(--muted); cursor: not-allowed; opacity: 1; }
+.machine-tile-actions.is-hmcall .hmcall-why { grid-column: 1 / -1; margin: 0; color: #8a4b00; font-size: 15px; font-weight: 700; }
+.machine-tile-actions.is-hmcall .machine-inspection-link { grid-column: 1 / -1; }
+
+.hmcall-overlay { position: fixed; inset: 0; z-index: 1200; display: grid; justify-items: center; padding: 10px; background: rgba(15, 23, 42, .72); }
+.hmcall-overlay[hidden] { display: none; }
+body.hmcall-open { overflow: hidden; }
+body.hmcall-open .machtile-session-badge { display: none; }
+.hmcall-sheet { display: flex; flex-direction: column; align-self: start; width: min(920px, 100%); max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); overflow: hidden; border-radius: var(--radius-lg); background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.hmcall-head { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 14px 8px; border-bottom: 1px solid var(--border); }
+.hmcall-head h2 { margin: 0; font-size: 24px; }
+.hmcall-head p { margin: 2px 0 0; color: var(--muted); font-size: 15px; font-weight: 700; }
+.hmcall-close { flex: 0 0 48px; width: 48px; height: 48px; border: 0; border-radius: var(--radius); background: var(--surface-soft); color: var(--text); font-size: 28px; line-height: 1; cursor: pointer; }
+.hmcall-body { flex: 1 1 auto; min-height: 0; padding: 10px 14px; overflow: auto; overscroll-behavior: contain; }
+.hmcall-body h3 { margin: 14px 0 8px; font-size: 18px; }
+.hmcall-body h3:first-child { margin-top: 0; }
+.hmcall-foot { display: flex; flex: 0 0 auto; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--border-strong); background: var(--surface); box-shadow: 0 -6px 16px rgba(20, 20, 19, .08); }
+.hmcall-btn { flex: 1 1 110px; min-height: 56px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: 18px; font-weight: 800; cursor: pointer; }
+.hmcall-btn.is-primary { flex: 3 1 220px; border-color: var(--brand-blue); background: var(--brand-blue); color: #fff; font-size: 21px; }
+.hmcall-btn:disabled { border-color: var(--border); background: var(--gray-soft); color: var(--muted); cursor: not-allowed; }
+.hmcall-topbar { display: grid; gap: 8px; margin-bottom: 10px; }
+.hmcall-operator { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; font-weight: 800; }
+.hmcall-operator select, .hmcall-defect select, .hmcall-defect input { width: 100%; min-width: 0; min-height: 48px; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; color: #111; font-size: 18px; font-weight: 700; }
+.hmcall-daybar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; min-height: 44px; border-radius: var(--radius); background: #fff8e6; color: #6b4700; font-size: 15px; font-weight: 700; }
+.hmcall-daybar button { min-height: 44px; padding: 6px 14px; border: 1px solid #c98a00; border-radius: var(--radius); background: #fff; color: #6b4700; font-size: 16px; font-weight: 800; cursor: pointer; }
+.hmcall-note { margin: 8px 0; padding: 10px 12px; border-radius: var(--radius); background: var(--surface-soft); color: #475467; font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.hmcall-note.is-ok { background: var(--green-soft); color: #0f5f2c; }
+.hmcall-note.is-bad { background: var(--red-soft); color: #9f1d14; }
+.hmcall-note.is-warn { background: var(--amber-soft); color: #7a4300; }
+.hmcall-rows { display: grid; gap: 8px; }
+.hmcall-row { padding: 10px 12px; border: 1px solid var(--border-strong); border-left: 6px solid var(--border-strong); border-radius: var(--radius); background: #fff; }
+.hmcall-row.is-ready { border-left-color: var(--brand-blue); background: #f6faff; }
+.hmcall-row.is-error { border-color: #d92d20; background: #fff5f4; }
+.hmcall-row.is-uncertain { border-color: #c98a00; background: #fffaf0; }
+.hmcall-row.is-sent { border-left-color: var(--green-strong); background: #f3fbf6; }
+.hmcall-rowtop { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hmcall-info { flex: 1 1 auto; min-width: 0; }
+.hmcall-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.hmcall-name strong { font-size: 19px; line-height: 1.25; overflow-wrap: anywhere; }
+.hmcall-pallet { flex: 0 0 auto; padding: 2px 10px; border-radius: 999px; background: #10233f; color: #fff; font-size: 16px; font-weight: 800; white-space: nowrap; }
+.hmcall-tag { flex: 0 0 auto; padding: 2px 8px; border-radius: 999px; background: var(--gray-soft); color: #475467; font-size: 14px; font-weight: 800; }
+.hmcall-tag.is-stopped { background: var(--red-soft); color: #9f1d14; }
+.hmcall-tag.is-unstarted { background: var(--amber-soft); color: #7a4300; }
+.hmcall-sub { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; color: #475467; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.hmcall-sub small { color: var(--muted); font-size: 14px; font-weight: 600; }
+.hmcall-qty { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 2px; font-size: 16px; font-weight: 800; }
+.hmcall-qty em { color: var(--muted); font-style: normal; }
+.hmcall-qty i { padding: 1px 8px; border-radius: 999px; background: var(--red-soft); color: #b42318; font-size: 14px; font-style: normal; }
+.hmcall-qty.is-over span, .hmcall-qty.is-over em { color: #b42318; }
+.hmcall-day { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; min-height: 48px; padding: 6px 12px; border: 2px solid var(--border-strong); border-radius: var(--radius); background: #fff; font-size: 16px; font-weight: 800; cursor: pointer; }
+.hmcall-day input { flex: 0 0 24px; width: 24px; height: 24px; margin: 0; accent-color: #c98a00; }
+.hmcall-day.is-on { border-color: #c98a00; background: #fff3d6; color: #6b4700; }
+.hmcall-daytag { flex: 0 0 auto; padding: 4px 10px; border-radius: 999px; background: #fff3d6; color: #6b4700; font-size: 14px; font-weight: 800; white-space: nowrap; }
+.hmcall-entry { display: grid; grid-template-columns: minmax(150px, 1fr) auto minmax(110px, auto); align-items: end; gap: 8px 10px; margin-top: 8px; }
+.hmcall-entry label, .hmcall-defect label { display: grid; gap: 3px; min-width: 0; }
+.hmcall-entry label span, .hmcall-defect label span { color: #475467; font-size: 14px; font-weight: 700; }
+.hmcall-entry input { width: 100%; min-width: 0; min-height: 50px; padding: 4px 10px; border: 2px solid var(--border-strong); border-radius: var(--radius); background: #fff; color: #111; font-size: 24px; font-weight: 800; }
+.hmcall-entry input:disabled { background: var(--surface-soft); color: var(--muted); }
+.hmcall-row.is-ready .hmcall-entry input { border-color: var(--brand-blue); }
+.hmcall-row.is-error .hmcall-entry input { border-color: #d92d20; }
+.hmcall-bad-toggle { min-height: 50px; padding: 6px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; color: #344054; font-size: 16px; font-weight: 800; white-space: nowrap; cursor: pointer; }
+.hmcall-bad-toggle[aria-expanded="true"] { border-color: #b42318; background: var(--red-soft); color: #9f1d14; }
+.hmcall-bad-toggle:disabled { color: var(--subtle); cursor: not-allowed; }
+.hmcall-status { align-self: center; min-width: 0; color: #475467; font-size: 18px; overflow-wrap: anywhere; }
+.hmcall-row.is-ready .hmcall-status { color: #0052cc; font-size: 20px; }
+.hmcall-row.is-sent .hmcall-status { color: var(--green-strong); }
+.hmcall-row.is-error .hmcall-status { color: #b42318; font-size: 16px; }
+.hmcall-row.is-uncertain .hmcall-status { color: #7a4300; font-size: 16px; }
+.hmcall-row.is-error .hmcall-status, .hmcall-row.is-uncertain .hmcall-status, .hmcall-row.is-sent .hmcall-status { grid-column: 1 / -1; }
+.hmcall-defect { display: grid; grid-template-columns: minmax(100px, 160px) minmax(0, 1fr); gap: 10px; margin-top: 8px; }
+.hmcall-error { margin: 8px 0 0; color: #b42318; font-size: 16px; font-weight: 800; overflow-wrap: anywhere; }
+.hmcall-ack { width: 100%; min-height: 50px; margin-top: 8px; padding: 8px 12px; border: 0; border-radius: var(--radius); background: #b45309; color: #fff; font-size: 17px; font-weight: 800; cursor: pointer; }
+.hmcall-plus { display: grid; flex: 0 0 auto; justify-items: end; gap: 2px; }
+.hmcall-plus b { color: #0052cc; font-size: 30px; line-height: 1; }
+.hmcall-plus small { color: #475467; font-size: 14px; font-weight: 700; }
+.hmcall-pick { flex: 0 0 auto; min-width: 108px; min-height: 54px; padding: 8px 14px; border: 0; border-radius: var(--radius); color: #fff; font-size: 18px; font-weight: 800; cursor: pointer; }
+.hmcall-pick.is-start { background: var(--green-strong); }
+.hmcall-pick.is-stop { background: #b42318; }
+.hmcall-pick.is-finish { background: #6f42c1; }
+.hmcall-pick:disabled { border: 1px solid var(--border); background: var(--gray-soft); color: var(--muted); cursor: not-allowed; }
+.hmcall-search { width: 100%; min-height: 48px; margin-bottom: 8px; padding: 6px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; color: #111; font-size: 18px; }
+.hmcall-later { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; font-weight: 700; }
+
+.hmcall-strip { margin: 10px 0; padding: 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; }
+.hmcall-strip > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }
+.hmcall-strip > header strong { font-size: 17px; }
+.hmcall-strip > header small { color: var(--muted); font-size: 14px; }
+.hmcall-chips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 5px; }
+.hmcall-chip { position: relative; display: grid; justify-items: center; gap: 2px; min-width: 0; min-height: 56px; padding: 6px 2px; border: 1px solid #98a2b3; border-radius: var(--radius); background: #fff; color: #0052cc; cursor: pointer; }
+.hmcall-chip b { font-size: 21px; line-height: 1; }
+.hmcall-chip span { font-size: 12px; font-weight: 800; white-space: nowrap; }
+.hmcall-chip.is-empty { border-style: dashed; color: #8a94a6; }
+.hmcall-chip em { position: absolute; top: 2px; right: 5px; color: #d92d20; font-size: 18px; font-style: normal; font-weight: 900; line-height: 1; }
+.hmcall-chip.is-open { border: 3px solid var(--green-strong); }
+.hmcall-chip.is-open::after { content: ""; position: absolute; bottom: -11px; left: 50%; border: 6px solid transparent; border-top-color: var(--green-strong); border-bottom-width: 0; transform: translateX(-50%); }
+.hmcall-strip-panel { display: grid; gap: 8px; margin-top: 14px; }
+.hmcall-strip-row { padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; }
+.hmcall-strip-bar { height: 8px; margin: 6px 0; }
+.hmcall-strip-row.is-over .progress-fill { background: #d92d20; }
+.hmcall-strip-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #475467; font-size: 15px; font-weight: 700; }
+.hmcall-strip-foot em { color: var(--muted); font-size: 14px; font-style: normal; }
+.hmcall-strip-foot button { min-height: 44px; padding: 4px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; color: #344054; font-size: 15px; font-weight: 800; cursor: pointer; }
+/* B03–B07 同時做多張：每張一框；右下角浮動列會擋最後一排按鈕，頁尾留可以捲開的空間 */
+.hmcall-tag.is-running { background: var(--green-soft); color: #0f5f2c; }
+.hmcall-strip-row.is-multi { border-left: 6px solid #98a2b3; }
+.hmcall-strip-row.is-multi:has([data-hmcall-state="running"]) { border-left-color: var(--green-strong); }
+.hmcall-strip-row.is-multi:has([data-hmcall-state="stopped"]) { border-left-color: #b42318; }
+.hmcall-order-main[data-flow-open] { cursor: pointer; }
+.hmcall-route { display: flex; align-items: stretch; gap: 6px; margin-top: 4px; }
+.hmcall-route-step { display: grid; flex: 1 1 0; align-content: start; min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-soft); overflow-wrap: anywhere; }
+.hmcall-route-step.is-now { border: 2px solid var(--brand-blue); background: #eaf2ff; }
+.hmcall-route-step small { color: #475467; font-size: 13px; font-weight: 700; }
+.hmcall-route-step b { font-size: 15px; line-height: 1.3; }
+.hmcall-route-step i { color: #7a4300; font-size: 13px; font-style: normal; }
+.hmcall-route-arrow { align-self: center; color: var(--muted); }
+.hmcall-route.is-empty { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.hmcall-route-hint { display: block; margin-top: 4px; color: #0052cc; font-size: 13px; font-weight: 700; }
+.hmcall-order-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; color: #475467; font-size: 15px; font-weight: 700; }
+.hmcall-order-meta b { color: var(--text); font-size: 16px; }
+.hmcall-order-meta .is-late, .hmcall-order-meta .is-late b { color: #b42318; }
+.hmcall-order-more > summary { padding: 12px 0; color: #0052cc; font-size: 15px; font-weight: 700; cursor: pointer; }
+.hmcall-order-more > * + * { margin-top: 8px; }
+#workOrderGrid.has-hmcall-orders { padding-bottom: 84px; }
+.hmcall-strip-note { margin: 0; color: var(--muted); font-size: 15px; font-weight: 700; }
+.hmcall-idle-toggle { width: 100%; min-height: 44px; padding: 6px 12px; border: 1px dashed #98a2b3; border-radius: var(--radius); background: #fff; color: #475467; font-size: 15px; font-weight: 800; text-align: left; cursor: pointer; }
+.hmcall-idle-toggle::after { content: "▾"; float: right; }
+.hmcall-idle-toggle[aria-expanded="true"]::after { content: "▴"; }
+.hmcall-idle { display: grid; gap: 4px; margin: 0; padding: 0 12px; list-style: none; }
+.hmcall-idle li { display: flex; flex-wrap: wrap; gap: 2px 10px; color: #475467; font-size: 15px; overflow-wrap: anywhere; }
+.hmcall-idle small { color: var(--muted); }
+@media (max-width: 520px) {
+  .machine-tile-actions.is-hmcall { grid-template-columns: 1fr 1.4fr 1fr 1fr; gap: 6px; }
+  .machine-tile-actions.is-hmcall .hmcall-action { font-size: 16px; }
+  .machine-tile-actions.is-hmcall .hmcall-action.is-report { font-size: 20px; }
+  .hmcall-chip { padding: 6px 0; }
+  .hmcall-chip span { font-size: 11px; }
+  .hmcall-overlay { padding: 0; }
+  .hmcall-sheet { max-height: 100vh; max-height: 100dvh; border-radius: 0; }
+  .hmcall-rowtop { flex-wrap: wrap; }
+  .hmcall-info { flex: 1 1 200px; }
+  .hmcall-rowtop:has(.hmcall-day, .hmcall-daytag) .hmcall-info { flex-basis: 100%; }
+  .hmcall-entry { grid-template-columns: minmax(0, 1fr) auto; }
+  .hmcall-status { grid-column: 1 / -1; }
+  .hmcall-status:empty { display: none; }
+  .hmcall-btn { flex-basis: 80px; }
+  .hmcall-btn.is-primary { flex-basis: 200px; font-size: 19px; }
+}
 .report-section .radio-card[hidden] { display: none !important; }
 
 /* 卡片完工是獨立、精簡畫面；表單節點本身沿用，確保仍走同一套 submit / station preview / poll。 */
@@ -13900,6 +14056,8 @@ body.hide-admin-menu .mobile-tabs { grid-auto-flow: column; grid-auto-columns: 1
 .hmc-doing-legend { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 10px; font-size: 11px; color: #475467; }
 .doing-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 8px; }
 .doing-actions button { min-height: 36px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; padding: 5px 10px; font-size: 12px; font-weight: 800; }
+.doing-actions.is-compact button { min-height: 44px; background: #fff; color: #344054; }
+.hmc-pallet-compact-toggle { width: 100%; min-height: 44px; border: 1px dashed #98a2b3; border-radius: 8px; background: #f8fafc; color: #475467; font-weight: 800; }
 .doing-actions button.primary { border-color: #16a34a; background: #16a34a; color: #fff; }
 .doing-actions button:disabled { opacity: 0.55; }
 .doing-picker select, .doing-picker input { min-height: 36px; min-width: 0; border: 1px solid #cbd5e1; border-radius: 8px; padding: 4px 8px; font-size: 13px; }

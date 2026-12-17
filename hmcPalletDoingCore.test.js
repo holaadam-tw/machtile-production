@@ -148,6 +148,22 @@ test("partNoFor agrees with partNoChoices (review MEDIUM: first order outside th
   assert.equal(doing.partNoFor({ partNos: [], orders: [] }), "");
 });
 
+test("compact view keeps ordered or marked workpieces visible and collapses only unmarked no-order workpieces", () => {
+  const items = [
+    { id: "unmarked-no-order", orderCount: 0, doing: null },
+    { id: "ordered-unmarked", orderCount: 1, doing: null },
+    { id: "doing-no-order", orderCount: 0, doing: { state: "noOrder" } },
+    { id: "idle-no-order", orderCount: 0, doing: { state: "idle" } },
+    { id: "doing-ordered", orderCount: 1, doing: { state: "doing" } },
+  ];
+  assert.deepEqual(doing.compactWorkpieces(items), {
+    visible: [items[2], items[4], items[1]],
+    collapsed: [items[0], items[3]],
+  });
+  assert.deepEqual(doing.compactWorkpieces([items[0]]), { visible: [], collapsed: [items[0]] });
+  assert.deepEqual(doing.compactWorkpieces(null), { visible: [], collapsed: [] });
+});
+
 test("conflictPartNo: finds the other active part in the same mold group", () => {
   const rows = doing.parseRead({ machine_code: "B02", pallets: [{ pallet_no: 1, workpieces: [
     { workpiece_key: "a", part_no: "P16", status: "doing", mold_group_code: "M1" },

@@ -68,7 +68,7 @@ test("warning and cloud-only gate apply only to affected machines", () => {
     config: { stickyCardPickMachines: ["B03"] },
     state: { source: "supabase", cardProcessError: "failed", assignedCardOrders: null },
     navigator: { onLine: true },
-    machtileStickyPickEnabled: (code) => code === "B03",
+    machtileStickyPickEnabled: (code) => code === "B03", machtileStickyBindEnabled: (code) => code === "B03",
   };
   vm.runInNewContext(`${declaration("machtileStepListAffectedMachine")}; ${declaration("machtileStepListCloudOnlyBlocked")}; this.affected=machtileStepListAffectedMachine; this.blocked=machtileStepListCloudOnlyBlocked;`, context);
   assert.equal(context.affected("A01"), true);
@@ -90,7 +90,7 @@ test("recovery that finds a changed step keeps the old binding and blocks submit
     selectedOrder: { processId: "p3", stationStep: 3, machine: "A01" },
     machtileSingleStationReportState: { machineCode: "A01", processId: "p3" },
     machtileReportStaleProcessId: "p3", machtileReportStaleUnread: true,
-    machtileStickyPickEnabled: () => false, machtileCardActiveCore: null, machtileStickyReportOpenKey: null,
+    machtileStickyPickEnabled: () => false, machtileStickyBindEnabled: () => false, machtileCardActiveCore: null, machtileStickyReportOpenKey: null,
     document: { getElementById: (id) => id === "completedQty" ? input : null },
     machtileLatheStepOrder: () => rebound,
     machtileUpdateReportStepListWarning: () => {},
@@ -147,7 +147,7 @@ test("recovery: opened step gone from the fresh list blocks even if the old snap
       selectedOrder: { id: "W", processId: "p3", machine },
       state: { assignedCardOrders: assigned, workOrders: orders },
       machtileLatheStepOrder: () => null, machtileOwnCloseApplied: () => ownClose,
-      machtileStickyPickEnabled: (code) => code === "B03", machtileUpdateReportStepListWarning: () => {},
+      machtileStickyPickEnabled: (code) => code === "B03", machtileStickyBindEnabled: (code) => code === "B03", machtileUpdateReportStepListWarning: () => {},
     };
     vm.runInNewContext(`${declaration("machtileStepListAffectedMachine")}; ${declaration("machtileRebindOpenReportAfterProcessRecovery")}; machtileRebindOpenReportAfterProcessRecovery();`, context);
     return context.machtileReportStaleProcessId;
@@ -168,7 +168,7 @@ test("closing the sheet keeps an unconfirmed final report (no new uuid), but sti
     const context = {
       flow: { singleReport: true, phase: "blocked", preview: null, result: kind ? { kind } : null, error: "x", ...flow },
       machtileReportSheetOpenToken: "", machtileSingleStationReportState: { machineCode: "" },
-      machtileStickyPickEnabled: () => true, machtileBatchRow: () => ({}), machtileStationReportFlowBusy: () => false,
+      machtileStickyPickEnabled: () => true, machtileStickyBindEnabled: () => true, machtileBatchRow: () => ({}), machtileStationReportFlowBusy: () => false,
       machtileStationReportResultCard: (row) => ({ kind: row.kind }),
     };
     context.machtileStationReportState = () => context.flow;

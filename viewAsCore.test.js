@@ -7,14 +7,14 @@ const core = require("./viewAsCore.js");
 const BASE = "https://project.supabase.co";
 const OPTIONS = { supabaseUrl: BASE, oauthTokenEndpoint: `${BASE}/auth/v1/oauth/token`, baseHref: "https://app.machtile.com/" };
 const judge = (input, init) => core.classify(core.requestOf(input, init), OPTIONS);
-const APP_READS = ["machine_department_context", "batch_report_progress", "attention_case_snapshot", "cnc_calibration_snapshot", "hmc_runtime_snapshot",
+const APP_READS = ["machine_department_context", "batch_report_progress", "card_step_total_progress", "attention_case_snapshot", "cnc_calibration_snapshot", "hmc_runtime_snapshot",
   "schedule_calendar_snapshot", "schedule_preview", "unified_event_list", "manufacturing_quote_tracking_snapshot", "machtile_held_pool_claims"];
 const VERIFIED_READS = ["takeover_candidates", "hmc_pallet_doing_read", "hmc_pallet_card_read", "machtile_get_machine_capabilities",
   "machtile_get_station_report_guard_config", "machtile_prev_step_block_notices"];
 const ALLOWED = [...APP_READS, ...VERIFIED_READS];
 
 test("白名單剛好是這十六支", () => {
-  assert.equal(new Set(ALLOWED).size, 16);
+  assert.equal(new Set(ALLOWED).size, 17);
   assert.deepEqual([...core.READ_RPCS].sort(), [...ALLOWED].sort());
   for (const name of ALLOWED) assert.deepEqual(judge(`${BASE}/rest/v1/rpc/${name}`, { method: "POST" }), { allow: true, write: false }, name);
 });
@@ -32,7 +32,7 @@ test("白名單與 app.js 的 readOnlyRpc 一致：只多課別身分與六支�
   const found = [...app.matchAll(/const readOnlyRpc = new Set\(\[([^\]]*)\]\)/g)];
   assert.equal(found.length, 1, "app.js 的 readOnlyRpc 應該剛好一份");
   const listed = [...found[0][1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
-  assert.equal(listed.length, 9);
+  assert.equal(listed.length, 10);
   assert.deepEqual([...listed, "machine_department_context", ...VERIFIED_READS].sort(), [...core.READ_RPCS].sort());
 });
 

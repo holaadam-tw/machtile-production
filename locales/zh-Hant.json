@@ -1,4 +1,5 @@
 {
+  "card_step_total_split": "這台 {{machine}}・其他機台 {{other}}",
   "part_number": "料號",
   "report_applied_success": "報工成功：良品 {{good}} 件",
   "report_applied_success_with_defect": "報工成功：良品 {{good}} 件、不良 {{fail}} 件",

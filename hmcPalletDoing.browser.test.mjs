@@ -9,7 +9,7 @@ import path from "node:path";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 let baselineRef;
-try { baselineRef = childProcess.execFileSync("git", ["rev-parse", "--verify", "origin/main^{commit}"], { cwd: root, encoding: "utf8" }).trim(); }
+try { baselineRef = process.env.MACHTILE_FLAG_OFF_BASE || childProcess.execFileSync("git", ["rev-parse", "--verify", "origin/main^{commit}"], { cwd: root, encoding: "utf8" }).trim(); }
 catch { baselineRef = process.env.MACHTILE_FLAG_OFF_BASE; if (!baselineRef) throw new Error("origin/main is unavailable; set MACHTILE_FLAG_OFF_BASE"); }
 const baseFiles = new Map(["index.html", "app.js", "i18n.js", "styles.css"].map((file) => [file, childProcess.execFileSync("git", ["show", `${baselineRef}:${file}`], { cwd: root, maxBuffer: 32 * 1024 * 1024 })]));
 const mod = await import(pathToFileURL(process.env.MACHTILE_PLAYWRIGHT_MODULE || "D:/04_SoftNet/temp-playwright-deps-20261008/node_modules/playwright/index.mjs").href);
@@ -60,16 +60,16 @@ const initialRead = () => ({
   ],
 });
 
-async function open({ base = false, doing = null, machines = '["B01","B02"]', readResponse = initialRead(), setResponse = null, holdLaterReads = false, map = b01Map, setResponses = null } = {}) {
+async function open({ base = false, doing = null, compact = false, viewport = { width: 380, height: 900 }, machines = '["B01","B02"]', readResponse = initialRead(), setResponse = null, holdLaterReads = false, map = b01Map, setResponses = null } = {}) {
   let releaseRead = null;
   const calls = { read: 0, set: [] };
-  const context = await browser.newContext({ serviceWorkers: "block", viewport: { width: 380, height: 900 } });
+  const context = await browser.newContext({ serviceWorkers: "block", viewport });
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.hostname !== "127.0.0.1") return route.abort();
     const relative = url.pathname.replace(/^\//, "") || "index.html";
     if (relative === "config.js") {
-      const flags = doing === null ? "" : `enableHmcPalletDoing:${doing},hmcPalletDoingMachines:${machines},`;
+      const flags = doing === null ? "" : `enableHmcPalletDoing:${doing},hmcPalletDoingCompact:${compact},hmcPalletDoingMachines:${machines},`;
       return route.fulfill({ contentType: mime[".js"], body: `window.MACHTILE_CONFIG={useSupabase:false,disableServiceWorker:true,enableHmcPalletCard:true,enableHmcPalletStrip:true,hmcPalletCardMachines:["B01"],${flags}hmcPalletMap:${JSON.stringify({ B01: map })},supabaseUrl:"http://127.0.0.1:${server.address().port}",supabaseAnonKey:"fake"};` });
     }
     if (url.pathname.endsWith("/rest/v1/rpc/hmc_pallet_doing_read")) { calls.read += 1; if (holdLaterReads && calls.read > 1) await new Promise((resolve) => { releaseRead = resolve; }); return route.fulfill({ contentType: mime[".json"], body: JSON.stringify(readResponse) }); }
@@ -272,6 +272,29 @@ try {
     eq(await one.page.locator("[data-hmc-doing-dialog]").count(), 0, "一種料號：不出選單");
     eq(one.calls.set.length, 1, "一種料號：直接送");
     await one.context.close();
+  }
+
+  // Compact mode: two visual states, one direct toggle, collapsed no-order rows, and responsive screenshots.
+  for (const [width, height, file] of [[390, 844, "L128-compact-390.png"], [800, 1280, "L128-compact-800x1280.png"]]) {
+    const compact = await open({ doing: "true", compact: true, viewport: { width, height } });
+    const compactCard = compact.page.locator('[data-hmc-pallet-strip="B01"]');
+    await compactCard.locator("[data-hmc-doing-legend]").waitFor();
+    const panel = compactCard.locator('[data-hmc-strip-panel="1"]');
+    eq(await panel.locator(".doing-picker, [data-hmc-doing-pick]").count(), 0, "compact has no reason picker or old idle button");
+    eq(await panel.locator(".doing-actions button").count(), 2, "compact shows one toggle per visible workpiece");
+    eq(await panel.locator(".hmc-pallet-compact-toggle").count(), 1, "compact collapses idle/unmarked no-order workpieces");
+    await panel.locator(".hmc-pallet-compact-toggle").click();
+    eq(await panel.locator(".doing-actions button").count(), 3, "compact expands remaining workpieces");
+    await compact.page.evaluate(() => renderWorkOrders());
+    eq(await panel.locator(".doing-actions button").count(), 3, "compact expansion survives refresh render");
+    const active = panel.locator('[data-hmc-doing-key="1:1-1"][data-hmc-doing-compact-idle]');
+    await active.click();
+    await compact.page.waitForTimeout(150);
+    const sent = compact.calls.set.at(-1);
+    ok(sent.status === "idle_reason" && sent.reason_code === "other" && sent.reason_text === "未填原因", "compact idle sends fixed RPC-compatible reason");
+    ok(await compact.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `compact ${width}px has no horizontal overflow`);
+    await compactCard.screenshot({ path: path.join(process.env.MACHTILE_L128_SCREENSHOT_DIR || root, file) });
+    await compact.context.close();
   }
 
   // 6) read failure: strip unaffected, nothing new shown.

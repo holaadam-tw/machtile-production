@@ -1,6 +1,7 @@
 // Copy this file to config.js and fill values for Supabase Cloud.
 // Do not commit real service role keys into frontend code.
 window.MACHTILE_CONFIG = {
+  cardStepTotalEnabled: false,
   sendReportedBaseline: false,
   // 單站智慧報工：停止輸入約 800ms 後先在背景送預覽；不會自動送正式報工。
   reportBackgroundPreviewEnabled: true,
@@ -81,6 +82,7 @@ window.MACHTILE_CONFIG = {
   enableHmcPalletStrip: false,
   hmcPalletCardMachines: ["B01", "B02"],
   enableHmcPalletDoing: false,
+  hmcPalletDoingCompact: false,
   hmcPalletDoingMachines: ["B01", "B02"],
   enableHmcNoOrderMerge: false,
   hmcNoOrderMergeMachines: ["B01", "B02"],
@@ -89,6 +91,8 @@ window.MACHTILE_CONFIG = {
   // 暫停接回（只收雲端 paused 的工序、出「開工／完工」；不開選工單／接手）。空陣列＝跟以前一樣。
   pausedResumeMachines: [],
   stickyCardPickMachines: [],
+  // B01/B02: one page lists every assigned order; blank rows are not submitted.
+  hmcAllOrdersMachines: [],
   finishClaimStartComboMachines: [],
   enableShortCompletion: false,
   enableOverPreviousReasonPrompt: false,
