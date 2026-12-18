@@ -18,6 +18,22 @@ begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '30s';
 
+-- Executable drift gate. Replace the sentinel with the read-only production
+-- md5(pg_get_functiondef(...)) immediately before apply.
+do $drift_gate$
+declare
+  v_expected constant text := 'TODO_FILL_BEFORE_APPLY';
+  v_actual text;
+begin
+  if v_expected = 'TODO_FILL_BEFORE_APPLY' then
+    raise exception 'TAKEOVER_CANDIDATES_EXPECTED_MD5_NOT_FILLED';
+  end if;
+  select md5(pg_get_functiondef('public.takeover_candidates(text)'::regprocedure)) into v_actual;
+  if v_actual is distinct from v_expected then
+    raise exception 'TAKEOVER_CANDIDATES_DEFINITION_DRIFT expected %, actual %', v_expected, v_actual;
+  end if;
+end $drift_gate$;
+
 CREATE OR REPLACE FUNCTION public.takeover_candidates(p_machine_code text)
  RETURNS SETOF public.station_stop_notes
  LANGUAGE plpgsql
@@ -32,7 +48,7 @@ begin
    where m.tenant_id=a.tenant_id and m.machine_code=v_machine and d.is_active
    and (coalesce((public.machine_department_context()->>'all_departments')::boolean,false) or coalesce((public.machine_department_context()->'department_codes')?d.department_code,false))) then raise exception 'NOT_ELIGIBLE'; end if;
  return query select n.* from public.station_stop_notes n where n.tenant_id=a.tenant_id and n.status='stopped'
-  and exists(select 1 from public.station_commands c where c.command_uuid=n.command_uuid and c.status='applied') and
+  and exists(select 1 from public.station_commands c where c.tenant_id=n.tenant_id and c.command_uuid=n.command_uuid and c.status='applied') and
   (n.source_machine=v_machine or (n.allow_takeover and exists(select 1 from public.dispatch_pool_items i
     where i.tenant_id=n.tenant_id and i.work_order_no=n.order_no and i.process_order=n.index_sn
       and (n.part_no is null or i.part_no=n.part_no) and v_machine=any(i.eligible_machine_codes))))
@@ -41,10 +57,14 @@ begin
     where ended.tenant_id=n.tenant_id and ended.command_type='close' and ended.status='applied'
       and ended.applied_at>n.stopped_at
       and ended.expected_order_no=n.order_no and ended.expected_index_sn=n.index_sn
-      and (not exists(select 1 from public.station_commands origin
-            where origin.command_uuid=n.command_uuid and nullif(btrim(origin.expected_simulation_id),'') is not null)
-        or ended.expected_simulation_id=(select origin.expected_simulation_id from public.station_commands origin
-            where origin.command_uuid=n.command_uuid))
+      and nullif(btrim(ended.expected_part_no),'') is not null
+      and nullif(btrim(n.part_no),'') is not null
+      and btrim(ended.expected_part_no)=btrim(n.part_no)
+      and nullif(btrim(ended.expected_simulation_id),'') is not null
+      and ended.expected_simulation_id=(select nullif(btrim(origin.expected_simulation_id),'')
+        from public.station_commands origin
+        where origin.tenant_id=n.tenant_id and origin.command_uuid=n.command_uuid
+          and nullif(btrim(origin.expected_simulation_id),'') is not null)
   )
   order by n.stopped_at;
 end $function$;
@@ -57,7 +77,7 @@ CREATE OR REPLACE FUNCTION public.machtile_finish_takeover_command(p_command_uui
 AS $function$
 declare v_tenant uuid:=machtile_station_commands_private.applier_tenant(); c public.station_commands%rowtype; n public.station_stop_notes%rowtype;
  v_sim text; v_target_id uuid; v_proc_before public.work_order_processes%rowtype; v_proc_after public.work_order_processes%rowtype;
- v_skip text; v_target_mii text; v_rows integer; v_note_before jsonb;
+ v_skip text; v_target_mii text;
 begin
  if auth.uid() is null or v_tenant is null then raise exception 'STATION_COMMAND_APPLIER_REQUIRED'; end if;
  if p_status not in ('applied','rejected') then raise exception 'INVALID_FINISH_STATUS'; end if;
@@ -74,18 +94,6 @@ begin
    reject_message=case when p_status='rejected' then p_reject_message end,legacy_snapshot=p_legacy_snapshot
  where id=c.id returning * into c;
  if not found then raise exception 'COMMAND_UPDATE_FAILED'; end if;
- if c.command_type='takeover' and p_status='rejected' and p_reject_code='REVOKED' then
-   select * into n from public.station_stop_notes where id=c.stop_note_id and tenant_id=c.tenant_id for update;
-   if not found then raise exception 'STOP_NOTE_REQUIRED'; end if;
-   v_note_before:=to_jsonb(n);
-   update public.station_stop_notes set status='revoked',allow_takeover=false,policy_changed_at=now()
-   where id=c.stop_note_id and tenant_id=c.tenant_id and status='stopped';
-   get diagnostics v_rows = row_count;
-   if v_rows<>1 then raise exception 'STOP_NOTE_UPDATE_FAILED'; end if;
-   insert into public.audit_logs(tenant_id,actor_user_id,action,entity_type,entity_id,before_data,after_data)
-   values(c.tenant_id,c.operator_app_user_id,'station_command.takeover_stop_note_revoked','station_stop_note',n.id,
-     v_note_before,jsonb_build_object('status','revoked','allow_takeover',false,'command_uuid',c.command_uuid,'reject_code',p_reject_code));
- end if;
  if p_status='applied' then
    if c.command_type='stop_report' then
      perform machtile_station_commands_private.process_lifecycle_on_command(c.id);
@@ -95,9 +103,6 @@ begin
      update public.station_stop_notes set status=case when c.machine_code=source_machine then 'resumed' else 'taken' end,
        taken_by_machine=c.machine_code,taken_by=c.operator_app_user_id,
        taken_by_name=(select name from public.app_users where id=c.operator_app_user_id),taken_at=now() where id=n.id;
-     get diagnostics v_rows = row_count;
-     if v_rows<>1 then raise exception 'STOP_NOTE_UPDATE_FAILED'; end if;
-
      -- Cross-machine takeover: move the process card, park it (pending), keep the first start time.
      -- Same-machine resume leaves processes untouched.
      if n.id is not null and c.machine_code<>n.source_machine then

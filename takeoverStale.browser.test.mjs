@@ -18,7 +18,7 @@ test("browser shows three localized takeover errors and uses factory text only f
     const output = {};
     for (const language of ["zh-Hant", "vi"]) {
       MachTileI18n.setLanguage(language);
-      output[language] = ["STALE", "REVOKED", "NOT_ALLOWED"].map((code) =>
+      output[language] = ["STALE", "REVOKED", "TAKEOVER_NOT_ALLOWED"].map((code) =>
         MachTileTakeoverCore.resultText({ phase: "rejected", code }, MachTileI18n.t));
     }
     output.known = MachTileTakeoverCore.resultText(
@@ -31,8 +31,8 @@ test("browser shows three localized takeover errors and uses factory text only f
   assert.notEqual(observed.known, "工廠指定訊息");
   assert.equal(observed["zh-Hant"].length, 3);
   assert.equal(observed.vi.length, 3);
-  for (const text of [...observed["zh-Hant"], ...observed.vi]) assert.doesNotMatch(text, /\b(STALE|REVOKED|NOT_ALLOWED)\b/);
-  assert.match(observed["zh-Hant"][2], /不允許/);
+  for (const text of [...observed["zh-Hant"], ...observed.vi]) assert.doesNotMatch(text, /\b(STALE|REVOKED|TAKEOVER_NOT_ALLOWED)\b/);
+  assert.equal(observed["zh-Hant"][2], "這張停工單不允許別台接手");
   assert.match(observed["zh-Hant"][1], /原機台已完工/);
   assert.match(observed.vi[1], /đã hoàn thành/);
 });

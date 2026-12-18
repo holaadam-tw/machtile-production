@@ -119,3 +119,4 @@ begin
 end $function$;
 
 commit;
+-- Rollback only restores function definitions; it does not restore data.
