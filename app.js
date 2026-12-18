@@ -18997,7 +18997,7 @@ async function machtileStationCmdRunSubmission(options) {
 }
 
 function machtileStationCmdAttachRejectMessage(view, row, commandType) {
-  if (commandType !== "takeover" || !row?.reject_message) return;
+  if (!["start", "takeover"].includes(commandType) || !row?.reject_message) return;
   view.rejectMessage = String(row.reject_message).slice(0, 120);
 }
 

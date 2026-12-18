@@ -70,7 +70,7 @@ test("known translation wins and only takeover factory rejection is truncated", 
   const app = fs.readFileSync(require.resolve("./app.js"), "utf8");
   const calls = app.match(/machtileStationCmdAttachRejectMessage\(view,\s*row,\s*(?:commandType|current\.commandType)\);/g) || [];
   assert.equal(calls.length, 3);
-  assert.match(app, /function machtileStationCmdAttachRejectMessage[\s\S]*commandType !== "takeover"[\s\S]*\.slice\(0,\s*120\)/);
+  assert.match(app, /function machtileStationCmdAttachRejectMessage[\s\S]*\["start", "takeover"\]\.includes\(commandType\)[\s\S]*\.slice\(0,\s*120\)/);
   assert.match(app, /resultText\(view,\s*machtileTranslate\)/);
 });
 
