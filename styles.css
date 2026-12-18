@@ -13770,6 +13770,7 @@ body.finish-sheet-mode #reportForm .submit-report::first-line { font-weight: 900
 .station-cmd-confirm.is-stop { background: #b42318; }
 .station-cmd-confirm:disabled { background: var(--gray); cursor: wait; }
 .station-cmd-secondary { flex: 1 1 140px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); }
+.close-short-guard-finish { border-color: var(--red); background: var(--surface); color: var(--red); }
 /* 2026-10-08 owner「按開工時順便填計數器數字」：作業員、今天這道還沒記今日開工時，確認卡多一格必填數量 */
 .station-cmd-daily { display: grid; gap: 6px; margin-top: 12px; padding: 12px; border: 2px solid var(--green-strong); border-radius: var(--radius); background: var(--green-soft); }
 .station-cmd-daily label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 18px; font-weight: 800; }

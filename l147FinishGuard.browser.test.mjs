@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const shots = "D:/04_SoftNet/ops/codex-inbox/20261218-1245-l147-r2/shots";
+const shots = "D:/04_SoftNet/ops/codex-inbox/20261218-1500-l147-red/shots";
 const mime = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json" };
 await mkdir(shots, { recursive: true });
 const server = createServer(async (req, res) => {
@@ -62,6 +62,11 @@ test("有剩量會先跳窗；只停工走 stop，不走 close；確定完工走
   assert.equal(await dialog.locator("h2").innerText(), "這張還有 28 件沒做完");
   assert.match(await dialog.innerText(), /別台不能接手/);
   assert.equal(await dialog.locator('[data-close-short-guard-choice="cancel"]').innerText(), "返回修改數量", "18: real cancel button is restored");
+  const finishStyle = await dialog.locator('[data-close-short-guard-choice="finish"]').evaluate((button) => {
+    const style = getComputedStyle(button);
+    return { color: style.color, borderColor: style.borderColor, backgroundColor: style.backgroundColor };
+  });
+  assert.deepEqual(finishStyle, { color: "rgb(255, 61, 61)", borderColor: "rgb(255, 61, 61)", backgroundColor: "rgb(255, 255, 255)" }, "確定完工 uses the existing red danger color on a white background");
   await first.page.screenshot({ path: path.join(shots, "01-A01-有剩量且允許接手-820.png") });
   await dialog.locator('[data-close-short-guard-choice="stop"]').click();
   assert.deepEqual(await first.page.evaluate(() => window.__l147), { stop: 1, close: 0 });
