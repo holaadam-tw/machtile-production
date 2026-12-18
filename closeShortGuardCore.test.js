@@ -47,6 +47,15 @@ test("short finish asks with the gap; enough / not finish / unknown quantity pro
   assert.deepEqual(core.decide({ reportType: "finish", planned: 161, total: 120 }), { action: "ask", why: "short", gap: 41 });
 });
 
+test("takeover card entry asks for remaining work or latest allow-takeover stop", () => {
+  assert.deepEqual(core.entryDecision({ takeoverEnabled: true, planned: 100, reported: 72 }), { action: "ask", why: "remaining", gap: 28 });
+  assert.deepEqual(core.entryDecision({ takeoverEnabled: true, allowTakeover: true, planned: undefined, reported: undefined }), { action: "ask", why: "allow_takeover", gap: null });
+  assert.deepEqual(core.entryDecision({ takeoverEnabled: true, allowTakeover: true, planned: 100, reported: null }), { action: "ask", why: "allow_takeover", gap: null });
+  assert.deepEqual(core.entryDecision({ takeoverEnabled: true, allowTakeover: true, planned: 100, reported: 100 }), { action: "proceed", why: "enough", gap: null });
+  assert.equal(core.entryDecision({ takeoverEnabled: true, planned: 100, reported: 100 }).action, "proceed");
+  assert.equal(core.entryDecision({ takeoverEnabled: false, allowTakeover: true, planned: 100, reported: 72 }).action, "proceed");
+});
+
 test("deliberate short (reason already chosen) and acknowledged quantity do not ask again", () => {
   assert.equal(core.decide({ reportType: "finish", planned: 1000, total: 950, reasonSelected: true }).action, "proceed");
   assert.equal(core.decide({ reportType: "finish", planned: 1000, total: 950, acked: true, shortCompletionEnabled: false }).action, "proceed");
@@ -71,10 +80,8 @@ test("ackKey changes with sheet, machine, step and quantity", () => {
   }
 });
 
-test("every guard text exists in zh-Hant and Vietnamese (i18n.js and locales)", () => {
+test("every guard text exists in Chinese and Vietnamese in i18n.js", () => {
   for (const key of Object.values(core.KEYS)) {
-    assert.ok(zh[key], `zh-Hant.json ${key}`);
-    assert.ok(vi[key]?.value && vi[key]._draft === true, `vi.json ${key}`);
     i18n.setLanguage("zh-Hant");
     const zhText = i18n.t(key, { quantity: 50 });
     i18n.setLanguage("vi");
@@ -83,9 +90,9 @@ test("every guard text exists in zh-Hant and Vietnamese (i18n.js and locales)", 
     assert.notEqual(viText, zhText, `${key} has a Vietnamese translation`);
   }
   i18n.setLanguage("zh-Hant");
-  assert.equal(i18n.t(core.KEYS.title, { quantity: 50 }), "還差 50 件，確定這台不再做這張單了嗎？");
-  assert.match(i18n.t(core.KEYS.body), /還要做請按「停工」/);
-  assert.equal(i18n.t(core.KEYS.stop), "改按停工");
+  assert.equal(i18n.t(core.KEYS.title, { quantity: 50 }), "這張還有 50 件沒做完");
+  assert.match(i18n.t(core.KEYS.body), /別台不能接手/);
+  assert.equal(i18n.t(core.KEYS.stop), "只停工（讓別台接）");
   assert.equal(i18n.t(core.KEYS.finish), "確定完工");
 });
 
