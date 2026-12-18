@@ -31,7 +31,6 @@ const context = {
     { id: "process-3", done: 0, current: false },
   ] } },
   machtileBatchMachineLabel: () => "A04",
-  machtileHmcNoPalletOrders: () => false,
   escapeHtml: htmlEscape,
   machtileDisplayText: (text) => String(text ?? ""),
   machtileTranslate: (key, params = {}) => i18n.t(key, params),

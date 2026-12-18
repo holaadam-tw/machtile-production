@@ -116,7 +116,6 @@ const testConfig = `window.MACHTILE_CONFIG = {
   enableScheduleContracts: false, enableCalibrationGovernance: false, enableManufacturingQuoteTracking: false,
   useHmcWorklistSupabase: false, oauthEnabled: false, enableJevTriage: false, enableAccountDelete: false,
   enableFaceStatus: false, faceAdminUrl: "", disableServiceWorker: true, hmcFixedStagingEnabled: false,
-  hmcAllOrdersMachines: [],
 };`;
 
 // ---------- fake backend ----------
@@ -265,6 +264,7 @@ console.log("== 手機（Pixel 7）：正式庫 10-02 狀態 ==");
   const be = makeBackend();
   const { context, page, errors } = await newPage(browser, devices["Pixel 7"], be);
   await waitLoaded(page);
+
   console.log("-- 挑最近活動的那張 --");
   ok((await shownOn(page, "B04")).startsWith("XX01202609170004 · CPDF-16本體"), "B04 卡片＝CPDF-16本體（舊 MES 10-02 16:14），不是 4 月的 A37九孔座", await shownOn(page, "B04"));
   ok((await shownOn(page, "B06")).startsWith("XX01202609290017 · CRG-10本體"), "B06 卡片＝CRG-10本體（舊 MES 10-02 16:16），不是 CPDG-10平蓋(小孔)", await shownOn(page, "B06"));
