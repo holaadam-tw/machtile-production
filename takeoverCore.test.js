@@ -169,7 +169,7 @@ test("known takeover rejects have operator-facing text", () => {
   assert.match(core.rejectText("STATION_CLASS_MISMATCH"), /類型不同/);
   assert.equal(core.rejectText("NOT_ELIGIBLE").split(" / ")[0], "這台機台不能接這筆停工單（不在可接機台名單）");
   assert.doesNotMatch(core.rejectText("NOT_ELIGIBLE"), /B 機合併站/);
-  for (const code of ["TARGET_BUSY", "ALREADY_TAKEN", "TAKEOVER_NOT_ALLOWED", "NOT_ELIGIBLE"])
+  for (const code of ["TARGET_BUSY", "ALREADY_TAKEN", "NOT_ALLOWED", "NOT_ELIGIBLE"])
     assert.match(core.rejectText(code), / \/ /, `${code} has Chinese and Vietnamese feedback`);
   assert.equal(core.resultText({ phase: "applied" }), "已接手 / Đã tiếp quản");
 });

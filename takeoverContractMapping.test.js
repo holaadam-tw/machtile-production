@@ -59,7 +59,7 @@ test("takeover survives reload and app submits through the shared result poller"
   assert.equal(restored.A05.commandType, "takeover");
   const app = fs.readFileSync(require.resolve("./app.js"), "utf8");
   assert.match(app, /commandType: "takeover"/);
-  assert.match(app, /record\.commandType === "takeover"[\s\S]*resultText\(view\)/);
+  assert.match(app, /record\.commandType === "takeover"[\s\S]*resultText\(view,\s*machtileTranslate\)/);
 });
 
 test("takeover distinguishes retrying, accepted, and applied messages", () => {

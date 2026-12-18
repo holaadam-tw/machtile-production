@@ -18977,7 +18977,7 @@ async function machtileStationCmdRunSubmission(options) {
   });
   const view = core.statusView(row || { status: "pending" }, commandType, core.ageForHint(record, row?.requested_at, now), machineCode);
   if (commandType === "close" && row?.legacy_snapshot) view.warning = String(row.legacy_snapshot.Warning || row.legacy_snapshot.warning || "");
-  if (commandType === "start" && row?.reject_message) view.rejectMessage = String(row.reject_message);
+  machtileStationCmdAttachRejectMessage(view, row, commandType);
   record.view = view;
   record.lastStatus = String(row?.status || "pending");
   machtileStationCmd.pending[machineCode] = record;
@@ -18994,6 +18994,11 @@ async function machtileStationCmdRunSubmission(options) {
   } finally {
     if (closeKey) machtileStationCmd.submittingClose.delete(closeKey);
   }
+}
+
+function machtileStationCmdAttachRejectMessage(view, row, commandType) {
+  if (!["start", "takeover"].includes(commandType) || !row?.reject_message) return;
+  view.rejectMessage = String(row.reject_message).slice(0, 120);
 }
 
 async function machtileStationCmdSubmit() {
@@ -19132,7 +19137,7 @@ function machtileStationCmdFinish(code, view) {
     }
   }
   if (record.commandType === "takeover" && view?.terminal) {
-    showToast(machtileTakeoverCore?.resultText(view) || view.title);
+    showToast(machtileTakeoverCore?.resultText(view, machtileTranslate) || view.title);
     if (view.phase === "applied") void machtileTakeoverRefreshAfterApplied(code, record.orderNo, record.step);
   }
   if (record.commandType === "close" && record.finishCloseReportCommandUuid) {
@@ -19217,7 +19222,7 @@ async function machtileStationCmdSubscribe(code, record) {
         if (!view.terminal) return;
         if (current.commandType === "close" && row?.legacy_snapshot) view.warning = String(row.legacy_snapshot.Warning || row.legacy_snapshot.warning || "");
         if (current.commandType === "close") { view.prevStepRow = row; view.prevStepTarget = { workOrderNo: current.orderNo, processOrder: current.step }; }
-        if (current.commandType === "start" && row?.reject_message) view.rejectMessage = String(row.reject_message);
+        machtileStationCmdAttachRejectMessage(view, row, current.commandType);
         machtileStationCmdFinish(code, view);
       })
       .subscribe((status) => {
@@ -19252,7 +19257,7 @@ function machtileStationCmdPoll(code) {
         const view = core.statusView(row, current.commandType, core.ageForHint(current, row.requested_at, Date.now()), code);
         if (current.commandType === "close" && row?.legacy_snapshot) view.warning = String(row.legacy_snapshot.Warning || row.legacy_snapshot.warning || "");
         if (current.commandType === "close" && row) { view.prevStepRow = row; view.prevStepTarget = { workOrderNo: current.orderNo, processOrder: current.step }; }
-        if (current.commandType === "start" && row?.reject_message) view.rejectMessage = String(row.reject_message);
+        machtileStationCmdAttachRejectMessage(view, row, current.commandType);
         if (view.terminal) { machtileStationCmdFinish(code, view); return; }
         if (view.late || core.lockReleased(current.startedAt, Date.now())) machtileFinishOverlayRelease(current);
         const changed = !current.view || current.view.title !== view.title || current.view.late !== view.late || wasUnconfirmed;

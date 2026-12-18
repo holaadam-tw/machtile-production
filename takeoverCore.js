@@ -129,21 +129,35 @@
     if (!configured.includes("*")) return configured[0] || "";
     return (Array.isArray(visibleMachineCodes) ? visibleMachineCodes : []).map((value) => text(value).toUpperCase()).find(Boolean) || "";
   }
-  function rejectText(code) {
+  function rejectText(code, translate) {
+    const upper = text(code).toUpperCase();
+    const translationKey = ({ STALE: "takeover_reject_stale", REVOKED: "takeover_reject_revoked",
+      NOT_ALLOWED: "takeover_reject_not_allowed" })[upper];
+    if (translationKey && typeof translate === "function") {
+      const translated = text(translate(translationKey));
+      if (translated && translated !== translationKey) return translated;
+    }
     return ({
       TARGET_BUSY: "目標機台忙碌，請稍後再試 / Máy đích đang bận, vui lòng thử lại sau",
       ALREADY_TAKEN: "此工單已被其他機台接手 / Lệnh này đã được máy khác tiếp quản",
       ALREADY_CLAIMED: "此工單已被其他機台接手 / Lệnh này đã được máy khác tiếp quản",
-      TAKEOVER_NOT_ALLOWED: "生管已收回接手權限 / Điều độ đã thu hồi quyền tiếp quản",
+      STALE: "這筆停工單已失效，請重新整理後選其他工單 / Phiếu dừng máy này đã hết hiệu lực, hãy tải lại và chọn phiếu khác",
+      REVOKED: "原機台已完工，不能再接手 / Máy ban đầu đã hoàn thành, không thể tiếp quản nữa",
+      NOT_ALLOWED: "這張停工單不允許別台接手 / Phiếu dừng máy này không cho phép máy khác tiếp quản",
       TAKEOVER_DISABLED: "工廠未啟用，請用一般停工",
       STATION_CLASS_MISMATCH: "這台與來源機台類型不同，不能接手",
       // vi: _draft
       NOT_ELIGIBLE: "這台機台不能接這筆停工單（不在可接機台名單） / Máy này không thể tiếp nhận lệnh dừng này (không có trong danh sách máy được tiếp nhận)",
-    })[text(code).toUpperCase()] || "";
+    })[upper] || "";
   }
-  function resultText(view) {
+  function resultText(view, translate) {
     if (view?.phase === "applied") return "已接手 / Đã tiếp quản";
-    if (view?.phase === "rejected") return rejectText(view.code) || `接手失敗（${text(view.code) || "UNKNOWN"}） / Tiếp quản thất bại`;
+    if (view?.phase === "rejected") {
+      const known = rejectText(view.code, translate);
+      if (known) return known;
+      const fallback = text(view.rejectMessage).slice(0, 120);
+      return fallback || `接手失敗（${text(view.code) || "UNKNOWN"}） / Tiếp quản thất bại`;
+    }
     return "";
   }
   function stopReportRejectedText(code) {
