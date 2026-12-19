@@ -24,6 +24,7 @@
     Object.freeze({ key: "lathe", title: "車床", codes: Object.freeze(["A01", "A02", "A03", "A04", "A05"]) }),
     Object.freeze({ key: "mill", title: "銑床", codes: Object.freeze(["B01", "B02", "B03", "B04", "B05", "B06", "B07"]), optional: Object.freeze(["B07"]) }),
   ]);
+  const ACTIVE_MACHINE_STATUSES = Object.freeze(["idle", "running", "paused", "maintenance"]);
   const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
   const TILE_KINDS = Object.freeze(["notStarted", "unreported", "overtime"]);
   const TILE_LABEL = Object.freeze({ notStarted: "今日未開工", unreported: "今日未報工", overtime: "未收工（可能加班）" });
@@ -31,6 +32,33 @@
   const SEVERITY = Object.freeze({ unreported: 3, over: 3, overdue: 2, notStarted: 2, overtime: 1 });
 
   const pad2 = (n) => String(n).padStart(2, "0");
+
+  function linesFromCatalog(machineCatalog) {
+    if (!Array.isArray(machineCatalog) || machineCatalog.length === 0) return null;
+    const rows = [];
+    for (const machine of machineCatalog) {
+      if (!machine || typeof machine !== "object") return null;
+      const code = String(machine.machine_code || machine.code || machine.name || "").trim().toUpperCase();
+      const type = String(machine.department_name || machine.department || machine.departmentCode
+        || machine.machine_type || machine.machineType || machine.type || "").trim().toLowerCase();
+      const status = String(machine.status || machine.rawStatus || "").trim().toLowerCase();
+      if (!code || !type || !status) return null;
+      if (!ACTIVE_MACHINE_STATUSES.includes(status)) continue;
+      const key = type.includes("車床") || type.includes("lathe") || type.includes("turning")
+        ? "lathe"
+        : type.includes("銑床") || type.includes("加工中心") || type.includes("mill") || type.includes("machining center")
+          ? "mill" : null;
+      if (!key) continue;
+      const order = Number(machine.display_order ?? machine.displayOrder);
+      rows.push({ code, key, order: Number.isFinite(order) ? order : Number.MAX_SAFE_INTEGER });
+    }
+    const codes = { lathe: [], mill: [] };
+    rows.sort((a, b) => a.order - b.order || a.code.localeCompare(b.code)).forEach((row) => {
+      if (!codes[row.key].includes(row.code)) codes[row.key].push(row.code);
+    });
+    if (!codes.lathe.length && !codes.mill.length) return null;
+    return LINES.map((line) => Object.freeze({ ...line, codes: Object.freeze(codes[line.key]) }));
+  }
 
   function taipeiDate(ms) {
     if (!Number.isFinite(ms)) return null;
@@ -183,10 +211,11 @@
   }
 
   // machinesByCode：Map(代號大寫 → machineCell 的 input)。代號不在 LINES 的機台不上電視。
-  function buildModel({ machinesByCode, summary, todayMap, nowMs } = {}) {
+  function buildModel({ machinesByCode, machineCatalog, summary, todayMap, nowMs } = {}) {
     const now = Number.isFinite(nowMs) ? nowMs : Date.now();
     const byCode = machinesByCode instanceof Map ? machinesByCode : new Map();
-    const lines = LINES.map((line) => ({
+    const catalogLines = linesFromCatalog(machineCatalog);
+    const lines = (catalogLines || LINES).map((line) => ({
       key: line.key,
       title: line.title,
       // optional 機台（B07）雲端還沒建列時整格不出現，避免電視牆多一張空卡。
@@ -198,7 +227,7 @@
   }
 
   return Object.freeze({
-    REFRESH_MS, LINES, TILE_KINDS, TILE_LABEL,
-    clockParts, hhmm, failureText, overdueDays, latestTodayEntry, machineCell, headerTiles, buildModel,
+    REFRESH_MS, LINES, ACTIVE_MACHINE_STATUSES, TILE_KINDS, TILE_LABEL,
+    linesFromCatalog, clockParts, hhmm, failureText, overdueDays, latestTodayEntry, machineCell, headerTiles, buildModel,
   });
 });

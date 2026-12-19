@@ -97,6 +97,8 @@ test("locale files have matching keys and every Vietnamese entry is marked draft
     assert.equal(typeof entry.value, "string");
     assert.ok(entry.value.length > 0);
   });
+  assert.equal(i18n.dictionaries["zh-Hant"].close_short_guard_title_unknown, "這張還沒做完");
+  assert.match(i18n.dictionaries.vi.close_short_guard_title_unknown, /chưa làm xong/);
 });
 
 test("UI fix: preview-offline sentence exists in zh/vi and verdict wording has no engineer words", () => {

@@ -25,6 +25,7 @@
     mill: Object.freeze({ key: "mill", view: "batchMill", title: "銑床報工", machines: Object.freeze(["B03", "B04", "B05", "B06", "B07"]), optional: Object.freeze(["B07"]) }),
   });
   const EXCLUDED_MACHINES = Object.freeze(["B01", "B02"]);
+  const ACTIVE_MACHINE_STATUSES = Object.freeze(["idle", "running", "paused", "maintenance"]);
   // 舊版批次報工送的 report_type（2026-10-01～10-02）。新版改成跟單台同類型（dailyStart／noon／finish），
   // 這個值只留給歷史頁顯示舊資料用。
   const REPORT_TYPE = "batch";
@@ -57,9 +58,39 @@
 
   // availableCodes（選填，Set／陣列）：給了就把「選填機台」（B07）沒有機台列的剔除，整列不出現、也不查詢；
   // 沒給或沒有選填機台時回傳原物件，行為與加 B07 之前完全相同。
-  function groupFor(key, availableCodes) {
+  function catalogGroups(machineCatalog) {
+    if (!Array.isArray(machineCatalog) || machineCatalog.length === 0) return null;
+    const rows = [];
+    for (const machine of machineCatalog) {
+      if (!machine || typeof machine !== "object") return null;
+      const code = normCode(machine.machine_code || machine.code || machine.name);
+      const type = String(machine.department_name || machine.department || machine.departmentCode
+        || machine.machine_type || machine.machineType || machine.type || "").trim().toLowerCase();
+      const status = String(machine.status || machine.rawStatus || "").trim().toLowerCase();
+      if (!code || !type || !status) return null;
+      if (!ACTIVE_MACHINE_STATUSES.includes(status)) continue;
+      const key = type.includes("車床") || type.includes("lathe") || type.includes("turning")
+        ? "lathe"
+        : type.includes("銑床") || type.includes("加工中心") || type.includes("mill") || type.includes("machining center")
+          ? "mill" : null;
+      if (!key || EXCLUDED_MACHINES.includes(code)) continue;
+      const order = Number(machine.display_order ?? machine.displayOrder);
+      rows.push({ code, key, order: Number.isFinite(order) ? order : Number.MAX_SAFE_INTEGER });
+    }
+    const groups = { lathe: [], mill: [] };
+    rows.sort((a, b) => a.order - b.order || a.code.localeCompare(b.code)).forEach((row) => {
+      if (!groups[row.key].includes(row.code)) groups[row.key].push(row.code);
+    });
+    if (!groups.lathe.length && !groups.mill.length) return null;
+    return groups;
+  }
+
+  function groupFor(key, availableCodes, machineCatalog) {
     const group = GROUPS[key] || null;
-    if (!group || !group.optional || availableCodes == null) return group;
+    if (!group) return null;
+    const catalog = catalogGroups(machineCatalog);
+    if (catalog) return Object.freeze({ ...group, machines: Object.freeze(catalog[key]) });
+    if (!group.optional || availableCodes == null) return group;
     const have = new Set([...availableCodes].map((c) => String(c ?? "").trim().toUpperCase()));
     const machines = group.machines.filter((c) => !group.optional.includes(c) || have.has(c));
     return machines.length === group.machines.length ? group : Object.freeze({ ...group, machines: Object.freeze(machines) });
@@ -546,10 +577,10 @@
   }
 
   return {
-    GROUPS, EXCLUDED_MACHINES, REPORT_TYPE, MODES, MODE_ORDER, FINISH_OVERTIME, MAX_QTY_PER_REPORT, STALE_PENDING_MS,
+    GROUPS, EXCLUDED_MACHINES, ACTIVE_MACHINE_STATUSES, REPORT_TYPE, MODES, MODE_ORDER, FINISH_OVERTIME, MAX_QTY_PER_REPORT, STALE_PENDING_MS,
     MAX_MACHINE_SECONDS, parseMachineTime, splitSeconds, machineTimeToSend, buildRemark, buildReportPayload,
     latestMachineTimeByProcess,
-    groupFor, groupForView, machineCodeOf, candidateOrdersForMachine, displayProgress, cardProgress, cardStepTotal,
+    catalogGroups, groupFor, groupForView, machineCodeOf, candidateOrdersForMachine, displayProgress, cardProgress, cardStepTotal,
     resolveStartedAt, counterCalculation, validateRow, rowFingerprint, ensureReportUuid, buildPayload, localDate, summarizeStationCommands, batchCommandChoice,
     operatorChoices, defaultOperatorId, simplifiedRowModel, starterOperatorId, summarizeResults, operatorSelectionLimit, validateOperatorSelection,
   };

@@ -60,6 +60,22 @@ const summaryAt = (hhmm) => today.summarize({ machines: inputs.map((m) => ({ key
 const build = (hhmm) => c.buildModel({ machinesByCode: new Map(inputs.map((m) => [m.code, m])), summary: summaryAt(hhmm), todayMap: est.todayStatusByProcess(reports, at(hhmm)), nowMs: at(hhmm) });
 const cellOf = (model, code) => model.lines.flatMap((l) => l.machines).find((m) => m.code === code);
 
+const legacyModelGolden = JSON.stringify(build("13:30").lines);
+eq("沒給目錄＝固定清單逐字相同", legacyModelGolden, JSON.stringify(c.buildModel({ machinesByCode: new Map(inputs.map((m) => [m.code, m])), summary: summaryAt("13:30"), todayMap: est.todayStatusByProcess(reports, at("13:30")), nowMs: at("13:30") }).lines));
+const catalog = [
+  ...["A01", "A02", "A03", "A04", "A05"].map((machine_code, display_order) => ({ machine_code, machine_type: "車床", status: "idle", display_order })),
+  ...["B01", "B02", "B03", "B04", "B05", "B06", "B08"].map((machine_code, index) => ({ machine_code, machine_type: index < 2 ? "臥式加工中心" : "加工中心", status: "idle", display_order: 10 + index })),
+  { machine_code: "B09", machine_type: "加工中心", status: "offline", display_order: 1 },
+  { machine_code: "Z01", machine_type: "other", status: "idle", display_order: 1 },
+];
+const catalogInputs = new Map(inputs.map((m) => [m.code, m]));
+catalogInputs.set("B08", { code: "B08", found: true, order: null, processIds: [] });
+const catalogModel = c.buildModel({ machinesByCode: catalogInputs, machineCatalog: catalog, nowMs: at("13:30") });
+eq("目錄加入 B08、保留 B01/B02、缺 B07、排除停用與不明類型", catalogModel.lines.map((line) => line.machines.map((m) => m.code)), [["A01", "A02", "A03", "A04", "A05"], ["B01", "B02", "B03", "B04", "B05", "B06", "B08"]]);
+for (const badCatalog of [[], {}, [{ machine_code: "B08", status: "idle" }], [{ machine_code: "B08", machine_type: "加工中心" }]]) {
+  eq("壞目錄 fail-closed", c.buildModel({ machinesByCode: catalogInputs, machineCatalog: badCatalog, nowMs: at("13:30") }).lines.map((line) => line.machines.map((m) => m.code)), [["A01", "A02", "A03", "A04", "A05"], ["B01", "B02", "B03", "B04", "B05", "B06"]]);
+}
+
 const m1330 = build("13:30");
 eq("兩排：車床 5 台、銑床 6 台", m1330.lines.map((l) => [l.title, l.machines.map((m) => m.code)]), [["車床", ["A01", "A02", "A03", "A04", "A05"]], ["銑床", ["B01", "B02", "B03", "B04", "B05", "B06"]]]);
 eq("時鐘", [m1330.clock.time, m1330.clock.date], ["13:30", "10/03"]);

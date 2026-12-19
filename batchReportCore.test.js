@@ -7,6 +7,19 @@ const base = { machineCode: "A04", order, current: "145", baseline: 130, baselin
 
 assert.deepEqual(core.GROUPS.lathe.machines, ["A01", "A02", "A03", "A04", "A05"]);
 assert.deepEqual(core.GROUPS.mill.machines, ["B03", "B04", "B05", "B06", "B07"]);
+const legacyGroupsGolden = JSON.stringify({ lathe: core.groupFor("lathe"), mill: core.groupFor("mill") });
+assert.equal(legacyGroupsGolden, JSON.stringify({ lathe: core.GROUPS.lathe, mill: core.GROUPS.mill }), "no catalog keeps byte-identical legacy groups");
+const catalog = [
+  ...["A01", "A02", "A03", "A04", "A05"].map((machine_code, display_order) => ({ machine_code, machine_type: "車床", status: "idle", display_order })),
+  ...["B01", "B02", "B03", "B04", "B05", "B06", "B08"].map((machine_code, index) => ({ machine_code, machine_type: index < 2 ? "臥式加工中心" : "加工中心", status: "idle", display_order: 10 + index })),
+  { machine_code: "B09", machine_type: "加工中心", status: "offline", display_order: 1 },
+  { machine_code: "Z01", machine_type: "other", status: "idle", display_order: 1 },
+];
+assert.deepEqual(core.groupFor("mill", null, catalog).machines, ["B03", "B04", "B05", "B06", "B08"], "catalog adds B08, omits absent B07, B01/B02, offline and unknown types");
+assert.deepEqual(core.groupFor("lathe", null, catalog).machines, ["A01", "A02", "A03", "A04", "A05"], "catalog order is stable");
+for (const badCatalog of [[], {}, [{ machine_code: "B08", status: "idle" }], [{ machine_code: "B08", machine_type: "加工中心" }]]) {
+  assert.equal(JSON.stringify(core.groupFor("mill", null, badCatalog)), JSON.stringify(core.GROUPS.mill), "invalid catalog fails closed to legacy mill group");
+}
 assert.equal(core.operatorSelectionLimit({ department: "車床課", machineType: "CNC" }), 1);
 assert.equal(core.operatorSelectionLimit({ department: "銑床課", machineType: "車床" }), null, "verified department wins over type fallback");
 assert.equal(core.operatorSelectionLimit({ machine_type: "CNC Lathe" }), 1);

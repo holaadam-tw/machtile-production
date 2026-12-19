@@ -16615,7 +16615,7 @@ function machtileOpenHmcMachineDetail(machineCode) {
 // ============================================================================================
 const machtileStationCmdCore = window.MachTileStationCommandCore || null;
 const machtileTakeoverCore = window.MachTileTakeoverCore || null;
-const machtileTakeover = { availability: "off", policies: [], notices: new Map() };
+const machtileTakeover = { availability: "off", policies: [], notices: new Map(), latestStops: new Map() };
 
 function machtileTakeoverEnabled(code) {
   return Boolean(machtileTakeoverCore?.enabledForMachine(config.enableTakeover === true, config.takeoverMachines, code));
@@ -16628,13 +16628,19 @@ async function machtileLoadTakeoverAvailability() {
   if (!probeMachine) { machtileTakeover.availability = "off"; return; }
   machtileTakeover.availability = "probing";
   try {
-    const [policies, , notices] = await Promise.all([
+    const [policies, , notices, latestStops] = await Promise.all([
       supabaseFetch("stop_reason_policy?select=code,label_zh,label_vi,default_allow,note_required,sort&is_enabled=eq.true&order=sort.asc").catch(() => []),
       supabaseFetch("rpc/takeover_candidates", { method: "POST", body: JSON.stringify({ p_machine_code: probeMachine }) }),
       supabaseFetch(`station_stop_notes?select=order_no,index_sn,source_machine,taken_by_machine,taken_by_name,taken_at,status&source_machine=in.(${(configuredMachines.includes("*") ? visibleMachines : configuredMachines).map(encodeURIComponent).join(",")})&status=eq.taken&order=taken_at.desc`),
+      supabaseFetch(`station_stop_notes?select=order_no,index_sn,source_machine,allow_takeover,stopped_at,status&source_machine=in.(${(configuredMachines.includes("*") ? visibleMachines : configuredMachines).map(encodeURIComponent).join(",")})&status=eq.stopped&order=stopped_at.desc&limit=200`).catch(() => []),
     ]);
     machtileTakeover.policies = machtileTakeoverCore.normalizePolicies(policies);
     machtileTakeover.notices = new Map((Array.isArray(notices) ? notices : []).map((row) => [`${String(row.source_machine).toUpperCase()}|${row.order_no}|${row.index_sn}`, row]));
+    machtileTakeover.latestStops = new Map();
+    (Array.isArray(latestStops) ? latestStops : []).forEach((row) => {
+      const code = String(row?.source_machine || "").trim().toUpperCase();
+      if (code && !machtileTakeover.latestStops.has(code)) machtileTakeover.latestStops.set(code, row);
+    });
     machtileTakeover.availability = "ready";
   } catch (error) {
     machtileTakeover.availability = machtileTakeoverCore.availabilityAfterProbeError(error);
@@ -17369,6 +17375,7 @@ function machtileFinishGoodTotal(order = selectedOrder) {
 // 旗標關（enableCloseShortGuard≠true 或機台不在 closeShortGuardMachines）＝第一行就 return true，行為與以前一模一樣。
 const machtileCloseShortGuardCore = window.MachTileCloseShortGuardCore || null;
 const machtileCloseShortGuardState = { ack: "", open: null, reasonScope: "" };
+let machtileCloseShortGuardEntryPending = null;
 
 function machtileCloseShortGuardEnabled(machineCode) {
   return Boolean(machtileCloseShortGuardCore?.enabledFor(config, machineCode));
@@ -17397,7 +17404,7 @@ function machtileCloseShortGuardReasonSelected(order) {
 }
 
 // 確認卡：回傳 "stop"／"finish"／"cancel"
-function machtileCloseShortGuardAsk(code, gap) {
+function machtileCloseShortGuardAsk(code, gap, { allowTakeover = false } = {}) {
   const keys = machtileCloseShortGuardCore.KEYS;
   machtileCloseShortGuardState.open?.("cancel");
   return new Promise((resolve) => {
@@ -17409,10 +17416,10 @@ function machtileCloseShortGuardAsk(code, gap) {
     holder.setAttribute("aria-modal", "true");
     holder.setAttribute("aria-labelledby", "machtileCloseShortGuardTitle");
     holder.innerHTML = `<section class="station-cmd-panel is-stop close-short-guard-panel">
-        <h2 id="machtileCloseShortGuardTitle" data-close-short-guard-title>${escapeHtml(machtileTranslate(keys.title, { quantity: gap }))}</h2>
+        <h2 id="machtileCloseShortGuardTitle" data-close-short-guard-title>${escapeHtml(machtileTranslate(Number.isFinite(gap) ? keys.title : keys.titleUnknown, { quantity: gap }))}</h2>
         <p class="station-cmd-notice is-warn" data-close-short-guard-body>${escapeHtml(machtileTranslate(keys.body))}</p>
         <div class="station-cmd-actions">
-          <button type="button" class="station-cmd-confirm" data-close-short-guard-choice="stop">${escapeHtml(machtileTranslate(keys.stop))}</button>
+          <button type="button" class="station-cmd-confirm" data-close-short-guard-choice="stop">${escapeHtml(machtileTranslate(allowTakeover ? keys.stop : keys.stopNoTakeover))}</button>
           <button type="button" class="station-cmd-secondary close-short-guard-finish" data-close-short-guard-choice="finish">${escapeHtml(machtileTranslate(keys.finish))}</button>
           <button type="button" class="station-cmd-secondary" data-close-short-guard-choice="cancel">${escapeHtml(machtileTranslate(keys.cancel))}</button>
         </div>
@@ -17432,6 +17439,55 @@ function machtileCloseShortGuardAsk(code, gap) {
     document.body.appendChild(holder);
     holder.querySelector('[data-close-short-guard-choice="stop"]')?.focus();
   });
+}
+
+function machtileCloseShortGuardEntryOrder(button) {
+  const machine = String(button?.dataset.reportMachine || "").trim().toUpperCase();
+  const orderId = button?.dataset.report || "";
+  const processId = button?.dataset.reportProcess || "";
+  return machtileLatheStepOrder(orderId, machine, processId)
+    || [...(state.workOrders || []), ...(state.assignedCardOrders || [])].find((order) => String(order?.processId || "") === String(processId)
+      && String(order?.machine || "").trim().toUpperCase() === machine)
+    || null;
+}
+
+function machtileCloseShortGuardEntryAllowTakeover(code, order) {
+  const row = machtileTakeover.latestStops.get(String(code || "").trim().toUpperCase());
+  return Boolean(row?.allow_takeover === true
+    && String(row.order_no || "") === String(order?.id || "")
+    && Number(row.index_sn) === Number(order?.stationStep));
+}
+
+function machtileCloseShortGuardQuantities(order, { entry = false } = {}) {
+  const planned = Number(order?.total || order?.quantity || 0);
+  if (!entry) return { planned, total: machtileFinishGoodTotal(order).total };
+  const raw = config.cardStepTotalEnabled === true && order?.progressSource?.cardStepTotal?.done != null
+    ? order.progressSource.cardStepTotal.done : order?.done;
+  const total = raw === null || raw === undefined || raw === "" ? undefined : Number(raw);
+  return { planned, total };
+}
+
+async function machtileCloseShortGuardBeforeOpenOnce(button) {
+  const code = String(button?.dataset.reportMachine || "").trim().toUpperCase();
+  if (!machtileCloseShortGuardEnabled(code)) return { action: "proceed" };
+  const order = machtileCloseShortGuardEntryOrder(button);
+  const { planned, total: reported } = machtileCloseShortGuardQuantities(order, { entry: true });
+  const allowTakeover = machtileCloseShortGuardEntryAllowTakeover(code, order);
+  const decision = machtileCloseShortGuardCore?.entryDecision({ takeoverEnabled: machtileTakeoverActive(code),
+    allowTakeover, planned, reported });
+  if (!decision || decision.action !== "ask") return { action: "proceed" };
+  const choice = await machtileCloseShortGuardAsk(code, decision.gap, { allowTakeover });
+  if (choice === "stop") { machtileCloseShortGuardGoStop(code, order ?? undefined); return { action: "stop" }; }
+  if (choice !== "finish") return { action: "cancel" };
+  return { action: "proceed", acknowledged: { code, processId: String(order?.processId || ""), total: reported } };
+}
+
+function machtileCloseShortGuardBeforeOpen(button) {
+  if (machtileCloseShortGuardEntryPending) return machtileCloseShortGuardEntryPending.then(() => ({ action: "busy" }));
+  machtileCloseShortGuardEntryPending = machtileCloseShortGuardBeforeOpenOnce(button)
+    .catch((error) => { console.error("[close-short-guard] entry guard failed open", error); return { action: "proceed" }; })
+    .finally(() => { machtileCloseShortGuardEntryPending = null; });
+  return machtileCloseShortGuardEntryPending;
 }
 
 // 「改按停工」：關掉完工畫面（不送任何完工），走卡片上同一顆「停工」鍵的流程
@@ -17457,7 +17513,7 @@ async function machtileCloseShortGuardCheck(code, order = selectedOrder) {
   if (!machtileCloseShortGuardEnabled(code)) return "proceed";
   const core = machtileCloseShortGuardCore;
   const shortCompletionEnabled = Boolean(machtileShortCompletionEnabled(code));
-  const { planned, total } = machtileFinishGoodTotal(order);
+  const { planned, total } = machtileCloseShortGuardQuantities(order);
   const key = core.ackKey({ token: machtileReportSheetOpenToken, machineCode: code, processId: order?.processId, total });
   const needReason = () => {
     machtileRenderShortCompletion(order);
@@ -18977,7 +19033,7 @@ async function machtileStationCmdRunSubmission(options) {
   });
   const view = core.statusView(row || { status: "pending" }, commandType, core.ageForHint(record, row?.requested_at, now), machineCode);
   if (commandType === "close" && row?.legacy_snapshot) view.warning = String(row.legacy_snapshot.Warning || row.legacy_snapshot.warning || "");
-  if (commandType === "start" && row?.reject_message) view.rejectMessage = String(row.reject_message);
+  machtileStationCmdAttachRejectMessage(view, row, commandType);
   record.view = view;
   record.lastStatus = String(row?.status || "pending");
   machtileStationCmd.pending[machineCode] = record;
@@ -18994,6 +19050,11 @@ async function machtileStationCmdRunSubmission(options) {
   } finally {
     if (closeKey) machtileStationCmd.submittingClose.delete(closeKey);
   }
+}
+
+function machtileStationCmdAttachRejectMessage(view, row, commandType) {
+  if (!["start", "takeover"].includes(commandType) || !row?.reject_message) return;
+  view.rejectMessage = String(row.reject_message).slice(0, 120);
 }
 
 async function machtileStationCmdSubmit() {
@@ -19132,7 +19193,7 @@ function machtileStationCmdFinish(code, view) {
     }
   }
   if (record.commandType === "takeover" && view?.terminal) {
-    showToast(machtileTakeoverCore?.resultText(view) || view.title);
+    showToast(machtileTakeoverCore?.resultText(view, machtileTranslate) || view.title);
     if (view.phase === "applied") void machtileTakeoverRefreshAfterApplied(code, record.orderNo, record.step);
   }
   if (record.commandType === "close" && record.finishCloseReportCommandUuid) {
@@ -19217,7 +19278,7 @@ async function machtileStationCmdSubscribe(code, record) {
         if (!view.terminal) return;
         if (current.commandType === "close" && row?.legacy_snapshot) view.warning = String(row.legacy_snapshot.Warning || row.legacy_snapshot.warning || "");
         if (current.commandType === "close") { view.prevStepRow = row; view.prevStepTarget = { workOrderNo: current.orderNo, processOrder: current.step }; }
-        if (current.commandType === "start" && row?.reject_message) view.rejectMessage = String(row.reject_message);
+        machtileStationCmdAttachRejectMessage(view, row, current.commandType);
         machtileStationCmdFinish(code, view);
       })
       .subscribe((status) => {
@@ -19252,7 +19313,7 @@ function machtileStationCmdPoll(code) {
         const view = core.statusView(row, current.commandType, core.ageForHint(current, row.requested_at, Date.now()), code);
         if (current.commandType === "close" && row?.legacy_snapshot) view.warning = String(row.legacy_snapshot.Warning || row.legacy_snapshot.warning || "");
         if (current.commandType === "close" && row) { view.prevStepRow = row; view.prevStepTarget = { workOrderNo: current.orderNo, processOrder: current.step }; }
-        if (current.commandType === "start" && row?.reject_message) view.rejectMessage = String(row.reject_message);
+        machtileStationCmdAttachRejectMessage(view, row, current.commandType);
         if (view.terminal) { machtileStationCmdFinish(code, view); return; }
         if (view.late || core.lockReleased(current.startedAt, Date.now())) machtileFinishOverlayRelease(current);
         const changed = !current.view || current.view.title !== view.title || current.view.late !== view.late || wasUnconfirmed;
@@ -30010,6 +30071,7 @@ function openFinishReport(orderId, options = {}) {
 }
 
 function closeReport() {
+  machtileCloseShortGuardState.ack = "";
   const closingMachineCode = String(machtileSingleStationReportState.machineCode || "").trim().toUpperCase();
   const closingFlow = closingMachineCode ? machtileStationReportState(machtileBatchRow(closingMachineCode)) : null;
   // claim_next 尚未確認時保留 owner state，讓網路錯誤可保存 pending 並繼續輪詢。
@@ -34789,9 +34851,18 @@ function bindEvents() {
     if (machtileHandleBatchClick(event)) return;
     const finishButton = event.target.closest('.machine-finish-button[data-open-report-type="finish"]');
     if (finishButton) {
-      openFinishReport(finishButton.dataset.report || "", {
-        machine: finishButton.dataset.reportMachine || "",
-        processId: finishButton.dataset.reportProcess || "",
+      void machtileCloseShortGuardBeforeOpen(finishButton).then((outcome) => {
+        if (outcome.action === "proceed") {
+          openFinishReport(finishButton.dataset.report || "", {
+          machine: finishButton.dataset.reportMachine || "",
+          processId: finishButton.dataset.reportProcess || "",
+          });
+          if (outcome.acknowledged && $("#finishSheet")?.classList.contains("is-open")
+            && String(selectedOrder?.processId || "") === outcome.acknowledged.processId) {
+            machtileCloseShortGuardState.ack = machtileCloseShortGuardCore.ackKey({ token: machtileReportSheetOpenToken,
+              machineCode: outcome.acknowledged.code, processId: outcome.acknowledged.processId, total: outcome.acknowledged.total });
+          }
+        }
       });
       return;
     }

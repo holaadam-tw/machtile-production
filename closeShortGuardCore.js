@@ -69,15 +69,30 @@
     return { action: "proceed" };
   }
 
+  function entryDecision({ takeoverEnabled = false, allowTakeover = false, planned, reported } = {}) {
+    if (!takeoverEnabled) return { action: "proceed", why: "not_takeover", gap: null };
+    const plan = Number(planned);
+    const done = Number(reported);
+    const known = planned !== null && planned !== undefined && planned !== ""
+      && reported !== null && reported !== undefined && reported !== ""
+      && Number.isFinite(plan) && plan > 0 && Number.isFinite(done) && done >= 0;
+    const gap = known && done < plan ? plan - done : null;
+    if (known && done >= plan) return { action: "proceed", why: "enough", gap: null };
+    if (allowTakeover || gap !== null) return { action: "ask", why: allowTakeover ? "allow_takeover" : "remaining", gap };
+    return { action: "proceed", why: known ? "enough" : "unknown_qty", gap: null };
+  }
+
   const KEYS = Object.freeze({
     title: "close_short_guard_title",
+    titleUnknown: "close_short_guard_title_unknown",
     body: "close_short_guard_body",
     stop: "close_short_guard_stop",
+    stopNoTakeover: "close_short_guard_stop_no_takeover",
     finish: "close_short_guard_finish",
     cancel: "close_short_guard_cancel",
     needReason: "close_short_guard_need_reason",
     noStop: "close_short_guard_no_stop",
   });
 
-  return Object.freeze({ CHOICES, KEYS, enabledFor, ackKey, decide, afterChoice });
+  return Object.freeze({ CHOICES, KEYS, enabledFor, ackKey, decide, afterChoice, entryDecision });
 });

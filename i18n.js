@@ -118,7 +118,9 @@
       takeover_must_tap: "請親自按是或否", takeover_note: "說明", takeover_confirm_stop: "確認停工", takeover_stop_sent: "停工已送出", takeover_stop_waiting: "已送出，等待工廠確認",
       takeover_new_order: "開工新訂單", takeover_old_order: "接手舊的工單", takeover_new_order_help: "從現有待做池選擇新訂單。", takeover_continue_new: "繼續開工新訂單",
       takeover_step: "第 {{step}} 道", takeover_done_remaining: "已做 {{done}}／剩下 {{remaining}}", takeover_take: "接手", takeover_idle_action: "接手停工單", takeover_none: "目前沒有可接手的停工單",
-      takeover_sending: "傳送中…", takeover_sent: "已送出，等待工廠確認", takeover_send_failed: "送出失敗，請稍後再試", takeover_stop_report_rejected_generic: "這次停工沒有成功，件數沒有送出，請重新整理後再試，仍不行請找生管", yes: "是", no: "否", cancel: "取消", loading: "讀取中…",
+      takeover_sending: "傳送中…", takeover_sent: "已送出，等待工廠確認", takeover_send_failed: "送出失敗，請稍後再試", takeover_stop_report_rejected_generic: "這次停工沒有成功，件數沒有送出，請重新整理後再試，仍不行請找生管",
+      takeover_reject_stale: "這筆停工單已失效，請重新整理後選其他工單", takeover_reject_revoked: "原機台已完工，不能再接手", takeover_reject_takeover_not_allowed: "這張停工單不允許別台接手",
+      yes: "是", no: "否", cancel: "取消", loading: "讀取中…",
       takeover_confirm_message: "從 {{source}} 接手 {{order}} 第 {{step}} 道；{{source}} 已做 {{done}}，{{target}} 接手剩下 {{remaining}}。確定接手？",
       takeover_taken_notice: "{{order}} 已由 {{machine}} 接手（{{who}}、{{time}}）",
       language_label: "語言",
@@ -724,9 +726,11 @@
       short_completion_not_needed: "實做數未少於計畫，不需短交完工。",
       short_completion_reason_invalid: "短交原因或說明不符合規則，未關站。",
       short_completion_warning: "下一道已有人接，數量未調整，請通知生管。",
-      close_short_guard_title: "還差 {{quantity}} 件，確定這台不再做這張單了嗎？",
-      close_short_guard_body: "還要做請按「停工」；按「完工」會關站，平板就找不到這張單了。",
-      close_short_guard_stop: "改按停工",
+      close_short_guard_title: "這張還有 {{quantity}} 件沒做完",
+      close_short_guard_title_unknown: "這張還沒做完",
+      close_short_guard_body: "按完工＝這台這一道結束，別台不能接手。要讓別台接著做，請按「只停工」。",
+      close_short_guard_stop: "只停工（讓別台接）",
+      close_short_guard_stop_no_takeover: "只停工",
       close_short_guard_finish: "確定完工",
       close_short_guard_cancel: "返回修改數量",
       close_short_guard_need_reason: "數量少於工單量：請選短交原因後再送出。",
@@ -1624,7 +1628,9 @@
       takeover_must_tap: "Vui lòng tự chọn Có hoặc Không", takeover_note: "Ghi chú", takeover_confirm_stop: "Xác nhận dừng", takeover_stop_sent: "Đã gửi lệnh dừng", takeover_stop_waiting: "Đã gửi, đang chờ nhà máy xác nhận",
       takeover_new_order: "Mở đơn hàng mới", takeover_old_order: "Tiếp nhận lệnh cũ", takeover_new_order_help: "Chọn đơn hàng mới trong danh sách chờ.", takeover_continue_new: "Tiếp tục mở đơn mới",
       takeover_step: "Công đoạn {{step}}", takeover_done_remaining: "Đã làm {{done}}／còn {{remaining}}", takeover_take: "Tiếp nhận", takeover_idle_action: "Tiếp nhận lệnh đã dừng", takeover_none: "Hiện không có lệnh đã dừng có thể tiếp nhận", /* _draft */
-      takeover_sending: "Đang gửi…", takeover_sent: "Đã gửi, đang chờ nhà máy xác nhận", takeover_send_failed: "Gửi thất bại, vui lòng thử lại", takeover_stop_report_rejected_generic: "Dừng máy chưa thành công, số lượng chưa được gửi. Vui lòng tải lại rồi thử lại; nếu vẫn lỗi hãy báo bộ phận kế hoạch", /* _draft */ yes: "Có", no: "Không", cancel: "Hủy", loading: "Đang tải…",
+      takeover_sending: "Đang gửi…", takeover_sent: "Đã gửi, đang chờ nhà máy xác nhận", takeover_send_failed: "Gửi thất bại, vui lòng thử lại", takeover_stop_report_rejected_generic: "Dừng máy chưa thành công, số lượng chưa được gửi. Vui lòng tải lại rồi thử lại; nếu vẫn lỗi hãy báo bộ phận kế hoạch", /* _draft */
+      takeover_reject_stale: "Phiếu dừng máy này đã hết hiệu lực. Hãy tải lại và chọn phiếu khác", takeover_reject_revoked: "Máy ban đầu đã hoàn thành, không thể tiếp quản nữa", takeover_reject_takeover_not_allowed: "Phiếu dừng máy này không cho phép máy khác tiếp quản", /* _draft */
+      yes: "Có", no: "Không", cancel: "Hủy", loading: "Đang tải…",
       takeover_confirm_message: "Tiếp nhận {{order}}, công đoạn {{step}} từ {{source}}; {{source}} đã làm {{done}}, {{target}} tiếp tục {{remaining}} còn lại. Xác nhận tiếp nhận?",
       takeover_taken_notice: "{{order}} đã được {{machine}} tiếp nhận ({{who}}, {{time}})",
       language_label: "Ngôn ngữ",
@@ -2230,9 +2236,11 @@
       short_completion_not_needed: "Số thực tế không ít hơn kế hoạch; không cần giao thiếu.", // _draft
       short_completion_reason_invalid: "Lý do hoặc mô tả giao thiếu không hợp lệ; công đoạn chưa đóng.", // _draft
       short_completion_warning: "Công đoạn tiếp theo đã được nhận; số lượng chưa điều chỉnh. Vui lòng báo kế hoạch sản xuất.", // _draft
-      close_short_guard_title: "Còn thiếu {{quantity}} sản phẩm. Chắc chắn máy này không làm tiếp lệnh này nữa?", // _draft
-      close_short_guard_body: "Nếu còn làm tiếp, hãy bấm “Dừng máy”; bấm “Hoàn tất” sẽ đóng công đoạn và máy tính bảng sẽ không thấy lệnh này nữa.", // _draft
-      close_short_guard_stop: "Đổi sang Dừng máy", // _draft
+      close_short_guard_title: "Lệnh này còn {{quantity}} sản phẩm chưa làm xong", // _draft
+      close_short_guard_title_unknown: "Lệnh này vẫn chưa làm xong", // _draft
+      close_short_guard_body: "Bấm Hoàn tất = kết thúc công đoạn này trên máy này; máy khác không thể tiếp quản. Muốn máy khác làm tiếp, hãy bấm “Chỉ dừng máy”.", // _draft
+      close_short_guard_stop: "Chỉ dừng máy (để máy khác tiếp quản)", // _draft
+      close_short_guard_stop_no_takeover: "Chỉ dừng máy", // _draft
       close_short_guard_finish: "Xác nhận hoàn tất", // _draft
       close_short_guard_cancel: "Quay lại sửa số lượng", // _draft
       close_short_guard_need_reason: "Số lượng ít hơn lệnh sản xuất: vui lòng chọn lý do giao thiếu rồi gửi lại.", // _draft
