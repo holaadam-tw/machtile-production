@@ -759,6 +759,7 @@ console.log("== L-113：A01 同一張工單改設到第 5 道（真資料時間�
       });
       await p.evaluate(([code, pid]) => openFinishReport("XX01202609020009", { machine: code, processId: pid }), [machine, P5]);
       await p.waitForFunction(() => machtileSingleStationReportActive() && reportTotalState.status === "ready", null, { timeout: 8000 });
+      await p.waitForFunction((pid) => machtileBatchState.stationReportIdentityByProcess.has(pid), P5, { timeout: 8000 });
       const reload = () => p.evaluate(async () => { await loadFromSupabase(); deriveMachines(); renderAll(); });
       const finish = async () => {
         await p.evaluate(() => {
