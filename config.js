@@ -135,7 +135,13 @@ window.MACHTILE_CONFIG = {
   pausedResumeMachines: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 手動選的工單（或剛按暫停的那張）重新整理、換人登入後都留在同一張；那張不在了就請人重選，不自動換成別張。A 機不列＝行為不變。
   stickyCardPickMachines: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"],
-  // 全部掛單畫面（L-138，owner 2026-12-17）：一台同時掛多張時每張都列出、各自開工／停工／報工。B03–B07 12/17 起；B01/B02（六塊盤，L-136）開放包 2026-12-20 準備、開放日 owner 定。
+  // 全部掛單畫面（L-138，owner 2026-12-17）：一台同時掛多張時每張都列出、各自開工／停工／報工。B03–B07 12/17 起。
+  // B01/B02（六塊盤，L-136）：開放日 owner 定（最快 2026-12-23）；開放日當天才部署（這包一部署就生效，沒有日期閘門）。
+  // B01/B02 走交換盤卡片（hmcPalletMap）＋整台報工頁，不出 [data-hmcall-orders] 列表（app.js machtileHmcNoPalletOrders）。
+  // sticky 讓位：全部掛單機台 machtileStickyPickEnabled 一律 false（app.js「function machtileStickyPickEnabled」第一行）。
+  // ⚠️ 回滾 B01/B02：九份名單一起拿掉 B01、B02——stationCommand、finishClose、shortCompletion、closeShortGuard、standardFinishFlow、
+  //    pausedResume、stickyCardPick、hmcAllOrders、stationReport（fieldReportBlockedMachines 留著）。只拿掉 hmcAllOrders 會讓六塊盤掉進
+  //    「先選現在做哪張」的單張流程（12/16 f72dda0 紅框），prevStepNotifyCore.test.js 會擋。
   hmcAllOrdersMachines: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   inspectionLinkBaseUrl: "https://holaadam-tw.github.io/I-Reporter/",
   // Stage-2 智慧報工獨立開關；預設關，關時批次報工沿用既有流程且不讀雲端防呆設定。
@@ -150,7 +156,7 @@ window.MACHTILE_CONFIG = {
   ownMachineBaselineGuardMachines: ["B07"],
   stationReportMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 這些機台的「報工／完工」不准走舊路 field_report_upsert（只進雲端、不進舊 MES）。APP 名單或工廠開關任一邊拿掉時也照擋。
-  // B01／B02 2026-12-21 起開放（報工＋完工關站五份名單一起加；工廠與雲端名單要先開）。這一行是防護、不要拿掉。A 機不列＝行為不變。
+  // B01／B02 開放日 owner 定（最快 2026-12-23）；開放日當天才部署。開放＝上面九份名單一起加（工廠與雲端名單 2026-12-20 唯讀查已開）。這一行是防護、不要拿掉。A 機不列＝行為不變。
   fieldReportBlockedMachines: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 組裝站平板報工（owner 2026-10-31）：依客戶開。旗標仍關；開的時候只有這些租戶（大正正式）看得到。
   assemblyReportEnabled: true,
