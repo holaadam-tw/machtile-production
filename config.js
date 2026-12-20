@@ -81,7 +81,7 @@ window.MACHTILE_CONFIG = {
   // 機台卡片「開工／停工」回寫舊 MES（2026-10-07 第 1 階段）。機台代號陣列，例 ["A04"]；["*"]＝全部。
   // 空＝全部機台關。開之前要先有：machtile-mini-mes 的 station_commands migration 已套正式庫、
   // 工廠套用端（Factory 背景服務）已部署且開關打開。表或 RPC 不存在時按鈕會自動藏起來。
-  stationCommandMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
+  stationCommandMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // station_commands Realtime publication 尚未在正式庫啟用；開啟後仍保留輪詢備援。
   enableStationCommandRealtime: false,
   // 派工池接單：全部車床 A01–A05＋全部加工中心 B01–B07（2026-10-14 owner「池開加工中心」）。
@@ -97,17 +97,17 @@ window.MACHTILE_CONFIG = {
   enableFinishClose: true,
   // 關站送出後擋住全畫面，避免等待 Factory 時再按完工或停工。
   enableFinishOverlay: true,
-  finishCloseMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
+  finishCloseMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 短交完工：cloud 與 Factory 皆驗證；預設關，僅明列機台可顯示與送出。
   enableShortCompletion: true,
-  shortCompletionMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07", "F01", "G01"],
+  shortCompletionMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07", "F01", "G01"],
   // 完工防呆（owner 2026-12-02「完工防呆照建議」；closeShortGuardCore.js）：按完工送出時實做＜工單量 →
   // 先問「還差 N 件，確定這台不再做這張單了嗎？還要做請按停工」（改按停工／確定完工）。預設關；關＝零差異。
   enableCloseShortGuard: true,
-  closeShortGuardMachines: ["A05", "B03", "B04", "B05", "B06", "B07"],
+  closeShortGuardMachines: ["A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 標準完工下一步流程：預設關；待 cloud + Factory flags 都驗證後另行開啟。
   enableStandardFinishFlow: true,
-  standardFinishFlowMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
+  standardFinishFlowMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 完工後「接並開工」一顆鈕：owner 2026-10-26 拍板拿掉（選工單≠開工），改兩下：先接、再按開工。
   enableFinishClaimStartCombo: false,
   finishClaimStartComboMachines: [],
@@ -132,11 +132,11 @@ window.MACHTILE_CONFIG = {
   overtimeStartCardEnabled: false,
   pickStartFlowMachines: ["A01", "A02", "A03", "A04", "A05"],
   // 暫停接回（只收雲端 paused 的工序、出「開工／完工」；不開選工單／接手）。空陣列＝跟以前一樣。
-  pausedResumeMachines: ["B03", "B04", "B05", "B06", "B07"],
+  pausedResumeMachines: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 手動選的工單（或剛按暫停的那張）重新整理、換人登入後都留在同一張；那張不在了就請人重選，不自動換成別張。A 機不列＝行為不變。
-  stickyCardPickMachines: ["B03", "B04", "B05", "B06", "B07"],
-  // 全部掛單畫面（L-138，owner 2026-12-17）：一台同時掛多張時每張都列出、各自開工／停工／報工。只開 B03–B07；B01/B02 留舊 MES。
-  hmcAllOrdersMachines: ["B03", "B04", "B05", "B06", "B07"],
+  stickyCardPickMachines: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"],
+  // 全部掛單畫面（L-138，owner 2026-12-17）：一台同時掛多張時每張都列出、各自開工／停工／報工。B03–B07 12/17 起；B01/B02（六塊盤，L-136）開放包 2026-12-20 準備、開放日 owner 定。
+  hmcAllOrdersMachines: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   inspectionLinkBaseUrl: "https://holaadam-tw.github.io/I-Reporter/",
   // Stage-2 智慧報工獨立開關；預設關，關時批次報工沿用既有流程且不讀雲端防呆設定。
   enableStationReport: true,
@@ -148,7 +148,7 @@ window.MACHTILE_CONFIG = {
   // 換機台接手防呆（B04 已報 108、B07 新機台從 0 接著做）：這些機台「本台還沒有自己的已報列」時，若同道別台已有已報就擋下說明、不猜基準。
   // 只列新接手機台；A/B 其他機台留空＝行為完全不變。
   ownMachineBaselineGuardMachines: ["B07"],
-  stationReportMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
+  stationReportMachines: ["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"],
   // 這些機台的「報工／完工」不准走舊路 field_report_upsert（只進雲端、不進舊 MES）。APP 名單或工廠開關任一邊拿掉時也照擋。
   // B01／B02 2026-12-21 起開放（報工＋完工關站五份名單一起加；工廠與雲端名單要先開）。這一行是防護、不要拿掉。A 機不列＝行為不變。
   fieldReportBlockedMachines: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"],
