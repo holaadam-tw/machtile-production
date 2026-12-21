@@ -685,21 +685,25 @@ function machtileDataRefreshTvMode() {
 //   • 換道次（已開工 machtileSwitchStarted／數量一起搬 machtileSwitchMove）與退回接單（machtileReturnClaim）等結果；
 //     各自的 Locks() 本來就是按鈕鎖的同一套（旗標關＝false、解鎖後不算）。
 //   • 待做池接單／退回送出中（dispatchPoolState.claimBusy）；抽屜開著本身已是 role="dialog"（machtileVisibleDialogOpen 涵蓋）。
-function machtileDataRefreshCommandsBusy() {
+// L-156：ignoreCommandsFor（機台代號陣列／Set，可省略）內的機台，略過它自己的 station pending、一鍵開工、換道次、退回接單旗標；
+// 其他機台的 pending、submittingClose、claimBusy 照擋。
+function machtileDataRefreshCommandsBusy(ignoreCommandsFor = null) {
   const cmdCore = machtileStationCmdCore;
   const now = Date.now();
-  const stationPendingBusy = Object.values(machtileStationCmd?.pending || {}).some((record) => {
-    if (!record) return false;
+  const ignored = new Set((ignoreCommandsFor ? [...ignoreCommandsFor] : []).map((code) => String(code || "").trim().toUpperCase()).filter(Boolean));
+  const notIgnored = (code) => !ignored.has(String(code || "").trim().toUpperCase());
+  const stationPendingBusy = Object.entries(machtileStationCmd?.pending || {}).some(([code, record]) => {
+    if (!record || !notIgnored(code)) return false;
     const unlocked = cmdCore?.lockReleased?.(record.startedAt, now) === true
       && cmdCore?.releasedNote?.(String(record.lastStatus || ""))?.unlock === true;
     return !unlocked;
   });
   if (stationPendingBusy) return true;
   if ((machtileStationCmd?.submittingClose?.size || 0) > 0) return true;
-  if (Object.keys(machtileInstantStartPending || {}).length > 0) return true;
-  if (Object.keys(machtileSwitchStarted?.pending || {}).some((code) => machtileSwitchStartedLocks(code))) return true;
-  if (Object.keys(machtileSwitchMove?.pending || {}).some((code) => machtileSwitchMoveLocks(code))) return true;
-  if (Object.keys(machtileReturnClaim?.pending || {}).some((code) => machtileReturnClaimLocks(code))) return true;
+  if (Object.keys(machtileInstantStartPending || {}).filter(notIgnored).length > 0) return true;
+  if (Object.keys(machtileSwitchStarted?.pending || {}).filter(notIgnored).some((code) => machtileSwitchStartedLocks(code))) return true;
+  if (Object.keys(machtileSwitchMove?.pending || {}).filter(notIgnored).some((code) => machtileSwitchMoveLocks(code))) return true;
+  if (Object.keys(machtileReturnClaim?.pending || {}).filter(notIgnored).some((code) => machtileReturnClaimLocks(code))) return true;
   if (String(machtileDispatchPoolState?.claimBusy || "") !== "") return true;
   return false;
 }
@@ -707,12 +711,12 @@ function machtileDataRefreshCommandsBusy() {
 // 資料更新專用的 busy（MED-1，2026-12-04 第三輪）：machtileAppIsBusy（與主線一字不差）＋上面這些
 // 「等工廠回應」狀態。自動更新／手動「重新整理」鈕／輕量更新用這個判斷；新版本提示／更新鈕／TV 自動重載
 // 的閘門 machtileAppIsBusy 不含這些——旗標全關時行為與主線完全一樣（pending 指令不會延後新版本提示）。
-function machtileDataRefreshBusy({ allowOpenReport = false } = {}) {
+function machtileDataRefreshBusy({ allowOpenReport = false, ignoreCommandsFor = null } = {}) {
   const openReportMayRefresh = allowOpenReport
     && document.getElementById("reportSheet")?.classList.contains("is-open")
     && machtileStickyBindEnabled(selectedOrder?.machine);
   if (!openReportMayRefresh) {
-    return machtileAppIsBusy() || machtileDataRefreshCommandsBusy();
+    return machtileAppIsBusy() || machtileDataRefreshCommandsBusy(ignoreCommandsFor);
   }
   const otherDialogOpen = Array.from(document.querySelectorAll('[role="dialog"]')).some((dialog) => (
     !dialog.closest("#reportSheet") && !dialog.closest("[hidden]") && dialog.getClientRects().length > 0
@@ -874,7 +878,7 @@ function machtileCarryDeferredCardFields(previousOrders, nextOrders) {
 // 全部先讀到暫存（stage），成功才換進 state、只重畫卡片牆（renderStats／renderFilters／renderWorkOrders）。
 // 失敗＝靜默捨棄：不清畫面、不動 state（特別是不走 machtileLoadMachineMasters strict 失敗會清空 workOrders 的分支）。
 // 結果回來時若使用者開始操作（machtileDataRefreshBusy 變 true）或中途有人跑了整包載入（generation 變了）→ 這次結果不套用。
-async function machtileLightRefreshCards({ automatic = false } = {}) {
+async function machtileLightRefreshCards({ automatic = false, ignoreCommandsFor = null } = {}) {
   if (config.enableDataRefreshControls !== true) return false;
   if (state.source !== "supabase" || machtileDataRefresh.lightInFlight) return false;
   // HIGH-1(b)（第三輪）：整包載入（含開機）的次要工作還沒收尾（machtileDeferredLoadsSettled）時不跑輕量更新——
@@ -910,7 +914,7 @@ async function machtileLightRefreshCards({ automatic = false } = {}) {
         // 只隱藏「退回／換道次」，不應讓整輪卡片更新失敗。
         if (stage.poolStatusFailed) throw new Error("light refresh: dispatch pool status read failed");
       }
-      if (machtileDataRefreshBusy({ allowOpenReport: automatic }) || generation !== machtileDeferredLoadGeneration || machtileDeferredLoadsSettled !== true) return false;
+      if (machtileDataRefreshBusy({ allowOpenReport: automatic, ignoreCommandsFor }) || generation !== machtileDeferredLoadGeneration || machtileDeferredLoadsSettled !== true) return false;
       // HIGH-1(a)：換 state 前，把舊物件上由次要工作補的欄位搬到新物件（同一道工序才算同一張卡；欄位清單見上）。
       const previousWorkOrders = state.workOrders;
       const previousAssignedCardOrders = state.assignedCardOrders;
@@ -942,7 +946,7 @@ async function machtileLightRefreshCards({ automatic = false } = {}) {
       const progressApplied = await machtileLoadCardLegacyProgress(generation);
       if (progressApplied === false || generation !== machtileDeferredLoadGeneration) return true;   // 主資料已換新；重畫留給進行中的整包載入
       await machtileRefreshStickyStationStarts();
-      if (machtileDataRefreshBusy({ allowOpenReport: automatic })) return true;   // LOW-2：最後重畫前再查一次 busy——state 已換新，畫面留給下一次（被擋＝短重試）
+      if (machtileDataRefreshBusy({ allowOpenReport: automatic, ignoreCommandsFor })) return true;   // LOW-2：最後重畫前再查一次 busy——state 已換新，畫面留給下一次（被擋＝短重試）
       deriveMachines();
       renderStats();
       renderFilters();
@@ -1018,6 +1022,8 @@ function machtileStartDataRefreshControls() {
   if (config.enableDataRefreshControls !== true) return;   // 旗標關＝零 DOM、零計時器、零新請求
   if (machtileDataRefresh.started) return;
   machtileDataRefresh.started = true;
+  // L-156：池列 gone／開工 applied 後立刻輕量重讀；只略過「那幾台」自己的指令旗標（見 machtileDataRefreshCommandsBusy）
+  machtileSetAssignedReloadHandler(async (reason, codes) => machtileLightRefreshCards({ automatic: true, ignoreCommandsFor: codes }));
   machtileDataRefreshEnsureTopbarUi();
   machtileDataRefreshRenderStamp();
   machtileDataRefreshScheduleAuto();
@@ -17026,9 +17032,46 @@ let machtilePendingClaimPollTimer = null;
 let machtilePendingClaimPollStartedAt = 0;
 const MACHTILE_PENDING_CLAIM_POLL_MS = 5 * 1000;
 const MACHTILE_PENDING_CLAIM_MAX_MS = 3 * 60 * 1000;
+// L-156：仍 pending 滿 60 秒就顯示「請按重新整理或找生管」（不解鎖按鈕；解鎖仍是 3 分鐘 MAX 的 stale）
+const MACHTILE_PENDING_CLAIM_SLOW_MS = 60 * 1000;
+// L-156：池列變 gone／開工指令 applied 後要「立刻輕量重讀已派工單」的掛鉤。
+// handler 由 machtileStartDataRefreshControls 接上（machtileLightRefreshCards）；fn(reason, machineCodes) 成功套用回 true，被擋（整包載入中、busy 等）回 false。
+// 閘門：machtileAppIsBusy()（對話框／輸入中，不繞過）在這裡先擋；handler 內再以 ignoreCommandsFor 只略過「這些機台」自己的指令旗標，其他機台的 pending／claimBusy 照擋。
+// 被擋＝3 秒後再試、最多 4 次（0／3／6／9 秒，約 10 秒內），之後放棄，等一般自動更新。
+let machtileAssignedReloadHandler = null;
+let machtileAssignedReloadRunning = false;
+let machtileAssignedReloadTimer = null;
+const machtileAssignedReloadWanted = new Set();
+const MACHTILE_ASSIGNED_RELOAD_RETRY_MS = 3 * 1000;
+const MACHTILE_ASSIGNED_RELOAD_MAX_TRIES = 4;
+function machtileSetAssignedReloadHandler(fn) { machtileAssignedReloadHandler = typeof fn === "function" ? fn : null; }
+function machtileRequestAssignedReload(reason, code = "") {
+  const key = String(code || "").trim().toUpperCase();
+  if (key) machtileAssignedReloadWanted.add(key);
+  if (machtileAssignedReloadRunning || machtileAssignedReloadTimer) return;
+  void machtileRunAssignedReload(reason, 0);
+}
+async function machtileRunAssignedReload(reason, attempt) {
+  machtileAssignedReloadTimer = null;
+  if (typeof machtileAssignedReloadHandler !== "function") {
+    console.warn("L-156 assigned reload handler not wired; card refreshes on next regular load", reason);
+    machtileAssignedReloadWanted.clear();
+    return;
+  }
+  machtileAssignedReloadRunning = true;
+  const codes = [...machtileAssignedReloadWanted];
+  let accepted = false;
+  // 使用者主動的忙碌狀態（對話框、輸入中）照舊擋，不繞過
+  try { accepted = !machtileAppIsBusy() && (await machtileAssignedReloadHandler(reason, codes)) === true; } catch (error) { console.warn("L-156 assigned reload failed", error); }
+  machtileAssignedReloadRunning = false;
+  if (accepted) codes.forEach(code => machtileAssignedReloadWanted.delete(code));
+  else if (attempt + 1 >= MACHTILE_ASSIGNED_RELOAD_MAX_TRIES) { machtileAssignedReloadWanted.clear(); return; }
+  if (!accepted) machtileAssignedReloadTimer = setTimeout(() => { void machtileRunAssignedReload(reason, attempt + 1); }, MACHTILE_ASSIGNED_RELOAD_RETRY_MS);
+  else if (machtileAssignedReloadWanted.size) void machtileRunAssignedReload(reason, 0);
+}
 function machtilePendingClaimKey(code, order) { return `${String(code || "").trim().toUpperCase()}|${String(order?.dispatchPoolSourceKey || "")}`; }
 function machtilePoolClaimContext(code, order) {
-  if (!order) return { pending: false, recent: false, stale: false };
+  if (!order) return { pending: false, recent: false, stale: false, slow: false };
   const key = String(code || "").trim().toUpperCase();
   const claimKey = machtilePendingClaimKey(code, order);
   const rawPending = Boolean(order.dispatchPoolSourceKey) && order.dispatchPoolStatus === "claimed"
@@ -17040,13 +17083,18 @@ function machtilePoolClaimContext(code, order) {
   const pendingAge = rawPending ? Date.now() - Number(machtilePendingClaimFirstSeen.get(claimKey)) : 0;
   const stale = rawPending && pendingAge >= MACHTILE_PENDING_CLAIM_MAX_MS;
   const pending = rawPending && !stale;
+  const slow = pending && pendingAge >= MACHTILE_PENDING_CLAIM_SLOW_MS;
   if (!rawPending) machtilePendingClaimFirstSeen.delete(claimKey);
   const recent = machtileRecentPoolClaims.get(key);
   const sameRecent = Boolean(recent) && String(recent.orderNo) === String(order.id || "")
     && (!Number.isFinite(recent.step) || Number(recent.step) === Number(order.stationStep))
     && Date.now() - Number(recent.at) <= MACHTILE_RECENT_POOL_CLAIM_MS;
   if (recent && !sameRecent && Date.now() - Number(recent.at) > MACHTILE_RECENT_POOL_CLAIM_MS) machtileRecentPoolClaims.delete(key);
-  return { pending, recent: sameRecent, stale };
+  return { pending, recent: sameRecent, stale, slow };
+}
+// L-156：slow（pending 滿 60 秒、未滿 3 分鐘）時卡片要顯示的提示；其他情況回空字串。
+function machtilePendingClaimSlowHintText(ctx) {
+  return ctx?.slow && !ctx?.stale ? machtileTranslate("pending_claim_slow_hint") : "";
 }
 function machtilePendingClaimOrders() {
   return (Array.isArray(state.assignedCardOrders) ? state.assignedCardOrders : []).filter(order => {
@@ -17071,10 +17119,15 @@ function machtileSyncPendingClaimPoll() {
   const generation = machtileDeferredLoadGeneration;
   machtilePendingClaimPollTimer = setTimeout(async () => {
     machtilePendingClaimPollTimer = null;
-    if (generation !== machtileDeferredLoadGeneration) return;
+    // L-156：generation 變了（整包載入 ++）不能讓輪詢鏈斷掉：return 前重排一個以新 generation 為準的 timer（3 分鐘 MAX 仍以 StartedAt 計，不延長）
+    if (generation !== machtileDeferredLoadGeneration) { machtileSyncPendingClaimPoll(); return; }
+    const watched = machtilePendingClaimOrders();
     await machtileLoadAssignedDispatchPoolStatuses(generation, true);
-    if (generation !== machtileDeferredLoadGeneration) return;
+    if (generation !== machtileDeferredLoadGeneration) { machtileSyncPendingClaimPoll(); return; }
+    // 原本 pending 的單，池列這次讀成 gone＝工廠已 ACK：立刻輕量重讀已派工單（processStatus／actualStartAt），不等下次自動更新
+    const resolved = watched.filter(order => order.dispatchPoolStatus === "gone");
     deriveMachines(); renderWorkOrders();
+    resolved.forEach(order => machtileRequestAssignedReload("pool_gone", order.machine));
     machtileSyncPendingClaimPoll();
   }, MACHTILE_PENDING_CLAIM_POLL_MS);
 }
@@ -18033,6 +18086,7 @@ function machtileStationCmdParts(machine) {
   const resolvedStartButton = startState.visible ? `
           <button type="button" class="station-cmd-button is-start" data-no-detail data-station-cmd="start" data-station-cmd-machine="${escapeHtml(code)}" title="${escapeHtml(machtileTranslate("station_cmd_start_title"))}" ${locked || taken || poolClaim.pending ? "disabled" : ""}>${escapeHtml(startLabel)}</button>` : "";
   if (startState.reason === "pending_timeout") line = `<p class="station-cmd-status is-warn" data-station-cmd-status role="status">${escapeHtml(machtileTranslate("start_unconfirmed_retry"))}</p>`;
+  if (poolClaim.slow && !poolClaim.stale) line = `<p class="station-cmd-status is-warn" data-station-cmd-status data-pending-claim-slow role="status">${escapeHtml(machtilePendingClaimSlowHintText(poolClaim))}</p>`;
   if (poolClaim.stale) line = `<p class="station-cmd-status is-warn" data-station-cmd-status data-pending-claim-stale role="status">${escapeHtml(machtileTranslate("pending_claim_stale_hint"))}</p>`;
   // 「舊 MES」小標放在狀態字前面，免得「已開工」跟底部「今日尚未開工」（App 自己的開工紀錄）看起來打架
   const status = line ? `<div class="station-cmd-footline" data-no-detail data-station-cmd-footline="${escapeHtml(code)}">${machtileHmcNoPalletOrders(code) ? "" : `<span class="station-cmd-footlabel">${escapeHtml(machtileTranslate("station_cmd_legacy_mes"))}</span>`}${line}${retry}</div>
@@ -19168,6 +19222,8 @@ function machtileStationCmdFinish(code, view) {
   if (["stop", "stop_report"].includes(record.commandType) && view?.phase === "applied") state.localStationStartRows.push({ machine_code: code,
     command_type: record.commandType, status: "applied", expected_order_no: record.orderNo, expected_index_sn: record.step, applied_at: new Date().toISOString() });
   if (view?.phase === "applied") machtilePickStartNoteApplied(code, record);
+  // L-156：開工指令 applied → 立刻輕量重讀已派工單（pending／instantStart 上面已刪；使用者對話框閘門在 machtileRunAssignedReload 內，這裡不繞過）
+  if (view?.phase === "applied" && record.commandType === "start") machtileRequestAssignedReload("start_applied", code);
   if (view?.phase === "applied" && record.commandType === "close") machtileStickyPickClosed(code, record.orderNo, record.step);
   const stopDraft = record.commandType === "stop_report" ? machtileTakeoverStopDrafts.get(record.commandUuid) : null;
   if (record.commandType === "stop_report") machtileTakeoverStopDrafts.delete(record.commandUuid);

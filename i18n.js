@@ -226,6 +226,7 @@
       pending_claim_start_label: "接單處理中，工廠確認後才能開工（約 1 分鐘）",
       pending_claim_reject_text: "工廠還在處理接單，請稍候再按開工",
       pending_claim_stale_hint: "接單仍未套用，請找生管確認；你可再次嘗試開工",
+      pending_claim_slow_hint: "仍在等工廠確認，請按重新整理或找生管",
       process_route_unavailable: "製程路線讀取失敗，稍後自動重試",
       card_qty_syncing: "剛報工，同步中",
       card_qty_sync_slow: "同步較慢，請稍後重新整理",
@@ -1736,6 +1737,7 @@
       pending_claim_start_label: "Đang xử lý nhận việc; chỉ bắt đầu sau khi nhà máy xác nhận (khoảng 1 phút)", // _draft
       pending_claim_reject_text: "Nhà máy vẫn đang xử lý nhận việc; vui lòng chờ rồi bấm bắt đầu lại", // _draft
       pending_claim_stale_hint: "Lệnh vẫn chưa được áp dụng; vui lòng nhờ điều độ xác nhận. Bạn có thể thử bắt đầu lại.", // _draft
+      pending_claim_slow_hint: "Vẫn đang chờ nhà máy xác nhận; vui lòng bấm làm mới hoặc nhờ điều độ", // _draft
       process_route_unavailable: "Không đọc được tuyến công đoạn; hệ thống sẽ tự thử lại sau", // _draft
       card_qty_syncing: "Vừa báo công, đang đồng bộ",
       card_qty_sync_slow: "Đồng bộ chậm, vui lòng tải lại sau",
