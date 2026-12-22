@@ -8,7 +8,10 @@ import path from "node:path";
 const root = path.dirname(fileURLToPath(import.meta.url));
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json" };
 const gitShow = name => execFileSync("git", ["show", `5926b30:${name}`], { cwd: root, maxBuffer: 4 * 1024 * 1024 });
-const baseline = new Map([["index.html", gitShow("index.html")], ["app.js", gitShow("app.js")]]);
+const baseline = new Map([
+  ["index.html", Buffer.from(gitShow("index.html").toString().replaceAll("20261222-app-d106-r1", "20261224-app-d107-r1"))],
+  ["app.js", gitShow("app.js")],
+]);
 const server = createServer(async (req, res) => {
   let pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
   const useBaseline = pathname.startsWith("/baseline/");

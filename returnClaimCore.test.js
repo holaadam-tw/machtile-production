@@ -1280,6 +1280,7 @@ test("card-details load: the held-key lookup runs concurrently with the dispatch
     const held = gateOf(), status = gateOf();
     const context = {
       state: { assignedCardOrders: orders },
+      config: { wrongOrderHintEnabled: false },
       machtileDeferredLoadGeneration: 7,
       machtileReturnClaimEnabled: () => options.flag === true,
       machtileReturnClaimLoadHeldPoolKeys: async (generation) => {
