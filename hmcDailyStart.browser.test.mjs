@@ -23,6 +23,14 @@ t("旗標空：開工面板與送出維持基準逐位元相同", async () => {
   assert.deepEqual(await run(), await run(BASE));
 });
 
+t("旗標空：卡片按鈕維持基準逐位元相同", async () => {
+  const run = async (base = "") => {
+    const be = makeBackend(); const { page } = await open(be, { base, dailyStartFlag: [] });
+    return cardOf(page, MACHINE).evaluate((node) => node.outerHTML);
+  };
+  assert.equal(await run(), await run(BASE));
+});
+
 t("旗標含 B03：做中未開工可勾，送一筆與 A 機同形的 start 且不帶數量", async () => {
   const be = makeBackend(); const { page } = await open(be, { dailyStartFlag: [MACHINE] });
   assert.equal(await cardOf(page, MACHINE).locator('[data-hmc-action="start"]').count(), 1);
@@ -43,7 +51,21 @@ t("旗標含 B03：做中未開工可勾，送一筆與 A 機同形的 start 且
   assert.deepEqual(Object.keys(payload).filter((key) => key !== "rpc").sort(), expectedShape.sort());
 });
 
-t("今天已開工：running 列不可勾且全部開過後卡片開工鈕收起", async () => {
+t("一台兩張單批次開工 X、Y 都成功後兩列都是今天已開工", async () => {
+  const be = makeBackend(); const { page } = await open(be, { dailyStartFlag: [MACHINE] });
+  await openAction(page, "start", MACHINE);
+  await check(page, FIRST).check();
+  await check(page, SECOND).check();
+  await page.locator("[data-hmcall-action-submit]").click();
+  await until(() => be.commands("start").length === 2, "B03 兩筆 start 指令");
+  await idle(page);
+  for (const wo of [FIRST, SECOND]) {
+    assert.equal(await check(page, wo).isDisabled(), true);
+    assert.match(await text(page.locator(`[data-hmcall-pick-row="${wo}"]`)), /今天已開工/);
+  }
+});
+
+t("今天已開工：running 列不可勾且全部開過後卡片開工鈕仍保留", async () => {
   const be = makeBackend();
   for (const wo of [FIRST, SECOND]) {
     const order = be.of(wo); be.history.push({ command_type: "start", status: "applied", machine_code: MACHINE, expected_order_no: wo, expected_index_sn: order.sn, applied_at: be.now() });
@@ -52,8 +74,8 @@ t("今天已開工：running 列不可勾且全部開過後卡片開工鈕收起
   await page.waitForFunction(() => state.dailyStationStartRows.filter((row) => row.machine_code === "B03" && row.command_type === "start").length === 2);
   await page.evaluate(() => renderWorkOrders());
   const diagnostic = await page.evaluate(() => { const phases = machtileHmcOrdersByPhase("B03"); return { counts: Object.fromEntries(Object.entries(phases).map(([key, rows]) => [key, rows.length])), needs: phases.running.map((order) => [order.id, machtilePickStartedToday("B03", order), machtileHmcNeedsDailyStart("B03", order)]), instant: config.dailyStartButtonInstantHideEnabled }; });
-  assert.equal(await cardOf(page, MACHINE).locator('[data-hmc-action="start"]').count(), 0, JSON.stringify(diagnostic));
-  await page.evaluate(() => machtileOpenHmcOrderAction("B03", "start"));
+  assert.equal(await cardOf(page, MACHINE).locator('[data-hmc-action="start"]').count(), 1, JSON.stringify(diagnostic));
+  await openAction(page, "start", MACHINE);
   for (const wo of [FIRST, SECOND]) {
     assert.equal(await check(page, wo).isDisabled(), true);
     assert.match(await text(page.locator(`[data-hmcall-pick-row="${wo}"]`)), /今天已開工/);
@@ -72,8 +94,8 @@ t("報工不需要先開工", async () => {
 
 const swap = (from, to) => (source) => { assert.equal(source.split(from).length, 2, `找不到變異錨點：${from}`); return source.replace(from, to); };
 const mutations = [
+  ["拿掉全部已開工仍保留入口", "今天已開工", swap('const buttons = [command ? button("start", why(false), act("start")) : "",', 'const hideFinishedDailyStart = machtileHmcDailyStartEnabled(code) && config.dailyStartButtonInstantHideEnabled === true && phases.running.length > 0 && !phases.running.some((order) => machtileHmcNeedsDailyStart(code, order)) && !phases.stopped.length && !phases.unstarted.length;\n  const buttons = [command && !hideFinishedDailyStart ? button("start", why(false), act("start")) : "",')],
   ["移除 running 每日開工資格", "旗標含 B03", swap('const dailyStart = kind === "running" && machtileHmcDailyStartEnabled(code);', 'const dailyStart = false;')],
-  ["忽略今天已開工判斷", "今天已開工", swap('const startedToday = dailyStart && !machtileHmcNeedsDailyStart(code, order);', 'const startedToday = false;')],
 ];
 
 await launch();
@@ -98,6 +120,16 @@ if (!failed.length && takeShots) {
     const be = makeBackend(); const result = await open(be, { dailyStartFlag, viewport: { width: 800, height: 1280 } });
     await openAction(result.page, "start", MACHINE); await result.page.locator("#hmcAllOrdersSheet").screenshot({ path: path.join(out, `${name}.png`) });
   }
+  const be = makeBackend();
+  for (const wo of [FIRST, SECOND]) {
+    const order = be.of(wo); be.history.push({ command_type: "start", status: "applied", machine_code: MACHINE, expected_order_no: wo, expected_index_sn: order.sn, applied_at: be.now() });
+  }
+  const result = await open(be, { dailyStartFlag: [MACHINE], cfg: { dailyStartButtonInstantHideEnabled: true }, viewport: { width: 800, height: 1280 } });
+  await result.page.waitForFunction(() => state.dailyStationStartRows.filter((row) => row.machine_code === "B03" && row.command_type === "start").length === 2);
+  await result.page.evaluate(() => renderWorkOrders());
+  await cardOf(result.page, MACHINE).screenshot({ path: path.join(out, "B03-全部今天已開工-開工鈕仍在.png") });
+  await openAction(result.page, "start", MACHINE);
+  await result.page.locator("#hmcAllOrdersSheet").screenshot({ path: path.join(out, "B03-全部今天已開工-面板可接新單.png") });
 }
 console.log(`${failed.length ? "FAILED" : "HMC_DAILY_START_PASS"} ${passed} 通過、${failed.length} 失敗`);
 process.exit(failed.length ? 1 : 0);

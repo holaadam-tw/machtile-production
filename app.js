@@ -17092,15 +17092,17 @@ function machtilePickStartPhase(machine, order) {
   return machtileTakeoverCore.pickStartPhase({ ...input, localRun: sameOrder ? local.type : "" });
 }
 function machtilePickStartedToday(machine, order) {
-  const code = typeof machine === "string" ? machine.trim().toUpperCase() : machtileStationCmdMachineCode(machine);
-  const hmcDailyStart = Array.isArray(config.hmcDailyStartMachines) && config.hmcDailyStartMachines.map(String).map((value) => value.toUpperCase()).includes(code);
+  const stringCode = typeof machine === "string" ? machine.trim().toUpperCase() : "";
+  const hmcDailyStart = stringCode !== "" && Array.isArray(config.hmcDailyStartMachines)
+    && config.hmcDailyStartMachines.some((value) => String(value || "").trim().toUpperCase() === stringCode);
+  const code = hmcDailyStart ? stringCode : machtileStationCmdMachineCode(machine);
   if ((config.dailyStartWhenRunningEnabled !== true && !hmcDailyStart) || !order || !machtileStationCmdCore) return false;
   const local = machtilePickStartLocal[code];
   const localStart = local?.type === "start" && String(local.orderNo || "") === String(order.id || "")
     && Number(local.step) === Number(order.stationStep)
     && machtileStationCmdCore.taiwanParts(new Date(local.at))?.day === machtileStationCmdCore.taiwanParts(new Date())?.day;
   return localStart || machtileStationCmdCore.startedToday({
-    commandRows: state.dailyStationStartRows,
+    commandRows: [...state.dailyStationStartRows, ...state.localStationStartRows],
     reportRows: machtileCardState.todayStatus === "ok" ? machtileCardState.todayRows : [],
     machineCode: code, orderNo: order.id, step: order.stationStep, processId: order.processId,
   });
@@ -23199,10 +23201,7 @@ function machtileHmcCardActionsMarkup(machine, { canReport, reportNotOpen, locke
   const act = (kind) => `data-hmc-action="${kind}" data-hmc-machine="${escapeHtml(code)}"`;
   const operable = machtileHmcStartedTodayOrders(code, phases);
   const none = machtileHmcNoPalletOrders(code) ? !operable.length : !phases.running.length;
-  const dailyStartPending = phases.running.some((order) => machtileHmcNeedsDailyStart(code, order));
-  const hideFinishedDailyStart = machtileHmcDailyStartEnabled(code) && config.dailyStartButtonInstantHideEnabled === true
-    && phases.running.length > 0 && !dailyStartPending && !phases.stopped.length && !phases.unstarted.length;
-  const buttons = [command && !hideFinishedDailyStart ? button("start", why(false), act("start")) : "",
+  const buttons = [command ? button("start", why(false), act("start")) : "",
     report ? button("report", why(none), `data-hmc-all-open="${escapeHtml(code)}"`) : "",
     command ? button("stop", why(none), act("stop")) : "",
     report && machtileFinishButtonEnabled() ? button("finish", why(none && !phases.stopped.length), act("finish")) : ""].join("");
