@@ -38,7 +38,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const stationCore = createRequire(import.meta.url)("./stationCommandCore.js");
 const outDir = process.env.STATION_CMD_E2E_OUT || path.join(root, ".e2e-out", "station-command");
 const finishCloseShot = process.env.STATION_CMD_FINISH_CLOSE_SHOT || path.join(outDir, "close-result-mobile.png");
-const baselineRef = process.env.STATION_CMD_BASELINE_REF || "origin/main";
+const baselineRef = process.env.STATION_CMD_BASELINE_REF || "5926b30";
 const modSpec = process.env.MACHTILE_PLAYWRIGHT_MODULE ? pathToFileURL(process.env.MACHTILE_PLAYWRIGHT_MODULE).href : "playwright";
 const pw = await import(modSpec);
 const { chromium } = pw.default || pw;
@@ -456,6 +456,7 @@ const browser = await chromium.launch(process.env.MACHTILE_CHROMIUM_EXECUTABLE
   const renderPayload = async (page, previewResult, language = "zh-Hant") => {
     await page.evaluate(() => openReport("", { machine: "A04", reportType: "noon" }));
     await page.locator("#reportSheet.is-open").waitFor();
+    await page.locator("#reportForm.is-simple-report #simpleReportSummary:not([hidden])").waitFor();
     await page.evaluate(({ previewResult, language }) => {
       window.MachTileI18n.setLanguage(language);
       const flow = machtileStationReportState(machtileBatchRow("A04"));
@@ -464,6 +465,7 @@ const browser = await chromium.launch(process.env.MACHTILE_CHROMIUM_EXECUTABLE
       flow.preview = flow.result = { command_type: "report_preview", status: "previewed", preview_result: previewResult };
       machtileRenderStationReportSurfaces();
     }, { previewResult, language });
+    await page.locator("#reportForm.is-simple-report #simpleReportSummary:not([hidden])").waitFor();
   };
   const oldPayload = { allowed: false, hard: false, guard_code: "EXCEEDS_ORDER_QTY", message: "超過工單量" };
   if (baselineAvailable) {
@@ -478,17 +480,23 @@ const browser = await chromium.launch(process.env.MACHTILE_CHROMIUM_EXECUTABLE
   } else { skip++; console.log(`  SKIP L-158 old-Factory byte comparison: ${baselineRef} unavailable`); }
 
   const zh = await newPage(browser, "phone", { backend: makeBackend(), configExtra: cfg });
-  await renderPayload(zh.page, { ...oldPayload, ...fields });
+  await renderPayload(zh.page, { ...oldPayload, exceeds_order_qty: fields });
   const zhStatus = (await zh.page.locator(".station-report-simple-status.is-exceeds-order-qty").innerText()).trim();
   ok(zhStatus === "超過工單量：工單 1073、其他機台已報 444、這台最多填到 629（你填 958）。請確認機台總數是不是從這張單開始算。", "L-158 有欄位：繁中紅框完整文案", zhStatus);
   ok((await zh.page.locator("[data-exceeds-order-qty-hint]").innerText()).trim() === "這台最多 629", "L-158 有欄位：輸入框旁上限小字");
   ok(await zh.page.locator("#machtileOutsourceReceiptDialog").count() === 0, "L-158 不開委外回來件數框");
+  const finalDetails = await zh.page.evaluate((fields) => {
+    const row = { status: "rejected", reject_code: "EXCEEDS_ORDER_QTY", reject_message: "超過工單量",
+      legacy_snapshot: { report: { guard: { code: "EXCEEDS_ORDER_QTY", Details: { exceeds_order_qty: fields } } } } };
+    return window.MachTileStationReportCore.resultCard(row, { enableOverOrderAck: true }).exceedsOrderQty;
+  }, fields);
+  ok(JSON.stringify(finalDetails) === JSON.stringify(fields), "L-158 final fixture：讀 Factory Details.exceeds_order_qty 六欄", JSON.stringify(finalDetails));
   const shotDir = process.env.L158_SHOT_DIR;
   if (shotDir) { await mkdir(shotDir, { recursive: true }); await zh.page.screenshot({ path: path.join(shotDir, "L-158-zh-Hant.png"), fullPage: true }); }
   await zh.context.close();
 
   const vi = await newPage(browser, "phone", { backend: makeBackend(), configExtra: cfg });
-  await renderPayload(vi.page, { ...oldPayload, ...fields }, "vi");
+  await renderPayload(vi.page, { ...oldPayload, exceeds_order_qty: fields }, "vi");
   const viStatus = (await vi.page.locator(".station-report-simple-status.is-exceeds-order-qty").innerText()).trim();
   ok(viStatus.includes("lệnh 1073") && viStatus.includes("các máy khác đã báo 444") && viStatus.includes("tối đa đến 629") && viStatus.includes("bạn nhập 958"), "L-158 有欄位：越南文完整數字", viStatus);
   ok((await vi.page.locator("[data-exceeds-order-qty-hint]").innerText()).trim() === "Máy này tối đa 629", "L-158 越南文輸入提示");

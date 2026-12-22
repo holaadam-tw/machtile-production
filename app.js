@@ -32110,7 +32110,8 @@ function machtileApplySimpleReportChromeRun() {
   const flow = machtileStationReportState(row);
   const core = machtileStationReportCore();
   const card = flow.result ? core.resultCard(flow.result, machtileStationReportOptions()) : null;
-  machtileApplyExceedsOrderQtyHint(card);
+  // Old/incomplete Factory payloads must keep the pre-L-158 DOM and render order.
+  if (card?.exceedsOrderQty) machtileApplyExceedsOrderQtyHint(card);
   // 新句子「這一道最多只能報 N 件」出現時，舊的「目前最多可報…（上一道…）」不再顯示：作業員只看到一個要填的數字。
   const qtyMaxShown = Boolean(card && machtileSimpleReportStatus(flow, card)?.qtyMax);
   const reportLimitHtml = (card?.reportLimitHint && !qtyMaxShown

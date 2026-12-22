@@ -476,7 +476,7 @@
   }
 
   // L-158: Factory is the only source of truth for this-machine limits. Newer
-  // preview rows expose the fields directly; final rejects put them in the
+  // preview rows expose exceeds_order_qty directly; final rejects put it in the
   // legacy guard Details object. An incomplete/old payload deliberately stays
   // on the pre-L-158 rendering path.
   function exceedsOrderQtyDetails(value) {
@@ -486,8 +486,10 @@
     const code = source.guard_code || value.reject_code || source.code || guard?.code || "";
     if (code !== "EXCEEDS_ORDER_QTY") return null;
     const details = isPlainObject(guard?.Details) ? guard.Details : (isPlainObject(guard?.details) ? guard.details : {});
+    const exceeds = isPlainObject(source.exceeds_order_qty) ? source.exceeds_order_qty
+      : (isPlainObject(details.exceeds_order_qty) ? details.exceeds_order_qty : {});
     const keys = ["order_qty", "other_machines_reported", "this_machine_reported", "this_machine_entered", "this_report_increment", "this_machine_max_total"];
-    const result = Object.fromEntries(keys.map((key) => [key, source[key] ?? details[key]]));
+    const result = Object.fromEntries(keys.map((key) => [key, exceeds[key]]));
     return keys.every((key) => Number.isInteger(result[key]) && result[key] >= 0) ? result : null;
   }
 

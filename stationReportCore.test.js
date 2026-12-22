@@ -98,13 +98,18 @@ check("L-158 EXCEEDS_ORDER_QTY details accept preview/final shapes and fail clos
     order_qty: 1073, other_machines_reported: 444, this_machine_reported: 12,
     this_machine_entered: 958, this_report_increment: 946, this_machine_max_total: 629,
   };
-  assert.deepEqual(core.exceedsOrderQtyDetails({ guard_code: "EXCEEDS_ORDER_QTY", ...fields }), fields);
-  assert.deepEqual(core.exceedsOrderQtyDetails({ preview_result: { guard_code: "EXCEEDS_ORDER_QTY", ...fields } }), fields);
+  assert.deepEqual(core.exceedsOrderQtyDetails({ guard_code: "EXCEEDS_ORDER_QTY", exceeds_order_qty: fields }), fields);
+  assert.deepEqual(core.exceedsOrderQtyDetails({ preview_result: { guard_code: "EXCEEDS_ORDER_QTY", exceeds_order_qty: fields } }), fields);
   assert.deepEqual(core.exceedsOrderQtyDetails({ status: "rejected", reject_code: "EXCEEDS_ORDER_QTY",
-    legacy_snapshot: { report: { guard: { code: "EXCEEDS_ORDER_QTY", Details: fields } } } }), fields);
+    legacy_snapshot: { report: { guard: { code: "EXCEEDS_ORDER_QTY", Details: { exceeds_order_qty: fields } } } } }), fields);
   assert.equal(core.exceedsOrderQtyDetails({ guard_code: "EXCEEDS_ORDER_QTY", order_qty: 1073 }), null);
-  assert.equal(core.exceedsOrderQtyDetails({ guard_code: "QTY_EXCEEDS_AVAILABLE", ...fields }), null);
-  assert.equal(core.exceedsOrderQtyDetails({ guard_code: "EXCEEDS_ORDER_QTY", ...fields, this_machine_max_total: -1 }), null);
+  assert.equal(core.exceedsOrderQtyDetails({ guard_code: "QTY_EXCEEDS_AVAILABLE", exceeds_order_qty: fields }), null);
+  assert.equal(core.exceedsOrderQtyDetails({ guard_code: "EXCEEDS_ORDER_QTY", exceeds_order_qty: { ...fields, this_machine_max_total: -1 } }), null);
+  assert.equal(core.exceedsOrderQtyDetails({ guard_code: "EXCEEDS_ORDER_QTY", ...fields }), null,
+    "flat six-field fixture is not a Factory payload");
+  assert.equal(core.exceedsOrderQtyDetails({ status: "rejected", reject_code: "EXCEEDS_ORDER_QTY",
+    legacy_snapshot: { report: { guard: { code: "EXCEEDS_ORDER_QTY", Details: fields } } } }), null,
+    "final fields must be nested under Details.exceeds_order_qty");
 
   const oldPreview = { command_type: "report_preview", status: "previewed", preview_result: {
     allowed: false, hard: false, guard_code: "EXCEEDS_ORDER_QTY", message: "超過工單量",
@@ -113,7 +118,7 @@ check("L-158 EXCEEDS_ORDER_QTY details accept preview/final shapes and fail clos
   assert.equal(oldCard.exceedsOrderQty, null);
   assert.equal(oldCard.message, core.resultCard(structuredClone(oldPreview), { enableOverOrderAck: true }).message,
     "missing fields preserve the exact legacy message path");
-  assert.deepEqual(core.resultCard({ ...oldPreview, preview_result: { ...oldPreview.preview_result, ...fields } }, { enableOverOrderAck: true }).exceedsOrderQty, fields);
+  assert.deepEqual(core.resultCard({ ...oldPreview, preview_result: { ...oldPreview.preview_result, exceeds_order_qty: fields } }, { enableOverOrderAck: true }).exceedsOrderQty, fields);
 });
 
 check("rate check prioritizes Factory owner time, warns without blocking, and hides without timing", () => {
