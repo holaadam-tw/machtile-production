@@ -1289,6 +1289,8 @@
   "station_report_hold_soft_confirm": { "value": "Nhấn giữ 0,8 giây để xác nhận vẫn gửi ({{guard}})", "_draft": true },
   "station_report_send_new_id": { "value": "Vẫn gửi (dùng mã nhận dạng mới)", "_draft": true },
   "station_report_over_order_detail": { "value": "Vượt số lượng lệnh sản xuất: lệnh {{order}}, đã báo {{reported}}, lần này {{requested}}, vượt {{over}} sản phẩm", "_draft": true },
+  "station_report_exceeds_order_detail": { "value": "Vượt số lượng lệnh sản xuất: lệnh {{order}}, các máy khác đã báo {{other}}, máy này được nhập tối đa đến {{max}} (bạn nhập {{entered}}). Hãy xác nhận tổng số trên máy có bắt đầu tính từ lệnh này không.", "_draft": true },
+  "station_report_exceeds_order_hint": { "value": "Máy này tối đa {{max}}", "_draft": true },
   "station_report_confirm_over_order": { "value": "Xác nhận báo", "_draft": true },
   "station_report_back_edit_qty": { "value": "Quay lại sửa số lượng", "_draft": true },
   "station_report_query_original": { "value": "Kiểm tra trạng thái báo công ban đầu", "_draft": true },

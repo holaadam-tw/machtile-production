@@ -941,6 +941,8 @@
   "station_report_hold_soft_confirm": "長按 0.8 秒確認照送（{{guard}}）",
   "station_report_send_new_id": "照送（使用新識別碼）",
   "station_report_over_order_detail": "超過工單量：工單 {{order}}、已報 {{reported}}、這次 {{requested}}、多 {{over}} 件",
+  "station_report_exceeds_order_detail": "超過工單量：工單 {{order}}、其他機台已報 {{other}}、這台最多填到 {{max}}（你填 {{entered}}）。請確認機台總數是不是從這張單開始算。",
+  "station_report_exceeds_order_hint": "這台最多 {{max}}",
   "station_report_confirm_over_order": "確認要報",
   "station_report_back_edit_qty": "回去改數量",
   "station_report_query_original": "查詢原報工狀態",
