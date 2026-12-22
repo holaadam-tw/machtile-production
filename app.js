@@ -31920,6 +31920,13 @@ function machtileSimpleReportStatus(flow, card) {
   if (card.kind === "applied" || card.kind === "applied-late") return { tone: "success", text: machtileTranslate("simple_report_done") };
   const core = machtileStationReportCore();
   if (card.kind === "preview-soft" || card.kind === "soft") {
+    if (card.exceedsOrderQty) {
+      const details = card.exceedsOrderQty;
+      return { tone: "error", exceedsOrderQty: true, text: machtileTranslate("station_report_exceeds_order_detail", {
+        order: details.order_qty, other: details.other_machines_reported,
+        max: details.this_machine_max_total, entered: details.this_machine_entered,
+      }) };
+    }
     if (card.missingDoc4Defer) {
       return { tone: "warning", text: machtileTranslate("missing_doc4_defer_message", { step: machtileMissingDoc4Step(card) }) };
     }
@@ -31982,7 +31989,7 @@ function machtileRenderSimpleStationReportPanel(code, order, row) {
     parts.push(`<p class="batch-notice station-report-preview-wait" role="status">${escapeHtml(machtileTranslate("simple_report_sending"))}</p>`);
   }
   const status = machtileSimpleReportStatus(flow, card);
-  if (status) parts.push(`<p class="station-report-simple-status is-${status.tone}" role="${status.tone === "error" ? "alert" : "status"}" data-simple-report-status="${status.tone}">${escapeHtml(status.text)}</p>`);
+  if (status) parts.push(`<p class="station-report-simple-status is-${status.tone}${status.exceedsOrderQty ? " is-exceeds-order-qty" : ""}" role="${status.tone === "error" ? "alert" : "status"}" data-simple-report-status="${status.tone}">${escapeHtml(status.text)}</p>`);
   const prevStepBlock = flow.result ? machtilePrevStepBlockHtml(code, flow.result, { workOrderNo: order?.id, processOrder: machtileStationReportContext(order, code)?.expectedIndexSn }) : "";
   if (prevStepBlock) parts.push(prevStepBlock);
   if (card?.kind === "preview-soft" && card.missingDoc4Defer && flow.phase === "previewed") {
@@ -32007,6 +32014,23 @@ function machtileSimpleReportSetHtml(id, html) {
   node.hidden = !html;
   if (node.innerHTML !== html) node.innerHTML = html;
   return node;
+}
+
+function machtileApplyExceedsOrderQtyHint(card) {
+  const stepper = document.getElementById("completedQty")?.closest(".stepper");
+  if (!stepper) return;
+  let hint = stepper.querySelector("[data-exceeds-order-qty-hint]");
+  if (!card?.exceedsOrderQty) {
+    hint?.remove();
+    return;
+  }
+  if (!hint) {
+    hint = document.createElement("small");
+    hint.className = "exceeds-order-qty-hint";
+    hint.dataset.exceedsOrderQtyHint = "";
+    stepper.append(hint);
+  }
+  hint.textContent = machtileTranslate("station_report_exceeds_order_hint", { max: card.exceedsOrderQty.this_machine_max_total });
 }
 
 function machtileCompletedQtyLabelKey() {
@@ -32068,6 +32092,7 @@ function machtileApplySimpleReportChromeRun() {
   const defectText = document.getElementById("defectQtyLabelText");
   const operatorSection = document.getElementById("machtileOperatorSection");
   if (!active) {
+    machtileApplyExceedsOrderQtyHint(null);
     ["simpleReportSummary", "simpleReportReason", "simpleReportHint", "simpleReportOperator", "simpleReportDefectToggle"].forEach((id) => machtileSimpleReportSetHtml(id, ""));
     defectLabel?.classList.remove("simple-hidden");
     defectStepper?.classList.remove("simple-hidden");
@@ -32085,6 +32110,7 @@ function machtileApplySimpleReportChromeRun() {
   const flow = machtileStationReportState(row);
   const core = machtileStationReportCore();
   const card = flow.result ? core.resultCard(flow.result, machtileStationReportOptions()) : null;
+  machtileApplyExceedsOrderQtyHint(card);
   // 新句子「這一道最多只能報 N 件」出現時，舊的「目前最多可報…（上一道…）」不再顯示：作業員只看到一個要填的數字。
   const qtyMaxShown = Boolean(card && machtileSimpleReportStatus(flow, card)?.qtyMax);
   const reportLimitHtml = (card?.reportLimitHint && !qtyMaxShown

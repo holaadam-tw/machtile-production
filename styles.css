@@ -13965,8 +13965,10 @@ body.hide-admin-menu .mobile-tabs { grid-auto-flow: column; grid-auto-columns: 1
 .station-report-simple-status { margin: 0; padding: 10px 12px; border-radius: 10px; font-size: 16px; }
 .station-report-simple-status.is-muted { background: #f1f5f9; color: #475569; font-size: 15px; }
 .station-report-simple-status.is-error { background: #fef2f2; color: #991b1b; font-weight: 700; }
+.station-report-simple-status.is-exceeds-order-qty { border: 2px solid #b91c1c; }
 .station-report-simple-status.is-warning { background: #fff7ed; color: #9a3412; font-weight: 700; }
 .station-report-simple-status.is-success { background: #ecfdf5; color: #065f46; }
+.exceeds-order-qty-hint { grid-column: 1 / -1; color: #991b1b; font-size: 14px; font-weight: 800; text-align: center; }
 .station-report-tech { padding: 8px 10px; border: 1px solid var(--border, #d8dee8); border-radius: 10px; background: var(--surface-soft, #f8fafc); font-size: 13px; }
 .station-report-tech summary { cursor: pointer; font-weight: 800; }
 .station-report-tech-counter, .station-report-tech-raw { margin: 8px 0 0; color: #475569; }

@@ -231,8 +231,9 @@ function makeBackend({ tableMissing = false, rpcMissing = false, role = "operato
       let row = be.stationReportCommands.get(body.p_command_uuid);
       if (!row) {
         row = body.p_preview ? { command_uuid: body.p_command_uuid, command_type: "report_preview", status: "previewed", requested_at: new Date().toISOString(), preview_result: {
-          status: "previewed", allowed: be.previewBlocked ? false : true, hard: be.previewBlocked ? true : false, guard_code: be.previewBlocked || "", available: 9999, shown_at: new Date().toISOString(),
+          status: "previewed", allowed: be.previewBlocked ? false : true, hard: be.previewHard ?? (be.previewBlocked ? true : false), guard_code: be.previewBlocked || "", available: 9999, shown_at: new Date().toISOString(),
           legacy_snapshot: { report: { guard: { code: "", hard: false, message: "", Details: { available: 9999 } } } },
+          ...(be.previewResultExtra || {}),
         } } : { command_uuid: body.p_command_uuid, command_type: "report", status: "applied", requested_at: new Date().toISOString(), applied_at: new Date().toISOString() };
         be.stationReportCommands.set(body.p_command_uuid, row);
       }
@@ -445,6 +446,55 @@ await mkdir(outDir, { recursive: true });
 const browser = await chromium.launch(process.env.MACHTILE_CHROMIUM_EXECUTABLE
   ? { executablePath: process.env.MACHTILE_CHROMIUM_EXECUTABLE }
   : {});
+
+// L-158: render the exact Factory payload on the real report sheet. The old
+// payload is also rendered through 5926b30 and must remain byte-identical.
+{
+  const fields = { order_qty: 1073, other_machines_reported: 444, this_machine_reported: 12,
+    this_machine_entered: 958, this_report_increment: 946, this_machine_max_total: 629 };
+  const cfg = 'enableStationReport: true, stationReportMachines: ["A04"], stationCommandMachines: ["A04"], reportTotalSemanticsEnabled: true,';
+  const renderPayload = async (page, previewResult, language = "zh-Hant") => {
+    await page.evaluate(() => openReport("", { machine: "A04", reportType: "noon" }));
+    await page.locator("#reportSheet.is-open").waitFor();
+    await page.evaluate(({ previewResult, language }) => {
+      window.MachTileI18n.setLanguage(language);
+      const flow = machtileStationReportState(machtileBatchRow("A04"));
+      flow.phase = "previewed";
+      flow.args = { p_good_qty: 946, p_fail_qty: 0 };
+      flow.preview = flow.result = { command_type: "report_preview", status: "previewed", preview_result: previewResult };
+      machtileRenderStationReportSurfaces();
+    }, { previewResult, language });
+  };
+  const oldPayload = { allowed: false, hard: false, guard_code: "EXCEEDS_ORDER_QTY", message: "超過工單量" };
+  if (baselineAvailable) {
+    const current = await newPage(browser, "phone", { backend: makeBackend(), configExtra: cfg });
+    const baseline = await newPage(browser, "phone", { backend: makeBackend(), configExtra: cfg, baseline: true });
+    await renderPayload(current.page, oldPayload);
+    await renderPayload(baseline.page, oldPayload);
+    const currentHtml = await current.page.locator("#reportForm").innerHTML();
+    const baselineHtml = await baseline.page.locator("#reportForm").innerHTML();
+    ok(currentHtml === baselineHtml, "L-158 無欄位：報工表單 DOM 逐位元同 5926b30", firstDiff(currentHtml, baselineHtml));
+    await current.context.close(); await baseline.context.close();
+  } else { skip++; console.log(`  SKIP L-158 old-Factory byte comparison: ${baselineRef} unavailable`); }
+
+  const zh = await newPage(browser, "phone", { backend: makeBackend(), configExtra: cfg });
+  await renderPayload(zh.page, { ...oldPayload, ...fields });
+  const zhStatus = (await zh.page.locator(".station-report-simple-status.is-exceeds-order-qty").innerText()).trim();
+  ok(zhStatus === "超過工單量：工單 1073、其他機台已報 444、這台最多填到 629（你填 958）。請確認機台總數是不是從這張單開始算。", "L-158 有欄位：繁中紅框完整文案", zhStatus);
+  ok((await zh.page.locator("[data-exceeds-order-qty-hint]").innerText()).trim() === "這台最多 629", "L-158 有欄位：輸入框旁上限小字");
+  ok(await zh.page.locator("#machtileOutsourceReceiptDialog").count() === 0, "L-158 不開委外回來件數框");
+  const shotDir = process.env.L158_SHOT_DIR;
+  if (shotDir) { await mkdir(shotDir, { recursive: true }); await zh.page.screenshot({ path: path.join(shotDir, "L-158-zh-Hant.png"), fullPage: true }); }
+  await zh.context.close();
+
+  const vi = await newPage(browser, "phone", { backend: makeBackend(), configExtra: cfg });
+  await renderPayload(vi.page, { ...oldPayload, ...fields }, "vi");
+  const viStatus = (await vi.page.locator(".station-report-simple-status.is-exceeds-order-qty").innerText()).trim();
+  ok(viStatus.includes("lệnh 1073") && viStatus.includes("các máy khác đã báo 444") && viStatus.includes("tối đa đến 629") && viStatus.includes("bạn nhập 958"), "L-158 有欄位：越南文完整數字", viStatus);
+  ok((await vi.page.locator("[data-exceeds-order-qty-hint]").innerText()).trim() === "Máy này tối đa 629", "L-158 越南文輸入提示");
+  if (shotDir) await vi.page.screenshot({ path: path.join(shotDir, "L-158-vi.png"), fullPage: true });
+  await vi.context.close();
+}
 
 // ---------------------------------------------------------------------------------------------
 if (!process.env.STANDARD_FINISH_ONLY) {

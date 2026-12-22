@@ -475,6 +475,22 @@
     return prompt;
   }
 
+  // L-158: Factory is the only source of truth for this-machine limits. Newer
+  // preview rows expose the fields directly; final rejects put them in the
+  // legacy guard Details object. An incomplete/old payload deliberately stays
+  // on the pre-L-158 rendering path.
+  function exceedsOrderQtyDetails(value) {
+    if (!isPlainObject(value)) return null;
+    const source = isPlainObject(value.preview_result) ? value.preview_result : value;
+    const guard = source.legacy_snapshot?.report?.guard || value.legacy_snapshot?.report?.guard;
+    const code = source.guard_code || value.reject_code || source.code || guard?.code || "";
+    if (code !== "EXCEEDS_ORDER_QTY") return null;
+    const details = isPlainObject(guard?.Details) ? guard.Details : (isPlainObject(guard?.details) ? guard.details : {});
+    const keys = ["order_qty", "other_machines_reported", "this_machine_reported", "this_machine_entered", "this_report_increment", "this_machine_max_total"];
+    const result = Object.fromEntries(keys.map((key) => [key, source[key] ?? details[key]]));
+    return keys.every((key) => Number.isInteger(result[key]) && result[key] >= 0) ? result : null;
+  }
+
   function resultCard(row, options = {}) {
     if (!row || typeof row !== "object") return { kind: "blocked", title: "讀取報工結果失敗", message: "請重新整理確認狀態；先不要重送。" };
     if (row.command_type === "report_preview") {
@@ -501,6 +517,7 @@
           reportLimitHint: reportLimitHint(result),
           missingDoc4Defer: code === MISSING_DOC4_DEFER_ACK,
           overrunNotice: firstStepOverrunNotice(result),
+          exceedsOrderQty: exceedsOrderQtyDetails(result),
         };
       }
       if (row.status === "rejected") return { kind: "hard", title: "預覽未通過", message: guardMessage(row.reject_code, row.reject_message, "預覽遭拒。"), code: row.reject_code || "" };
@@ -508,7 +525,7 @@
       return { kind: "pending", title: "正在預覽", message: "等待套用端計算；舊 MES 尚未寫入。" };
     }
     if (row.status === "applied") return { kind: "applied", title: "報工完成", message: `已報工 ${Number(row.good_qty || 0)} 件（舊 MES 已更新）`, snapshot: row.legacy_snapshot || null };
-    if (row.status === "rejected" && softRejectEnabled(row.reject_code, options)) return { kind: "soft", title: "需要再次確認", message: guardMessage(row.reject_code, row.reject_message, "此筆報工遇到軟性提醒。"), code: row.reject_code, guardLabel: GUARD_LABELS[row.reject_code] || "報工條件需確認", snapshot: row.legacy_snapshot || null };
+    if (row.status === "rejected" && softRejectEnabled(row.reject_code, options)) return { kind: "soft", title: "需要再次確認", message: guardMessage(row.reject_code, row.reject_message, "此筆報工遇到軟性提醒。"), code: row.reject_code, guardLabel: GUARD_LABELS[row.reject_code] || "報工條件需確認", snapshot: row.legacy_snapshot || null, exceedsOrderQty: exceedsOrderQtyDetails(row) };
     if (row.status === "rejected" && row.reject_code === "LEGACY_APPLIED_LATE") return { kind: "applied-late", title: "舊 MES 已記錄，請勿重送", message: "舊 MES 已記這筆報工（回報太晚），不要再按；請到電子紙或 Factory 確認。", snapshot: row.legacy_snapshot || null };
     if (row.status === "rejected" && row.reject_code === "REPORTED_BASELINE_CHANGED") return { kind: "baseline-changed", title: "已報數量已變更", message: "已報數量已變更，請重新整理後再報工", code: row.reject_code };
     if (row.status === "rejected") return { kind: HARD_REJECTS.includes(row.reject_code) ? "hard" : "rejected", title: "報工未送入舊 MES", message: guardMessage(row.reject_code, row.reject_message), code: row.reject_code || "", previousIndex: Number(row.legacy_snapshot?.report?.guard?.prev_index_sn) || null };
@@ -703,7 +720,7 @@
     OVER_PREVIOUS_ACK, OVER_PREVIOUS_FIXED_REASONS, softRejectEnabled, overPreviousReportNote,
     TERMINAL_POLL_DEFAULT_MS, TERMINAL_POLL_MIN_MS, TERMINAL_POLL_MAX_MS, terminalPollMs, terminalPollPlan,
     ContractError, isPlainObject, reportMachineEnabled, isGuardConfig, guardConfigReportEnabled, legacyIdentityFromProjection, previewCycleTime, rateReasonableness, validateReportInput, buildSubmitArgs,
-    commandReadPath, buildClientGuardSnapshot, isTerminal, resultCard, reportedBaselineChanged, reportLimitHint, firstStepOverrunNotice, retryWithAck, retryPreviewWithAck,
+    commandReadPath, buildClientGuardSnapshot, isTerminal, resultCard, reportedBaselineChanged, reportLimitHint, firstStepOverrunNotice, exceedsOrderQtyDetails, retryWithAck, retryPreviewWithAck,
     QTY_FIX_CODES, quantityLimitBlock, orderQtyAckPrompt,
     findOutsourceReceiptSnapshot, outsourceReceiptCode, outsourceReceiptAction, withOutsourceReceipt, withoutOutsourceReceipt,
     refreshOutsourceReceiptPreview, confirmedPreviewReceipt, finalAfterFreshPreview, createClient, operatorMessageKey,
