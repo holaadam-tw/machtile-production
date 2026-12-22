@@ -11513,6 +11513,9 @@ function normalizeOrder(row) {
     priority: row.priority || "normal",
     workStatus: row.work_order_status || "not_started",
     processStatus: row.current_process_status || "pending",
+    // L-133 read seam: cloud/view fields only; never infer from APP state.
+    legacyMesState: row.legacy_run_state ?? null,
+    legacyMesStateSyncedAt: row.legacy_state_synced_at ?? null,
     // 2026-09-26 work_order_station_sync: the old MES no longer has this step on the machine
     // (moved to the next station or taken off). Not a completion; just not on this machine.
     offStation: row.current_process_off_station === true,
@@ -12318,6 +12321,8 @@ function machtileAssignedCardProcess(row, existingOrders = null) {
   const order = normalizeOrder({ ...wo, tenant_id: row.tenant_id,
     work_order_status: wo.status, current_process_id: row.id,
     current_process_name: row.process_name, current_process_status: row.status,
+    legacy_run_state: row.legacy_run_state,
+    legacy_state_synced_at: row.legacy_state_synced_at,
     machine_name: machine.machine_code, qty_completed: row.qty_completed });
   // Preserve optional view metadata ONLY for the exact same process. A later
   // step must never inherit another machine's cycle time/program/progress.
@@ -12377,11 +12382,15 @@ async function machtileLoadAssignedCardProcesses(stage = null) {
   try {
     const byId = new Map();
     const pageSize = 200;
+    // Flag off retains the pre-L-133 projection, so missing cloud columns cannot break cards.
+    const legacyMesStateSelect = config.enableLegacyMesStateLabel === true
+      ? ",legacy_run_state,legacy_state_synced_at"
+      : "";
     for (let page = 0; page < 50; page++) {
       // Both embedded parents and processes stay behind the caller's tenant RLS.
       // There is also an actual_machine_id FK: select the assigned machine FK
       // explicitly, otherwise PostgREST returns PGRST201 (ambiguous relationship).
-      const rows = await supabaseFetch(`work_order_processes?select=id,tenant_id,process_order,process_name,process_type,status,off_station_at,qty_completed,queue_order,created_at,actual_start_at,manufacture_ii_id,simulation_id,work_orders!inner(id,work_order_no,part_no,part_name,quantity,due_date,status,legacy_mes_source,external_ref),machines!work_order_processes_machine_id_fkey!inner(id,machine_code)&machine_id=not.is.null&off_station_at=is.null&status=in.(${machtileCardProcessStatusFilter()})&work_orders.status=not.in.(completed,shipped,cancelled)&order=id.asc&limit=${pageSize}&offset=${page * pageSize}`, { signal: controller.signal });
+      const rows = await supabaseFetch(`work_order_processes?select=id,tenant_id,process_order,process_name,process_type,status,off_station_at,qty_completed,queue_order,created_at,actual_start_at,manufacture_ii_id,simulation_id${legacyMesStateSelect},work_orders!inner(id,work_order_no,part_no,part_name,quantity,due_date,status,legacy_mes_source,external_ref),machines!work_order_processes_machine_id_fkey!inner(id,machine_code)&machine_id=not.is.null&off_station_at=is.null&status=in.(${machtileCardProcessStatusFilter()})&work_orders.status=not.in.(completed,shipped,cancelled)&order=id.asc&limit=${pageSize}&offset=${page * pageSize}`, { signal: controller.signal });
       if (!Array.isArray(rows)) throw new Error("工序資料格式不正確");
       for (const row of rows) {
         const order = machtileAssignedCardProcess(row, stage ? stage.workOrders : null);
@@ -21930,6 +21939,16 @@ function machtileHmcStateTag(order) {
   const kind = machtileHmcOrderState(order);
   return `<span class="hmcall-tag is-${kind}" data-hmcall-state="${kind}">${escapeHtml(machtileHmcText(`state_${kind}`))}</span>`;
 }
+function machtileLegacyMesStateMarkup(order) {
+  if (config.enableLegacyMesStateLabel !== true) return "";
+  const model = window.MachTileLegacyMesStateCore?.labelModel(
+    order?.legacyMesState,
+    order?.legacyMesStateSyncedAt,
+    Date.now()
+  );
+  if (!model) return "";
+  return `<p class="legacy-mes-state is-${model.state}" data-legacy-mes-state="${model.state}"><span aria-hidden="true"></span>${escapeHtml(model.label)}（舊 MES 操作；${escapeHtml(model.syncedTime)} 同步）</p>`;
+}
 function machtileHmcStateSummary(code) {
   const counts = machtileHmcOrderStateCounts(code);
   const kinds = Object.keys(counts).filter((kind) => counts[kind]);
@@ -23279,7 +23298,7 @@ function machtileHmcMultiOrderMarkup(machine, order) {
       ? `<button type="button" class="card-select-entry pool-return-action" data-card-pick="${escapeHtml(machine.name)}" data-card-pick-key="${escapeHtml(key)}">${escapeHtml(machtileHmcText("fix_this"))}</button>` : "";
   return `<article class="hmcall-strip-row is-multi${over ? " is-over" : ""}" data-hmcall-strip-order="${escapeHtml(order.id)}" data-hmcall-strip-step="${escapeHtml(order.stationStep)}">
       <div class="hmcall-order-main"${open}>
-        ${machtileHmcOrderInfo({ ...machtileHmcOrderFields(order, null, done), tag: machtileHmcStateTag(order) })}
+        ${machtileHmcOrderInfo({ ...machtileHmcOrderFields(order, null, done), tag: machtileHmcStateTag(order) })}${machtileLegacyMesStateMarkup(order)}
         <div class="progress-track hmcall-strip-bar" aria-hidden="true"><div class="progress-fill" style="width:${bar}%"></div></div>
         ${machtileHmcRouteLineMarkup(order, level)}
       </div>
@@ -23296,7 +23315,7 @@ function machtileHmcOrdersCardMarkup(machine) {
     const over = Number(order.total) > 0 && Number(order.done) > Number(order.total);
     const bar = Number(order.total) > 0 ? Math.min(100, Math.max(0, Number(order.done || 0) / Number(order.total) * 100)) : 0;
     return `<article class="hmcall-strip-row${over ? " is-over" : ""}" data-hmcall-strip-order="${escapeHtml(order.id)}">
-      ${machtileHmcOrderInfo({ ...machtileHmcOrderFields(order, null), tag: machtileHmcStateTag(order) })}
+      ${machtileHmcOrderInfo({ ...machtileHmcOrderFields(order, null), tag: machtileHmcStateTag(order) })}${machtileLegacyMesStateMarkup(order)}
       <div class="progress-track hmcall-strip-bar" aria-hidden="true"><div class="progress-fill" style="width:${bar}%"></div></div>
     </article>`;
   }).join("");

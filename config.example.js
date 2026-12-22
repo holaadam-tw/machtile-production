@@ -1,6 +1,8 @@
 // Copy this file to config.js and fill values for Supabase Cloud.
 // Do not commit real service role keys into frontend code.
 window.MACHTILE_CONFIG = {
+  // L-133 舊 MES 開停狀態小標：雲端欄位與橋接完成實跑前保持關閉。
+  enableLegacyMesStateLabel: false,
   wrongOrderHintEnabled: false,
   cardStepTotalEnabled: false,
   sendReportedBaseline: false,

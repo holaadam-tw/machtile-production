@@ -13661,6 +13661,9 @@ body.hmcall-open .machtile-session-badge { display: none; }
 .hmcall-strip-foot button { min-height: 44px; padding: 4px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; color: #344054; font-size: 15px; font-weight: 800; cursor: pointer; }
 /* B03–B07 同時做多張：每張一框；右下角浮動列會擋最後一排按鈕，頁尾留可以捲開的空間 */
 .hmcall-tag.is-running { background: var(--green-soft); color: #0f5f2c; }
+.legacy-mes-state { display: flex; align-items: center; gap: 6px; margin: 5px 0 2px; color: #667085; font-size: 13px; font-weight: 700; line-height: 1.35; }
+.legacy-mes-state > span { width: 7px; height: 7px; border-radius: 50%; background: #98a2b3; }
+.legacy-mes-state.is-running > span { background: #1f8f4e; box-shadow: 0 0 0 2px #d1fadf; }
 .hmcall-strip-row.is-multi { border-left: 6px solid #98a2b3; }
 .hmcall-strip-row.is-multi:has([data-hmcall-state="running"]) { border-left-color: var(--green-strong); }
 .hmcall-strip-row.is-multi:has([data-hmcall-state="stopped"]) { border-left-color: #b42318; }
