@@ -14184,3 +14184,10 @@ body.hide-admin-menu .mobile-tabs { grid-auto-flow: column; grid-auto-columns: 1
   font-weight: 700;
   line-height: 1.45;
 }
+
+/* L-132 防選錯工單：提醒不阻擋，兩顆操作鈕均符合觸控高度。 */
+.wrong-order-hint { position:absolute; inset:0; z-index:8; display:grid; place-items:center; padding:20px; background:#0009; }
+.wrong-order-hint-card { width:min(580px,100%); display:grid; gap:12px; padding:20px; border:2px solid #f59e0b; border-radius:14px; background:#fff7d6; color:#713f12; box-shadow:0 20px 60px #0005; }
+.wrong-order-hint-card>strong { color:#9a3412; font-size:1.2rem; }
+.wrong-order-hint-card>div { display:grid; gap:10px; }
+.wrong-order-hint-card button { min-height:44px; }
