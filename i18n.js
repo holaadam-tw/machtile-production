@@ -520,6 +520,8 @@
       hmcall_continue_none: "沒有可繼續做的單",
       hmcall_add_orders: "加新單",
       hmcall_doing: "做中",
+      hmcall_not_started_today: "今天還沒開工",
+      hmcall_started_today: "今天已開工",
       hmcall_machine_total: "機台目前總數",
       hmcall_machine_total_required: "請填這張的機台目前總數",
       hmcall_start_n: "開工 {{n}} 張",
@@ -2030,6 +2032,8 @@
       hmcall_continue_none: "Không có đơn để tiếp tục", // _draft
       hmcall_add_orders: "Thêm đơn mới", // _draft
       hmcall_doing: "Đang làm", // _draft
+      hmcall_not_started_today: "Hôm nay chưa bắt đầu", // _draft
+      hmcall_started_today: "Hôm nay đã bắt đầu", // _draft
       hmcall_machine_total: "Tổng hiện tại trên máy", // _draft
       hmcall_machine_total_required: "Hãy nhập tổng hiện tại của đơn này", // _draft
       hmcall_start_n: "Bắt đầu {{n}} đơn", // _draft

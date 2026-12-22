@@ -1,4 +1,6 @@
 {
+  "hmcall_not_started_today": { "value": "Hôm nay chưa bắt đầu", "_draft": true },
+  "hmcall_started_today": { "value": "Hôm nay đã bắt đầu", "_draft": true },
   "card_step_total_split": { "value": "Máy này {{machine}}・máy khác {{other}}", "_draft": true },
   "part_number": { "value": "Mã linh kiện", "_draft": true },
   "report_applied_success": { "value": "Báo công thành công: {{good}} hàng tốt", "_draft": true },

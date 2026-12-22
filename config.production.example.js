@@ -18,6 +18,7 @@ window.MACHTILE_CONFIG = {
   orderDetailSimplifyEnabled: false,
   cardCycleTimeWithoutStartEnabled: false,
   dailyStartButtonInstantHideEnabled: false,
+  hmcDailyStartMachines: [],
   overtimeStartButtonEnabled: false,
   overtimePromptEnabled: false,
   overtimeNoStartEnabled: false,

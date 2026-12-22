@@ -202,7 +202,7 @@ export async function launch() {
 }
 export const problems = [];   // 頁面錯誤、打到外面的請求：最後一定要是空的
 // base＝git 版本（例：父 commit）：app.js／i18n.js／styles.css／index.html 用那一版的內容，拿來做逐字比對
-export async function open(be, { cfg = {}, flag = ["B01", "B02"], viewport = { width: 800, height: 1280 }, lang = "", base = "", patch = null, ready = "ready", route: entry = "/", liveConfig = false } = {}) {
+export async function open(be, { cfg = {}, flag = ["B01", "B02"], dailyStartFlag = [], viewport = { width: 800, height: 1280 }, lang = "", base = "", patch = null, ready = "ready", route: entry = "/", liveConfig = false } = {}) {
   const context = await browser.newContext({ serviceWorkers: "block", viewport, timezoneId: "Asia/Taipei", locale: "zh-TW" });
   context.setDefaultTimeout(15000);
   const token = `${b64({ alg: "HS256" })}.${b64({ sub: id(801), exp: Math.floor(be.clock() / 1000) + 86400 * 3, app_metadata: { tenant_id: T, role: be.role } })}.sig`;
@@ -213,7 +213,7 @@ export async function open(be, { cfg = {}, flag = ["B01", "B02"], viewport = { w
     if (language) localStorage.setItem("machtile.language", language);
     sessionStorage.setItem("machtileAuthSession", JSON.stringify({ version: 1, accessToken: t, refreshToken: "", mode: "session", createdAt: Date.now(), expiresAt: Date.now() + 86400000 * 2 }));
   }, [token, be.shift.ms, lang]);
-  const over = { supabaseUrl: FAKE, supabaseAnonKey: "test", tenantId: T, disableServiceWorker: true, hmcClaimPollMs: 150, stationReportTerminalPollMs: 500, autoDataRefreshMs: 0, ...(liveConfig ? {} : { hmcAllOrdersMachines: flag || [] }), ...cfg };
+  const over = { supabaseUrl: FAKE, supabaseAnonKey: "test", tenantId: T, disableServiceWorker: true, hmcClaimPollMs: 150, stationReportTerminalPollMs: 500, autoDataRefreshMs: 0, ...(liveConfig ? {} : { hmcAllOrdersMachines: flag || [], hmcDailyStartMachines: dailyStartFlag || [] }), ...cfg };
   // 情境自己指定名單，不跟著正式 config.js 的開放進度走：B01/B02 一律當已開放，flag 沒給＝關。要測正式設定本身用 liveConfig。
   const openB12 = liveConfig ? "" : `for(const k of ["stationCommandMachines","finishCloseMachines","shortCompletionMachines","closeShortGuardMachines","standardFinishFlowMachines","pausedResumeMachines","stickyCardPickMachines","stationReportMachines"])window.MACHTILE_CONFIG[k]=[...new Set([...window.MACHTILE_CONFIG[k],"B01","B02"])];`;
   await context.route("**/*", (route) => {

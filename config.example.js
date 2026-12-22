@@ -93,6 +93,7 @@ window.MACHTILE_CONFIG = {
   stickyCardPickMachines: [],
   // B01/B02: one page lists every assigned order; blank rows are not submitted.
   hmcAllOrdersMachines: [],
+  hmcDailyStartMachines: [],
   finishClaimStartComboMachines: [],
   enableShortCompletion: false,
   enableOverPreviousReasonPrompt: false,

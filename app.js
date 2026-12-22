@@ -73,6 +73,7 @@ const config = {
   stickyCardPickMachines: [],
   // HMC end-of-shift reporting. Off preserves the legacy card and report DOM.
   hmcAllOrdersMachines: [],
+  hmcDailyStartMachines: [],
   // 派工池接單機台 allowlist。預設全關；首波核准值 ["A01", "A03"] 由部署旗標同步開啟。
   dispatchPoolMachines: [],
   // 多工站明確名單；machines view 尚無 Station_Type/station_mode，空陣列即全部按 single 處理。
@@ -17091,8 +17092,9 @@ function machtilePickStartPhase(machine, order) {
   return machtileTakeoverCore.pickStartPhase({ ...input, localRun: sameOrder ? local.type : "" });
 }
 function machtilePickStartedToday(machine, order) {
-  if (config.dailyStartWhenRunningEnabled !== true || !order || !machtileStationCmdCore) return false;
-  const code = machtileStationCmdMachineCode(machine);
+  const code = typeof machine === "string" ? machine.trim().toUpperCase() : machtileStationCmdMachineCode(machine);
+  const hmcDailyStart = Array.isArray(config.hmcDailyStartMachines) && config.hmcDailyStartMachines.map(String).map((value) => value.toUpperCase()).includes(code);
+  if ((config.dailyStartWhenRunningEnabled !== true && !hmcDailyStart) || !order || !machtileStationCmdCore) return false;
   const local = machtilePickStartLocal[code];
   const localStart = local?.type === "start" && String(local.orderNo || "") === String(order.id || "")
     && Number(local.step) === Number(order.stationStep)
@@ -21746,6 +21748,17 @@ function machtileHmcCanStart(order) {
 function machtileHmcStartable(phases) {
   return [...phases.stopped, ...phases.unstarted];
 }
+function machtileHmcDailyStartEnabled(code) {
+  const key = String(code || "").trim().toUpperCase();
+  return Array.isArray(config.hmcDailyStartMachines)
+    && config.hmcDailyStartMachines.some((value) => String(value || "").trim().toUpperCase() === key);
+}
+function machtileHmcDailyStartConfigured() {
+  return Array.isArray(config.hmcDailyStartMachines) && config.hmcDailyStartMachines.length > 0;
+}
+function machtileHmcNeedsDailyStart(code, order) {
+  return machtileHmcDailyStartEnabled(code) && machtileHmcOrderPhase(order) === "running" && !machtilePickStartedToday(code, order);
+}
 // 卡片上給人看的狀態（B03–B07）。machtileHmcOrderPhase 管「能不能報工／停工／完工」，這裡管「敢不敢說在做」。
 // 看不到＝unknown；只有剛從 APP 接、工廠還沒確認的才敢說「還沒開工」。
 function machtileHmcOrderState(order) {
@@ -22533,8 +22546,10 @@ function machtileHmcActionMarkup() {
     const label = kind === "start" ? (phase === "stopped" ? "resume" : "start_only") : kind;
     if (machtileHmcNoPalletOrders(code) && ["start", "workstart", "running"].includes(kind)) {
       const pickKey = `order:${machtileHmcAllOrderKey(order)}`, checked = st.actionSelected.has(pickKey), qty = st.actionQty.get(pickKey) || "";
-      const resume = phase === "stopped", disabled = kind === "running" || block || claiming || st.submitting;
-      const stateTag = kind === "running" ? `<span class="hmcall-tag is-running">${escapeHtml(machtileHmcText("doing"))}</span>` : tag;
+      const dailyStart = kind === "running" && machtileHmcDailyStartEnabled(code);
+      const startedToday = dailyStart && !machtileHmcNeedsDailyStart(code, order);
+      const resume = phase === "stopped", disabled = (kind === "running" && !dailyStart) || startedToday || block || claiming || st.submitting;
+      const stateTag = kind === "running" ? `<span class="hmcall-tag is-running">${escapeHtml(machtileHmcText(dailyStart ? (startedToday ? "started_today" : "not_started_today") : "doing"))}</span>` : tag;
       return `<article class="hmcall-row is-pick" data-hmcall-pick-row="${escapeHtml(order.id)}"><div class="hmcall-rowtop"><label class="hmcall-select"><input type="checkbox" data-hmcall-action-check="${escapeHtml(pickKey)}"${checked ? " checked" : ""}${disabled ? " disabled" : ""}><span></span></label>${machtileHmcOrderInfo({ ...machtileHmcOrderFields(order, pallets.get(order)), tag: stateTag })}</div>${resume ? `<label class="hmcall-start-qty"><span>${escapeHtml(machtileHmcText("machine_total"))}</span><input type="number" min="0" step="1" inputmode="numeric" data-hmcall-action-qty="${escapeHtml(pickKey)}" value="${escapeHtml(qty)}"${checked && !st.submitting ? "" : " disabled"}></label>` : ""}${machtileHmcResultMarkup(pickKey)}</article>`;
     }
     return `<article class="hmcall-row is-pick" data-hmcall-pick-row="${escapeHtml(order.id)}"><div class="hmcall-rowtop">${machtileHmcOrderInfo({ ...machtileHmcOrderFields(order, pallets.get(order)), tag })}<button type="button" class="hmcall-pick is-${kind}" data-hmcall-pick="${escapeHtml(kind)}" data-hmcall-key="${escapeHtml(machtileHmcAllOrderKey(order))}"${block || claiming ? " disabled" : ""}>${escapeHtml(machtileHmcText(label))}</button></div></article>`;
@@ -23184,7 +23199,10 @@ function machtileHmcCardActionsMarkup(machine, { canReport, reportNotOpen, locke
   const act = (kind) => `data-hmc-action="${kind}" data-hmc-machine="${escapeHtml(code)}"`;
   const operable = machtileHmcStartedTodayOrders(code, phases);
   const none = machtileHmcNoPalletOrders(code) ? !operable.length : !phases.running.length;
-  const buttons = [command ? button("start", why(false), act("start")) : "",
+  const dailyStartPending = phases.running.some((order) => machtileHmcNeedsDailyStart(code, order));
+  const hideFinishedDailyStart = machtileHmcDailyStartEnabled(code) && config.dailyStartButtonInstantHideEnabled === true
+    && phases.running.length > 0 && !dailyStartPending && !phases.stopped.length && !phases.unstarted.length;
+  const buttons = [command && !hideFinishedDailyStart ? button("start", why(false), act("start")) : "",
     report ? button("report", why(none), `data-hmc-all-open="${escapeHtml(code)}"`) : "",
     command ? button("stop", why(none), act("stop")) : "",
     report && machtileFinishButtonEnabled() ? button("finish", why(none && !phases.stopped.length), act("finish")) : ""].join("");
@@ -29807,7 +29825,7 @@ function switchView(view) {
     }).catch((error) => console.warn("home progress refresh failed", error));
   }
   if (view === "dashboard" && state.source === "supabase"
-    && (config.dailyStartButtonInstantHideEnabled === true || config.overtimeStartButtonEnabled === true)) {
+    && (config.dailyStartButtonInstantHideEnabled === true || config.overtimeStartButtonEnabled === true || machtileHmcDailyStartConfigured())) {
     void machtileLoadOvertimeStartSegments(new Date()).then(machtileRefreshCardSections)
       .catch((error) => console.warn("home start commands refresh failed; keeping the last result", error));
   }
@@ -29879,7 +29897,7 @@ function machtileRenderHomeOvertimeCard(now = new Date()) {
 
 async function machtileLoadOvertimeStartSegments(now = new Date()) {
   const overtimeEnabled = config.overtimeStartCardEnabled === true;
-  const dailyStartEnabled = config.dailyStartWhenRunningEnabled === true || config.dailyStartButtonInstantHideEnabled === true || config.overtimeStartButtonEnabled === true;
+  const dailyStartEnabled = config.dailyStartWhenRunningEnabled === true || config.dailyStartButtonInstantHideEnabled === true || config.overtimeStartButtonEnabled === true || machtileHmcDailyStartConfigured();
   if ((!overtimeEnabled && !dailyStartEnabled) || state.source !== "supabase" || !machtileStationCmdCore) return;
   const day = machtileFactoryDateIso(now.toISOString());
   const start = new Date(`${day}T00:00:00+08:00`).toISOString();
@@ -36723,7 +36741,7 @@ function machtileToggleTodayFilter(kind) {
 async function machtileTodayTick() {
   const core = machtileTodayReportCore();
   if (!core || !document.getElementById("statsGrid")) return;
-  if (state.source === "supabase" && (config.dailyStartButtonInstantHideEnabled === true || config.overtimeStartButtonEnabled === true)) {
+  if (state.source === "supabase" && (config.dailyStartButtonInstantHideEnabled === true || config.overtimeStartButtonEnabled === true || machtileHmcDailyStartConfigured())) {
     try { await machtileLoadOvertimeStartSegments(new Date()); } catch (error) { console.warn("today start commands refresh failed; keeping the last result", error); }
   }
   const ecore = machtileCardEstimateCore();

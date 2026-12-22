@@ -137,6 +137,7 @@ window.MACHTILE_CONFIG = {
   stickyCardPickMachines: ["B03", "B04", "B05", "B06", "B07"],
   // 全部掛單畫面（L-138，owner 2026-12-17）：一台同時掛多張時每張都列出、各自開工／停工／報工。只開 B03–B07；B01/B02 留舊 MES。
   hmcAllOrdersMachines: ["B03", "B04", "B05", "B06", "B07"],
+  hmcDailyStartMachines: ["B03", "B04", "B05", "B06", "B07"],
   inspectionLinkBaseUrl: "https://holaadam-tw.github.io/I-Reporter/",
   // Stage-2 智慧報工獨立開關；預設關，關時批次報工沿用既有流程且不讀雲端防呆設定。
   enableStationReport: true,

@@ -1,4 +1,6 @@
 {
+  "hmcall_not_started_today": "今天還沒開工",
+  "hmcall_started_today": "今天已開工",
   "card_step_total_split": "這台 {{machine}}・其他機台 {{other}}",
   "part_number": "料號",
   "report_applied_success": "報工成功：良品 {{good}} 件",
