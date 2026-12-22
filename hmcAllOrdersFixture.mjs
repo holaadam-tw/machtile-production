@@ -4,6 +4,8 @@ import childProcess from "node:child_process"; import fs from "node:fs"; import 
 export const appDir = path.dirname(fileURLToPath(import.meta.url));
 const FAKE = "https://qa-fake-supabase.test", T = "11111111-1111-4111-8111-111111111111", ALL = ["A01", "B01", "B02", "B03", "B04", "B05", "B06", "B07"];
 const ORIGIN = "https://app.machtile.com";
+// Owner 建議值；正式 config.js 要等截圖確認後才套用。
+export const SUGGESTED_HMC_DAILY_START_MACHINES = ["B01", "B02"];
 export const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 export const pid = (o) => id(300 + o.n);
 export const user = { id: id(901), name: "展示作業員", legacy_user_id: "QA-0001" };

@@ -21814,6 +21814,9 @@ function machtileHmcDailyStartEnabled(code) {
 function machtileHmcDailyStartConfigured() {
   return Array.isArray(config.hmcDailyStartMachines) && config.hmcDailyStartMachines.length > 0;
 }
+function machtileHmcBatchDailyStartEnabled(code) {
+  return machtileHmcNoPalletOrders(code) || (machtileHmcAllOrdersEnabled(code) && machtileHmcDailyStartEnabled(code));
+}
 function machtileHmcNeedsDailyStart(code, order) {
   return machtileHmcDailyStartEnabled(code) && machtileHmcOrderPhase(order) === "running" && !machtilePickStartedToday(code, order);
 }
@@ -21908,6 +21911,10 @@ const MACHTILE_HMC_DAY_REFRESH_MS = 120000;
 const MACHTILE_HMC_DAY_TIMEOUT_MS = 8000;
 const machtileHmcDayState = new Map();   // 機台 → 今天這台的勾選（saved＝伺服器今天存的；previous＝上一次存的；ticks＝畫面上的）
 const machtileHmcDayBlank = (workDate = "") => ({ status: "idle", workDate, version: 0, saved: null, previous: new Set(), loadedAt: 0, ticks: new Set(), dirty: false, editing: false, message: "", tone: "", uuid: "", uuidKey: "" });
+function machtileHmcDayFeatureMissing(error) {
+  const text = String(error?.message || error || "");
+  return /(?:^404[\s\S]*could not find (?:the )?function|could not find (?:the )?(?:function|table)[\s\S]*(?:hmc_day_plan_read|hmc_day_plan)|relation ["']?(?:public\.)?hmc_day_plan["']? does not exist)/i.test(text);
+}
 function machtileHmcDay(code) {
   const key = String(code || "").toUpperCase();
   if (!machtileHmcDayState.has(key)) machtileHmcDayState.set(key, { ...machtileHmcDayBlank(), promise: null });
@@ -21935,7 +21942,8 @@ async function machtileHmcDayLoad(code, { force = false, keepTicks = false } = {
       if (!day.dirty && !keepTicks) day.ticks = new Set(read.saved || read.previous);
     } catch (error) {
       console.info("hmc day plan unavailable", error?.message || error);
-      day.status = "error";   // 讀不到＝不知道；不可當成「都沒勾」
+      // 尚未安裝 hmc_day_plan 的環境不顯示錯誤；其他讀取失敗仍照舊提示，且都不可當成「都沒勾」。
+      day.status = machtileHmcDayFeatureMissing(error) ? "unavailable" : "error";
     } finally {
       day.loadedAt = Date.now();
       day.promise = null;
@@ -22602,7 +22610,7 @@ function machtileHmcActionMarkup() {
     const tagKey = claiming ? "tag_claiming" : phase === "stopped" ? "tag_stopped" : phase === "unstarted" ? "tag_unstarted" : "";
     const tag = tagKey ? `<span class="hmcall-tag is-${phase}">${escapeHtml(machtileHmcText(tagKey))}</span>` : "";
     const label = kind === "start" ? (phase === "stopped" ? "resume" : "start_only") : kind;
-    if (machtileHmcNoPalletOrders(code) && ["start", "workstart", "running"].includes(kind)) {
+    if ((machtileHmcNoPalletOrders(code) && ["start", "workstart", "running"].includes(kind)) || (kind === "running" && machtileHmcBatchDailyStartEnabled(code))) {
       const pickKey = `order:${machtileHmcAllOrderKey(order)}`, checked = st.actionSelected.has(pickKey), qty = st.actionQty.get(pickKey) || "";
       const dailyStart = kind === "running" && machtileHmcDailyStartEnabled(code);
       const startedToday = dailyStart && !machtileHmcNeedsDailyStart(code, order);
@@ -22620,7 +22628,7 @@ function machtileHmcActionMarkup() {
     body = machtileHmcNoPalletOrders(code) ? `${blockNote}<h3>${escapeHtml(machtileHmcText("continue_orders"))}</h3><div class="hmcall-rows" data-hmcall-continue>${[...phases.stopped.map((order) => row(order, "workstart")), ...phases.running.map((order) => row(order, "running"))].join("") || none("continue_none")}</div>
       <h3>${escapeHtml(machtileHmcText("add_orders"))}</h3><div class="hmcall-rows" data-hmcall-attached>${phases.unstarted.map((order) => row(order, "start")).join("") || none("attached_none")}</div>
       <h3>${escapeHtml(machtileHmcText("pool"))}</h3><input type="search" class="hmcall-search" data-hmcall-search value="${escapeHtml(st.query)}" placeholder="${placeholder}" aria-label="${placeholder}"><div class="hmcall-rows" data-hmcall-pool-list>${machtileHmcPoolListMarkup(code, block)}</div>`
-      : `${blockNote}<h3>${escapeHtml(machtileHmcText("attached"))}</h3><div class="hmcall-rows" data-hmcall-attached>${machtileHmcStartable(phases).map((order) => row(order, "start")).join("") || none("attached_none")}</div>
+      : `${blockNote}${machtileHmcDailyStartEnabled(code) ? `<h3>${escapeHtml(machtileHmcText("continue_orders"))}</h3><div class="hmcall-rows" data-hmcall-continue>${phases.running.map((order) => row(order, "running")).join("") || none("continue_none")}</div>` : ""}<h3>${escapeHtml(machtileHmcText("attached"))}</h3><div class="hmcall-rows" data-hmcall-attached>${machtileHmcStartable(phases).map((order) => row(order, "start")).join("") || none("attached_none")}</div>
       <h3>${escapeHtml(machtileHmcText("pool"))}</h3><input type="search" class="hmcall-search" data-hmcall-search value="${escapeHtml(st.query)}" placeholder="${placeholder}" aria-label="${placeholder}"><div class="hmcall-rows" data-hmcall-pool-list>${machtileHmcPoolListMarkup(code, block)}</div>`;
   } else if (st.action === "workstart") {
     const orders = [...phases.stopped, ...phases.unstarted.filter((order) => machtileHmcLocalPhase(order))];
@@ -22631,9 +22639,9 @@ function machtileHmcActionMarkup() {
   }
   const selected = st.actionSelected.size;
   const progressText = st.submitting && st.batch ? machtileHmcText("starting_n", { i: st.batch.index || 1, n: st.batch.items.length }) : "";
-  const batch = machtileHmcNoPalletOrders(code) && ["start", "workstart"].includes(st.action) ? `<button type="button" class="hmcall-btn is-primary" data-hmcall-action-submit${!selected || st.submitting || block ? " disabled" : ""}>${escapeHtml(st.submitting ? progressText || machtileHmcText("sending") : machtileHmcText("start_n", { n: selected }))}</button>` : "";
-  if (st.action === "start" && machtileHmcNoPalletOrders(code) && st.batch) body = `${machtileHmcBatchProgressMarkup()}${body}`;
-  const actionKey = st.action === "start" && machtileHmcNoPalletOrders(code) ? "start_batch" : st.action;
+  const batch = machtileHmcBatchDailyStartEnabled(code) && ["start", "workstart"].includes(st.action) ? `<button type="button" class="hmcall-btn is-primary" data-hmcall-action-submit${!selected || st.submitting || block ? " disabled" : ""}>${escapeHtml(st.submitting ? progressText || machtileHmcText("sending") : machtileHmcText("start_n", { n: selected }))}</button>` : "";
+  if (st.action === "start" && machtileHmcBatchDailyStartEnabled(code) && st.batch) body = `${machtileHmcBatchProgressMarkup()}${body}`;
+  const actionKey = st.action === "start" && machtileHmcBatchDailyStartEnabled(code) ? "start_batch" : st.action;
   return machtileHmcSheetMarkup({ title: machtileHmcText(`${actionKey}_title`, { code }), sub: `<p>${escapeHtml(machtileHmcText(`${actionKey}_hint`))}</p>`, body,
     footer: `<footer class="hmcall-foot"><button type="button" class="hmcall-btn" data-hmcall-close>${escapeHtml(machtileTranslate("close"))}</button>${batch}</footer>` });
 }
@@ -22841,7 +22849,7 @@ function machtileHmcBatchTone(item) {
 // 卡片上（視窗關掉後）：「開工：1 張成功、1 張等工廠確認、1 張未送（已取消）」
 function machtileHmcBatchCardSummary(code) {
   const st = machtileHmcAllOrdersState, batch = st.batch;
-  if (!batch || batch.code !== code || !machtileHmcNoPalletOrders(code) || (st.open && st.view === "action" && st.machineCode === code)) return "";
+  if (!batch || batch.code !== code || !machtileHmcBatchDailyStartEnabled(code) || (st.open && st.view === "action" && st.machineCode === code)) return "";
   const count = (tone) => batch.items.filter((item) => machtileHmcBatchTone(item) === tone).length;
   const parts = [["ok", "batch_card_ok"], ["wait", "batch_card_wait"], ["bad", "batch_card_bad"], ["cancel", batch.stop === "noreply" ? "batch_card_cancel_noreply" : "batch_card_cancel"]]
     .map(([tone, text]) => (count(tone) ? machtileHmcText(text, { n: count(tone) }) : "")).filter(Boolean);
@@ -23369,6 +23377,8 @@ function renderMachineCard(machine) {
   const hmcAllOrders = machtileHmcAllOrdersEnabled(machine.code || machine.name);
   const hmcNoPallet = machtileHmcNoPalletOrders(machine);
   const hmcCount = hmcNoPallet ? machtileHmcAllOrderCandidates(machine.code || machine.name).length : 0;
+  const hmcDailyFooter = hmcNoPallet || (hmcAllOrders && machtileHmcDailyStartEnabled(machine.code || machine.name));
+  const hmcFooterCount = hmcDailyFooter ? machtileHmcAllOrderCandidates(machine.code || machine.name).length : 0;
   const hmcMulti = hmcCount > 1;   // 兩張以上：以單張為準的欄位全部移進各張自己的框
   const reportAction = hmcAllOrders ? "" : pickActions && !pickActions.includes("report") ? "" : reportNotOpen ? "" : order && canReport && !returnClaimLocked
     ? `<button type="button" class="machine-report-button" ${reportAttr}>${escapeHtml(machtileTranslate("report"))}</button>`
@@ -23465,7 +23475,7 @@ ${hmcMulti ? "" : `      <div class="machine-metrics">
       </details>`}
 
       ${hmcMulti ? "" : machtileInspectionStatusMarkup(machine, order)}${stationCmd.status}${reportNotOpen ? `<p class="machine-report-not-open" data-no-detail data-report-not-open>${escapeHtml(machtileTranslate("legacy_report_blocked_not_open"))}</p>` : ""}<footer class="machine-tile-footer${stationCmd.active ? " has-station-cmd" : ""}">
-        ${hmcNoPallet ? machtileHmcFooterStatus(order, machine, hmcCount) : machtileCardFooterStatus(order, machine)}
+        ${hmcDailyFooter ? machtileHmcFooterStatus(order, machine, hmcFooterCount) : machtileCardFooterStatus(order, machine)}
         <div class="machine-tile-actions${hmcAllOrders ? " is-hmcall" : ""}">
           ${hmcAllActions}${reportAction}${hmcMulti ? "" : machtileInspectionLinkMarkup(machine, order)}${hmcAllOrders ? "" : stationCmd.buttons}${finishAction}
           ${isHmc && !hmcAllOrders && !machine.cardPickMissing ? `<a class="machine-hmc-report-link" data-no-detail href="${escapeHtml(hmcUrl)}">多盤多工件每日盤點</a>` : ""}

@@ -537,8 +537,8 @@ t("w6 兩台平板：晚存的被提醒、看得到對方勾了什麼；再按�
 t("w7 下班前：白天要做卻沒增加的列出來提醒，不擋；沒勾的照樣可以報", async () => {
   const be = makeBackend({ at: EVENING }); be.day.saved["2026-12-17"] = { version: 1, ids: ids(be, 101, 103, 105) }; const { page } = await open(be); await openReportPage(page); await fill(page, W(101), 108); await fill(page, W(105), 30); await fill(page, W(102), 50); await toConfirm(page); assert.equal(await text(sheet(page).locator("[data-hmcall-reminder]")), "今天白天做，但沒有增加：CPDG-06本體、HCG-06本體"); await submitBtn(page).click(); await page.waitForTimeout(100); await idle(page); assert.deepEqual(finalsOf(be).map((c) => c[1]), [W(101), W(102)]); assert.equal(be.day.sets.length, 0);
 });
-t("w8 雲端還沒有這支 RPC：寫讀不到白天安排，報工照常；不會當成沒勾", async () => {
-  const be = makeBackend({ at: MORNING, day: { missing: true } }); const { page } = await open(be); await openReportPage(page); assert.match(await text(sheet(page).locator("[data-hmcall-day-error]")), /讀不到白天安排/); assert.equal(await sheet(page).locator("input[data-hmcall-day]").count(), 0); await fill(page, W(101), 100); await sendAll(page); assert.equal(be.finals().length, 1); assert.equal(be.day.sets.length, 0);
+t("w8 雲端還沒有這支 RPC：安靜隱藏白天安排，報工照常；不會當成沒勾", async () => {
+  const be = makeBackend({ at: MORNING, day: { missing: true } }); const { page } = await open(be); await openReportPage(page); assert.equal(await sheet(page).locator("[data-hmcall-day-error]").count(), 0); assert.doesNotMatch(await text(sheet(page)), /讀不到白天安排/); assert.equal(await sheet(page).locator("input[data-hmcall-day]").count(), 0); await fill(page, W(101), 100); await sendAll(page); assert.equal(be.finals().length, 1); assert.equal(be.day.sets.length, 0);
 });
 
 // ---------------- 版面 ----------------
