@@ -31,6 +31,21 @@ t("旗標空：卡片按鈕維持基準逐位元相同", async () => {
   assert.equal(await run(), await run(BASE));
 });
 
+t("A 機不在每日開工旗標：本機 start 列不合併且與基準逐位元相同", async () => {
+  const run = async (base = "") => {
+    const be = makeBackend(); const { page } = await open(be, { base, dailyStartFlag: [], cfg: { dailyStartWhenRunningEnabled: true } });
+    return page.evaluate(() => {
+      const order = { id: "A-LOCAL-ONLY", stationStep: 7, processId: "a-local-process" };
+      state.localStationStartRows.push({ machine_code: "A01", command_type: "start", status: "applied", expected_order_no: order.id,
+        expected_index_sn: order.stationStep, applied_at: new Date().toISOString() });
+      return machtilePickStartedToday("A01", order);
+    });
+  };
+  const current = await run();
+  assert.equal(current, false, "A 機不可把本機 station start 當成今日已開工");
+  assert.equal(current, await run(BASE), "旗標空的 A 機判定必須與 50f2a26 相同");
+});
+
 t("旗標含 B03：做中未開工可勾，送一筆與 A 機同形的 start 且不帶數量", async () => {
   const be = makeBackend(); const { page } = await open(be, { dailyStartFlag: [MACHINE] });
   assert.equal(await cardOf(page, MACHINE).locator('[data-hmc-action="start"]').count(), 1);
@@ -80,6 +95,36 @@ t("今天已開工：running 列不可勾且全部開過後卡片開工鈕仍保
     assert.equal(await check(page, wo).isDisabled(), true);
     assert.match(await text(page.locator(`[data-hmcall-pick-row="${wo}"]`)), /今天已開工/);
   }
+});
+
+t("今天開過後停工：仍列入報工清單，卡片報工／停工／完工可按", async () => {
+  const be = makeBackend();
+  const order = be.of(FIRST); order.status = "paused";
+  be.history.push({ command_type: "start", status: "applied", machine_code: MACHINE, expected_order_no: FIRST,
+    expected_index_sn: order.sn, applied_at: be.now() });
+  const { page } = await open(be, { dailyStartFlag: [MACHINE], cfg: { enableFinishButton: true, stationReportMachines: [MACHINE] } });
+  await page.waitForFunction(() => state.dailyStationStartRows.some((row) => row.machine_code === "B03" && row.command_type === "start"));
+  await page.evaluate(() => renderWorkOrders());
+  const card = cardOf(page, MACHINE);
+  assert.deepEqual(await card.locator('[data-hmc-all-open],[data-hmc-action="stop"],[data-hmc-action="finish"]').evaluateAll((nodes) => nodes.map((node) => [node.dataset.hmcAllOpen ? "report" : node.dataset.hmcAction, node.disabled])),
+    [["report", false], ["stop", false], ["finish", false]]);
+  await openReportPage(page, MACHINE);
+  assert.equal(await rowOf(page, FIRST).count(), 1, "停工中的今日已開工單仍須出現在報工清單");
+});
+
+t("後端 rejected ALREADY_RUNNING：畫面鎖定該列且不得重複送出", async () => {
+  const be = makeBackend();
+  be.hooks.submit = (body) => body.p_command_type === "start" ? { row: { status: "rejected", reject_code: "ALREADY_RUNNING", reject_message: "already running", applied_at: null } } : null;
+  const { page } = await open(be, { dailyStartFlag: [MACHINE] });
+  await openAction(page, "start", MACHINE);
+  await check(page, FIRST).check();
+  await page.locator("[data-hmcall-action-submit]").click();
+  await until(() => be.commands("start").length === 1, "ALREADY_RUNNING start 指令");
+  await idle(page);
+  assert.match(await text(page.locator(`[data-hmcall-pick-row="${FIRST}"]`)), /開工成功（這張本來就在做）/);
+  await page.locator("[data-hmcall-action-submit]").click({ force: true });
+  await page.waitForTimeout(300);
+  assert.equal(be.commands("start").length, 1, "終態 ALREADY_RUNNING 不可再次送出");
 });
 
 t("報工不需要先開工", async () => {

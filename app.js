@@ -17102,7 +17102,7 @@ function machtilePickStartedToday(machine, order) {
     && Number(local.step) === Number(order.stationStep)
     && machtileStationCmdCore.taiwanParts(new Date(local.at))?.day === machtileStationCmdCore.taiwanParts(new Date())?.day;
   return localStart || machtileStationCmdCore.startedToday({
-    commandRows: [...state.dailyStationStartRows, ...state.localStationStartRows],
+    commandRows: hmcDailyStart ? [...state.dailyStationStartRows, ...state.localStationStartRows] : state.dailyStationStartRows,
     reportRows: machtileCardState.todayStatus === "ok" ? machtileCardState.todayRows : [],
     machineCode: code, orderNo: order.id, step: order.stationStep, processId: order.processId,
   });
