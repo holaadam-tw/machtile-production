@@ -126,6 +126,15 @@
       language_label: "語言",
       language_zh_hant: "繁中",
       language_vi: "Tiếng Việt",
+      wrong_order_hint_title: "這張工單可能不是現在該做的",
+      wrong_order_hint_progress: "整道已報 {{done}} / {{total}}，剩 {{remaining}} 件",
+      wrong_order_hint_over: "整道已超過 {{count}} 件",
+      wrong_order_hint_has_new: "有同料號、同一道且可在這台做的新單。",
+      wrong_order_hint_no_new: "這張已經一段時間沒有報工，請確認是否選錯。",
+      wrong_order_hint_switch: "改做新單",
+      wrong_order_hint_reselect: "回去重選",
+      wrong_order_hint_keep: "還是做這張",
+      wrong_order_hint_note: "只切換選擇，不會自動開工、報工或更動舊單。",
       login_title: "MachTile 統一登入",
       login_checking: "正在檢查登入狀態…",
       login_redirect_hint: "已登入會直接進入，未登入會前往統一登入。",
@@ -1639,6 +1648,15 @@
       language_label: "Ngôn ngữ",
       language_zh_hant: "繁中",
       language_vi: "Tiếng Việt",
+      wrong_order_hint_title: "Có thể đây không phải lệnh cần làm lúc này", // _draft
+      wrong_order_hint_progress: "Cả công đoạn đã báo {{done}} / {{total}}, còn {{remaining}} sản phẩm", // _draft
+      wrong_order_hint_over: "Cả công đoạn đã vượt {{count}} sản phẩm", // _draft
+      wrong_order_hint_has_new: "Có lệnh mới cùng mã hàng, cùng công đoạn và máy này có thể làm.", // _draft
+      wrong_order_hint_no_new: "Lệnh này đã lâu chưa báo công. Vui lòng kiểm tra có chọn nhầm không.", // _draft
+      wrong_order_hint_switch: "Chuyển sang lệnh mới", // _draft
+      wrong_order_hint_reselect: "Quay lại chọn", // _draft
+      wrong_order_hint_keep: "Vẫn làm lệnh này", // _draft
+      wrong_order_hint_note: "Chỉ đổi lựa chọn; không tự khởi công, báo công hay sửa lệnh cũ.", // _draft
       login_title: "Đăng nhập hợp nhất MachTile",
       login_checking: "Đang kiểm tra trạng thái đăng nhập…",
       login_redirect_hint: "Nếu đã đăng nhập, bạn sẽ vào thẳng hệ thống; nếu chưa, hệ thống sẽ chuyển đến trang đăng nhập.",

@@ -66,6 +66,10 @@ const config = {
   // 選工單／開工分開（owner 2026-10-26）：機台代號陣列；["*"]＝全部。預設全關＝卡片跟以前一樣。
   enablePickStartFlow: false,
   pickStartFlowMachines: [],
+  wrongOrderHintEnabled: false,
+  wrongOrderHintRemainingQty: 5,
+  wrongOrderHintRemainingPercent: 5,
+  wrongOrderHintStaleDays: 7,
   // 暫停接回（B03–B06）：只讓「雲端 paused」的工序在名單內機台留在卡片上、出「開工（接回）／完工」；不開選工單、不開接手。空陣列＝跟以前完全一樣。
   pausedResumeMachines: [],
   // 手動選的工單重新整理後留在同一張（單號＋道次，記在這台平板）。掛兩張以上又沒選過、那張不在了、別張有新的報工／開工、
@@ -14471,6 +14475,29 @@ function machtileCardSelectionReopenOptions(holder, machineCode) {
   return { poolOnly: pickOrder ? !machtileCanEditSchedule() || !machtileCanAssignToMachine(machineCode) : !machtileCanEditSchedule(), refreshPool: false, pickOrder };
 }
 
+const MACHTILE_WRONG_ORDER_ACK_KEY = "machtile.wrongOrderHintAck.v1";
+const machtileWrongOrderAckKey = (order) => `${machtileFactoryDateIso()}|${String(order?.processId || "")}`;
+function machtileWrongOrderAcknowledged(order) { try { return JSON.parse(sessionStorage.getItem(MACHTILE_WRONG_ORDER_ACK_KEY) || "{}")[machtileWrongOrderAckKey(order)] === true; } catch { return false; } }
+function machtileAcknowledgeWrongOrder(order) { try { const all = JSON.parse(sessionStorage.getItem(MACHTILE_WRONG_ORDER_ACK_KEY) || "{}"); all[machtileWrongOrderAckKey(order)] = true; sessionStorage.setItem(MACHTILE_WRONG_ORDER_ACK_KEY, JSON.stringify(all)); } catch { /* optional */ } }
+function machtileWrongOrderDecision(order, machineCode) {
+  const core = window.MachTileWrongOrderHintCore;
+  if (config.wrongOrderHintEnabled !== true || !core || !order) return { show: false, reason: "flag_off" };
+  const progress = machtileFinishCardProgress(order);
+  if (!progress || progress.legacyKnown !== true || !Number.isFinite(Number(progress.done))) return { show: false, reason: "unknown_quantity" };
+  const machine = machtileScheduleMachine(machineCode), choices = machine ? machtileCardSelectionCandidates(machine) : { assigned: [], unassigned: [] };
+  const candidates = [...choices.assigned, ...choices.unassigned].map((candidate) => ({ source: candidate, workOrderId: candidate.id, partNo: candidate.partNo, processKey: candidate.stationStep, eligible: true, completed: candidate.workStatus === "completed" || candidate.processStatus === "completed", cancelled: candidate.workStatus === "cancelled" || candidate.processStatus === "cancelled" }));
+  const activity = machtileCardActivityOf(order);
+  return core.decide({ reportedTotal: Number(progress.done), orderQty: Number(order.total), now: Date.now(), lastReportedAt: activity?.lastReportAt || activity?.legacyUpdatedAt || null, acknowledgedThisShift: machtileWrongOrderAcknowledged(order), current: { workOrderId: order.id, partNo: order.partNo, processKey: order.stationStep }, candidates, settings: { remainingQty: Number(config.wrongOrderHintRemainingQty), remainingPercent: Number(config.wrongOrderHintRemainingPercent), staleDays: Number(config.wrongOrderHintStaleDays) } });
+}
+function machtileShowWrongOrderHint(holder, machineCode, processId, order, decision) {
+  holder.querySelector("[data-wrong-order-hint]")?.remove();
+  const suggested = decision.candidates[0]?.source || null;
+  const progress = decision.overBy > 0 ? machtileTranslate("wrong_order_hint_over", { count: decision.overBy }) : machtileTranslate("wrong_order_hint_progress", { done: decision.reported, total: decision.orderQty, remaining: decision.remaining });
+  const modal = document.createElement("div"); modal.className = "wrong-order-hint"; modal.dataset.wrongOrderHint = "true"; modal.setAttribute("role", "alertdialog"); modal.setAttribute("aria-modal", "true");
+  modal.innerHTML = `<div class="wrong-order-hint-card"><strong>⚠ ${escapeHtml(machtileTranslate("wrong_order_hint_title"))}</strong><span>${escapeHtml(order.id)}・${escapeHtml(machtileOperationLabel(order))}</span><span>${escapeHtml(progress)}</span><p>${escapeHtml(machtileTranslate(suggested ? "wrong_order_hint_has_new" : "wrong_order_hint_no_new"))}</p><div>${suggested ? `<button type="button" class="primary" data-wrong-order-switch="${escapeHtml(suggested.processId)}" data-wrong-order-machine="${escapeHtml(machineCode)}">${escapeHtml(machtileTranslate("wrong_order_hint_switch"))}</button>` : `<button type="button" class="primary" data-wrong-order-reselect>${escapeHtml(machtileTranslate("wrong_order_hint_reselect"))}</button>`}<button type="button" data-wrong-order-keep="${escapeHtml(processId)}" data-wrong-order-machine="${escapeHtml(machineCode)}">${escapeHtml(machtileTranslate("wrong_order_hint_keep"))}</button></div><small>${escapeHtml(machtileTranslate("wrong_order_hint_note"))}</small></div>`;
+  holder.querySelector(".card-selection-panel")?.appendChild(modal); modal.querySelector(".primary")?.focus();
+}
+
 function machtileOpenCardSelection(machineCode, { poolOnly = false, refreshPool = true, pickOrder = false } = {}) {
   const machine = machtileScheduleMachine(machineCode);
   if (!machine) return;
@@ -14528,13 +14555,15 @@ function machtileOpenCardSelection(machineCode, { poolOnly = false, refreshPool 
   machtilePickOrderApplySearch(holder);
 }
 
-async function machtileCommitCardSelection(machineCode, processId) {
+async function machtileCommitCardSelection(machineCode, processId, { wrongOrderConfirmed = false } = {}) {
   const holder = document.getElementById("machtileCardSelection");
   if (!holder || holder.dataset.pending === "true") return;
   if (holder.dataset.pickOrder === "true") {
     const pickMachine = machtileScheduleMachine(machineCode);
     const { assigned: pickAssigned, unassigned: pickUnassigned } = pickMachine ? machtileCardSelectionCandidates(pickMachine) : { assigned: [], unassigned: [] };
     const target = [...pickAssigned, ...pickUnassigned].find(order => order.processId === processId);
+    const warning = machtileWrongOrderDecision(target, machineCode);
+    if (!wrongOrderConfirmed && warning.show) { machtileShowWrongOrderHint(holder, machineCode, processId, target, warning); return; }
     if (!machtilePickOrderConfirm(target?.id, target?.stationStep, pickMachine?.name || machineCode)) return;
   }
   const errorBox = holder.querySelector("[data-card-selection-error]");
@@ -35363,6 +35392,15 @@ function bindEvents() {
       machtileCommitCardSelection(cardSelectProcess.dataset.cardSelectMachine, cardSelectProcess.dataset.cardSelectProcess);
       return;
     }
+    const wrongSwitch = event.target.closest("[data-wrong-order-switch]");
+    if (wrongSwitch) { machtileCommitCardSelection(wrongSwitch.dataset.wrongOrderMachine, wrongSwitch.dataset.wrongOrderSwitch, { wrongOrderConfirmed: true }); return; }
+    const wrongKeep = event.target.closest("[data-wrong-order-keep]");
+    if (wrongKeep) {
+      const machine = machtileScheduleMachine(wrongKeep.dataset.wrongOrderMachine), choices = machine ? machtileCardSelectionCandidates(machine) : { assigned: [], unassigned: [] };
+      const target = [...choices.assigned, ...choices.unassigned].find((order) => order.processId === wrongKeep.dataset.wrongOrderKeep);
+      machtileAcknowledgeWrongOrder(target); machtileCommitCardSelection(wrongKeep.dataset.wrongOrderMachine, wrongKeep.dataset.wrongOrderKeep, { wrongOrderConfirmed: true }); return;
+    }
+    if (event.target.closest("[data-wrong-order-reselect]")) { event.target.closest("[data-wrong-order-hint]")?.remove(); return; }
 
     // 臥式機台沒有工單：卡片「明細」→ 只看這台的交換盤盤況
     const hmcMachineDetail = event.target.closest("[data-hmc-machine-detail]");
