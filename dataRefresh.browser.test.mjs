@@ -190,8 +190,13 @@ test("flag on: manual refresh keeps filters/scroll/view, auto refresh respects b
   // 手動重新整理：篩選（銑床課）、捲動位置、目前分頁都保留。
   await page.locator('#departmentChips [data-department="銑床課"]').click();
   await page.waitForFunction(() => document.querySelector('.department-chip[data-department="銑床課"]')?.classList.contains("active"));
-  // 把自動排程推遠，確保接下來計數到的是手動那一次。
-  await page.evaluate(() => { window.MachTileDataRefresh.state.lastSuccessAt = Date.now(); });
+  // 手動更新階段先暫停這個 page 自己的 auto timer，避免 auto refresh 在 scrollY 斷言取值時重畫；
+  // 手動斷言完成後立刻重排，後段仍會驗證 auto busy／resume。
+  await page.evaluate(() => {
+    window.MachTileDataRefresh.state.lastSuccessAt = Date.now();
+    clearTimeout(window.MachTileDataRefresh.state.autoTimer);
+    window.MachTileDataRefresh.state.autoTimer = null;
+  });
   const hitsBeforeClick = counters.cardHits;
   // 用程式點擊（不讓 Playwright 的自動捲動干擾捲動位置斷言），點完立刻捲到 400px 再等載入完成。
   await page.evaluate(() => {
@@ -202,9 +207,12 @@ test("flag on: manual refresh keeps filters/scroll/view, auto refresh respects b
   await page.waitForFunction(() => !document.getElementById("machtileDataRefreshBtn").disabled);
   assert.ok(counters.cardHits >= hitsBeforeClick + 1, "manual click re-reads v_work_order_cards");
   assert.equal(await page.evaluate(() => document.querySelector('.department-chip[data-department="銑床課"]')?.classList.contains("active")), true, "department filter preserved");
+  // loadFromSupabase 會先完成按鈕狀態，再由瀏覽器完成重畫後的 scroll anchoring；等預期位置穩定再取樣。
+  await page.waitForFunction(() => Math.abs(window.scrollY - 400) <= 2);
   assert.equal(await page.evaluate(() => Math.abs(window.scrollY - 400) <= 2), true, `scroll position preserved (got ${await page.evaluate(() => window.scrollY)})`);
   assert.equal(await page.evaluate(() => document.getElementById("dashboardView")?.classList.contains("is-active")), true, "current view preserved");
   assert.equal(await page.evaluate(() => document.getElementById("machtileDataRefreshBtn")?.classList.contains("is-running")), false, "spinner cleared after completion");
+  await page.evaluate(() => machtileDataRefreshScheduleAuto());
 
   // busy（表單開著、有未送出的數字）→ 自動更新不發請求。
   await page.evaluate(() => {
@@ -706,4 +714,114 @@ test("pending factory command: app-update busy gate stays mainline while data re
       "flag on + pending command: data refresh still treats the pending command as busy");
     assert.equal(counters.cardHits, hits, "no card read was issued while the command is pending");
   }
+});
+
+// ============================================================================================
+// L-156（工廠 ACK 後立刻重讀卡片）新增的 3 個測試。放在檔案最後，且完全自給自足：
+//   • 每個測試自己的 file server＋chromium＋context＋page＋fixture（t.after 收尾），不共用任何 module 層可變狀態；
+//   • 不 stub／覆寫任何 app 函式或 Date／setTimeout（慢提示用「把 firstSeen 時間戳往回撥」，不動時鐘）；
+//   • 唯一會改 page 內共用物件的是 B 測試的 machtileStationCmd.pending，於 finally 還原。
+// 上面既有的測試一個字都沒動。
+// ============================================================================================
+const l156Config = () => ({ enableDataRefreshControls: true, autoDataRefreshMs: 0, stationCommandMachines: ["A01", "B03"], enableReturnClaim: true });
+const l156ClaimedFixture = () => {
+  const fixture = makeFixture();
+  fixture.cards[0] = newClaimedCard();   // TEST-LATHE 在 A01，從待做池接來
+  fixture.poolStatusRows = [{ source_key: POOL_KEY, status: "claimed" }];
+  fixture.heldClaimsRows = [{ machine_code: "A01", work_order_no: "TEST-LATHE", process_order: 1, source_key: POOL_KEY, claimed_at: "2026-12-04T00:00:00Z" }];
+  return fixture;
+};
+async function l156Open(t, fixture) {
+  const { server, origin } = await startFileServer();
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const opened = await openApp(browser, origin, l156Config(), fixture);
+  t.after(() => opened.context.close());
+  await opened.page.waitForFunction(() => document.getElementById("dataSourceLabel")?.textContent.includes("已連線"), null, { timeout: 10_000 });
+  return opened;
+}
+
+test("L-156 slow hint: pending claim shows the hint after 60s, stale (3 min) swaps it for the stale hint", async (t) => {
+  const { page } = await l156Open(t, l156ClaimedFixture());
+  const probe = (ageMs) => page.evaluate((age) => {
+    const order = machtileMachineCardOrders().find((o) => o.id === "TEST-LATHE");
+    machtilePendingClaimFirstSeen.set(machtilePendingClaimKey("A01", order), Date.now() - age);   // 只撥時間戳，不動時鐘
+    const ctx = machtilePoolClaimContext("A01", order);
+    deriveMachines(); renderWorkOrders();
+    return { ctx, hintText: machtilePendingClaimSlowHintText(ctx), expected: machtileTranslate("pending_claim_slow_hint"),
+      slowLine: document.querySelector('[data-pending-claim-slow]')?.textContent?.trim() || "",
+      staleLine: Boolean(document.querySelector('[data-pending-claim-stale]')) };
+  }, ageMs);
+
+  const fresh = await probe(5_000);
+  assert.equal(fresh.ctx.pending, true, "pending claim is engaged");
+  assert.equal(fresh.ctx.slow, false, "5 s old: not slow yet");
+  assert.equal(fresh.hintText, "", "no hint text before 60 s");
+  assert.equal(fresh.slowLine, "", "no slow line rendered before 60 s");
+
+  const slow = await probe(61_000);
+  assert.equal(slow.ctx.pending, true, "61 s old: still pending (buttons stay locked)");
+  assert.equal(slow.ctx.slow, true, "61 s old: slow");
+  assert.equal(slow.ctx.stale, false, "61 s old: not stale");
+  assert.ok(slow.expected && slow.expected !== "pending_claim_slow_hint", "slow-hint translation exists");
+  assert.equal(slow.hintText, slow.expected, "hint helper returns the translated slow hint");
+  assert.equal(slow.slowLine, slow.expected, "slow hint rendered on the card");
+  assert.equal(slow.staleLine, false, "stale line not shown yet");
+
+  const stale = await probe(3 * 60 * 1000 + 1_000);
+  assert.equal(stale.ctx.stale, true, "past 3 min: stale");
+  assert.equal(stale.ctx.pending, false, "stale releases the pending lock");
+  assert.equal(stale.ctx.slow, false, "stale is not also slow");
+  assert.equal(stale.hintText, "", "no slow hint text once stale");
+  assert.equal(stale.slowLine, "", "slow line replaced");
+  assert.equal(stale.staleLine, true, "stale hint rendered instead");
+});
+
+test("L-156 ignoreCommandsFor: only the named machine's own command lock is skipped; other machines still block", async (t) => {
+  const { page } = await l156Open(t, makeFixture());
+  const pendingRecord = (machine, uuidTail) => ({ commandUuid: `00000000-0000-4000-8000-0000000000${uuidTail}`, commandType: "start",
+    machineCode: machine, orderNo: "TEST-LATHE", step: 1, startedAt: Date.now(), lastStatus: "claimed" });
+  try {
+    assert.equal(await page.evaluate(() => machtileDataRefreshCommandsBusy()), false, "baseline: nothing pending");
+    await page.evaluate((rec) => { machtileStationCmd.pending.A01 = rec; }, pendingRecord("A01", "c1"));
+    assert.equal(await page.evaluate(() => machtileDataRefreshCommandsBusy()), true, "A01 pending blocks with no ignore list");
+    assert.equal(await page.evaluate(() => machtileDataRefreshCommandsBusy(["A01"])), false, "ignoring A01 skips its own pending");
+    assert.equal(await page.evaluate(() => machtileDataRefreshCommandsBusy(new Set(["a01"]))), false, "ignore list is case-insensitive and accepts a Set");
+    assert.equal(await page.evaluate(() => machtileDataRefreshCommandsBusy(["B03"])), true, "ignoring another machine does not skip A01's lock");
+    assert.equal(await page.evaluate(() => machtileDataRefreshBusy({ ignoreCommandsFor: ["A01"] })), false, "machtileDataRefreshBusy forwards ignoreCommandsFor");
+    assert.equal(await page.evaluate(() => machtileDataRefreshBusy()), true, "machtileDataRefreshBusy still blocks without it");
+
+    await page.evaluate((rec) => { machtileStationCmd.pending.B03 = rec; }, pendingRecord("B03", "c2"));
+    assert.equal(await page.evaluate(() => machtileDataRefreshCommandsBusy(["A01"])), true, "another machine's pending still blocks");
+    assert.equal(await page.evaluate(() => machtileDataRefreshCommandsBusy(["A01", "B03"])), false, "ignoring both machines clears both");
+  } finally {
+    await page.evaluate(() => { delete machtileStationCmd.pending.A01; delete machtileStationCmd.pending.B03; }).catch(() => {});
+  }
+  assert.equal(await page.evaluate(() => machtileDataRefreshCommandsBusy()), false, "pending records restored: not busy again");
+});
+
+test("L-156 reload hook: pool row claimed->gone triggers a light card refresh without waiting for auto refresh", async (t) => {
+  const fixture = l156ClaimedFixture();
+  const { page, counters } = await l156Open(t, fixture);
+  const before = await page.evaluate(claimedCardSnapshot);
+  assert.equal(before.dispatchPoolStatus, "claimed", "starts claimed (factory has not ACKed)");
+  assert.equal(before.startDisabled, true, "start locked while claimed");
+  assert.equal(await page.evaluate(() => typeof machtileAssignedReloadHandler), "function", "flag on: reload handler wired by the refresh controls");
+
+  // 工廠 ACK：池列變 gone，卡片資料也變了（換品名證明真的重讀＋重畫）。autoDataRefreshMs=0，沒有別的更新途徑。
+  fixture.poolStatusRows = [{ source_key: POOL_KEY, status: "gone" }];
+  fixture.cards[0].part_name = "LATHE PART ACKED";
+  const hits = counters.cardHits;
+  await page.evaluate(() => machtileRequestAssignedReload("pool_gone", "a01"));   // 小寫：內部要正規化成 A01
+  await page.waitForFunction(() => document.getElementById("workOrderGrid")?.innerText.includes("LATHE PART ACKED"), null, { timeout: 8000 });
+  assert.ok(counters.cardHits >= hits + 1, "the ACK re-read v_work_order_cards");
+  await page.waitForFunction(() => machtileAssignedReloadRunning === false && machtileAssignedReloadWanted.size === 0, null, { timeout: 5000 });
+  const after = await page.evaluate(claimedCardSnapshot);
+  assert.equal(after.dispatchPoolStatus, "gone", "pool status follows the fresh read");
+  assert.equal(after.pending, false, "pending-claim context released");
+  assert.equal(after.startDisabled, false, "start unlocked right after the ACK");
+
+  // 收尾：沒有殘留的重試計時器（每個測試自己的 page，關掉 context 即全部清掉）。
+  assert.equal(await page.evaluate(() => machtileAssignedReloadTimer === null), true, "no retry timer left behind");
 });
