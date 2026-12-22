@@ -23377,7 +23377,8 @@ function renderMachineCard(machine) {
   const hmcAllOrders = machtileHmcAllOrdersEnabled(machine.code || machine.name);
   const hmcNoPallet = machtileHmcNoPalletOrders(machine);
   const hmcCount = hmcNoPallet ? machtileHmcAllOrderCandidates(machine.code || machine.name).length : 0;
-  const hmcDailyFooter = hmcNoPallet || (hmcAllOrders && machtileHmcDailyStartEnabled(machine.code || machine.name));
+  // 12/22 owner：B01/B02（全部掛單、不用早上開工）底部也不可寫「今日尚未開工」→ 一律用掛單狀態摘要
+  const hmcDailyFooter = hmcNoPallet || hmcAllOrders;
   const hmcFooterCount = hmcDailyFooter ? machtileHmcAllOrderCandidates(machine.code || machine.name).length : 0;
   const hmcMulti = hmcCount > 1;   // 兩張以上：以單張為準的欄位全部移進各張自己的框
   const reportAction = hmcAllOrders ? "" : pickActions && !pickActions.includes("report") ? "" : reportNotOpen ? "" : order && canReport && !returnClaimLocked
