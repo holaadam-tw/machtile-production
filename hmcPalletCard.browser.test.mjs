@@ -281,11 +281,15 @@ try {
   const stale = await open(false, { card: true, strip: true, mapped: false, machineCode: "B02", rpcSequence: [b02Rpc, new Error("stale-1"), new Error("stale-2"), new Error("stale-3"), { delay: 300, body: b02Rpc }], fixture: true, viewport: { width: 800, height: 1280 } });
   await stale.page.locator('[data-hmc-pallet-strip="B02"]').waitFor();
   await advanceRefresh(stale.page); await advanceRefresh(stale.page); await advanceRefresh(stale.page);
-  const staleStrip = stale.page.locator('[data-hmc-pallet-strip="B02"]');
+  let staleStrip = stale.page.locator('[data-hmc-pallet-strip="B02"]');
   assert.match(await staleStrip.locator('.hmc-pallet-strip-stale').textContent(), /資料可能已過期/, "third consecutive failure shows stale-data hint");
   await advanceRefresh(stale.page);
+  staleStrip = stale.page.locator('[data-hmc-pallet-strip="B02"]');
   assert.equal(await staleStrip.locator('.hmc-pallet-strip-stale').count(), 1, "stale hint remains visible while the retry is loading");
-  await staleStrip.screenshot({ path: path.join(outDir, "B02-stale-hint-800x1280.png") });
+  await staleStrip.waitFor({ state: "visible" });
+  const staleStripBox = await staleStrip.boundingBox();
+  assert.ok(staleStripBox, "visible stale strip has a screenshot bounding box");
+  await stale.page.screenshot({ path: path.join(outDir, "B02-stale-hint-800x1280.png"), clip: staleStripBox });
   await stale.context.close();
 
   const hung = await open(false, { card: true, strip: true, mapped: false, machineCode: "B02", rpcSequence: [b02Rpc, { never: true }], fixture: true, fastPalletTimeout: true });

@@ -252,12 +252,27 @@ t("o 旗標全關整頁、只開 B03 時其他台，都跟底版逐字相同", a
   for (const code of ["A01", "B01", "B02", "B04", "B05", "B06", "B07"]) assert.equal(await html(only.page, code) === await html(before.page, code), true, `${code} 逐字不變`);
   assert.equal(await html(only.page, "B03") === await html(before.page, "B03"), false, "B03 應該有變（確認比對真的有作用）");
 });
-t("z 正式設定原樣：B03 用新畫面、B04–B07 也用；B01／B02 完全沒有新畫面的按鈕", async () => {
+t("z 正式設定原樣：B03 用新畫面、B04–B07 也用；B01／B02 開放後走六塊盤全部掛單畫面（L-136）", async () => {
   const { page } = await start(makeBackend(), { liveConfig: true });
-  assert.deepEqual(await page.evaluate(() => [...config.hmcAllOrdersMachines]), FLAG); assert.equal(await page.evaluate(() => config.cardStepTotalEnabled), false);
+  assert.deepEqual(await page.evaluate(() => [...config.hmcAllOrdersMachines]), ["B01", "B02", ...FLAG]); assert.equal(await page.evaluate(() => config.cardStepTotalEnabled), false);
   assert.equal(await cardOf(page, "B03").locator("[data-hmcall-strip-order]").count() >= 2, true);
   for (const code of FLAG) assert.equal(await cardOf(page, code).locator("[data-hmcall-orders]").count(), 1, code);
-  for (const code of ["B01", "B02"]) { assert.equal(await cardOf(page, code).locator("[data-hmcall-orders],[data-hmc-action]").count(), 0, code); assert.equal(await cardOf(page, code).count(), 1, code); }
+  for (const code of ["B01", "B02"]) {
+    const card = cardOf(page, code); assert.equal(await card.count(), 1, code);
+    // 六塊盤走交換盤卡片，不出 B03–B07 的 [data-hmcall-orders] 列表（app.js machtileHmcNoPalletOrders 排除 B01/B02）；整台報工頁入口剛好一個
+    assert.equal(await card.locator("[data-hmcall-orders]").count(), 0, `${code} 不出 B03–B07 的列表`);
+    assert.equal(await card.locator(`[data-hmc-all-open="${code}"]`).count(), 1, `${code} 整台報工頁入口`);
+    for (const kind of ["start", "stop"]) assert.equal(await card.locator(`[data-hmc-action="${kind}"][data-hmc-machine="${code}"]`).count(), 1, `${code} ${kind}`);
+    assert.equal(await card.locator(".machine-report-button,.machine-finish-button").count(), 0, `${code} 沒有單張報工／完工鈕`);   // 盤號條的「看這張」(data-card-pick) 是原本就有的查看鈕，不算
+    assert.doesNotMatch(await card.innerText(), /請先選現在做哪張/, `${code} 沒有 sticky「先選現在做哪張」紅框`);
+  }
+  // sticky 讓位：B01/B02 在 stickyCardPickMachines 也不走「先選現在做哪張」；只拿掉 hmcAll 就會走（回滾要九份一起拿）
+  assert.deepEqual(await page.evaluate(() => ["B01", "B02", "B03"].map((c) => [config.stickyCardPickMachines.includes(c), machtileStickyPickEnabled(c), machtileStickyBindEnabled(c)])), [[true, false, true], [true, false, true], [true, false, true]]);
+  assert.equal(await page.evaluate(() => { const keep = config.hmcAllOrdersMachines; config.hmcAllOrdersMachines = keep.filter((c) => c !== "B01"); try { return machtileStickyPickEnabled("B01"); } finally { config.hmcAllOrdersMachines = keep; } }), true);
+  // 六塊盤同掛多張：B01 整台報工頁一次列出全部掛單（假後端 B01 掛多張）
+  await page.locator('[data-hmc-all-open="B01"]').click();
+  await page.waitForFunction(() => !machtileHmcAllOrdersState.loading && machtileHmcAllOrdersState.open, null, { timeout: 15000 });
+  assert.equal(await sheet(page).locator("[data-hmcall-row]").count() >= 2, true, "B01 報工頁列出 2 張以上");
 });
 t("p 800 與 390：不超寬、捲到底時四顆鈕不被浮動列蓋住（中、越）", async () => {
   for (const viewport of [{ width: 800, height: 1280 }, { width: 390, height: 844 }]) for (const lang of ["", "vi"]) {

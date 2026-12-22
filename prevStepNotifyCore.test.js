@@ -163,20 +163,39 @@ test("fieldReportBlockedMachines: listed machines never fall back to field_repor
   assert.equal(core.fieldReportNotOpen(cfg, "A01", cloud), false);
 });
 
-test("config.js: B03-B07 opened for smart report, B01/B02 closed until the one-page report ships, and all still never allowed on the legacy path; example stays empty", () => {
+test("config.js: B01-B07 all opened for smart report (B01/B02 via the all-orders screen) and still never allowed on the legacy path; example stays empty", () => {
   const read = (file) => { const sandbox = { window: {} }; require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname, file), "utf8"), sandbox); return sandbox.window.MACHTILE_CONFIG; };
   const live = read("config.js");
   assert.deepEqual([...live.fieldReportBlockedMachines], ["B01", "B02", "B03", "B04", "B05", "B06", "B07"]);
   for (const key of ["stationReportMachines", "finishCloseMachines", "shortCompletionMachines", "closeShortGuardMachines", "standardFinishFlowMachines"]) {
-    for (const code of ["B03", "B04", "B05", "B06", "B07"]) assert.ok(live[key].includes(code), `${key} ${code}`);
-    for (const code of ["B01", "B02"]) assert.ok(!live[key].includes(code), `${key} ${code}`);
+    for (const code of live.fieldReportBlockedMachines) assert.ok(live[key].includes(code), `${key} ${code}`);
   }
-  // 沒開放 APP 報工就不給開工／暫停：開工填的機台數會走「補報」送出報工，繞過報工名單
-  for (const code of ["B01", "B02"]) assert.ok(!live.stationCommandMachines.includes(code), `stationCommandMachines ${code}`);
-  for (const code of ["B03", "B04", "B05", "B06", "B07"]) assert.ok(live.stationCommandMachines.includes(code), `stationCommandMachines ${code}`);
-  assert.deepEqual([...live.stickyCardPickMachines], ["B03", "B04", "B05", "B06", "B07"]);   // 手動選的單留住：一次做一張的 B 機；六塊盤 B01/B02 與 A 機不列
-  for (const code of live.fieldReportBlockedMachines) assert.equal(core.fieldReportNotOpen(live, code, { source: "supabase" }), ["B01", "B02"].includes(code), code);
+  // 開工／暫停（開工填的機台數會走「補報」送出報工）只給已開放 APP 報工的機台：B 機名單要跟報工名單一致
+  for (const code of live.fieldReportBlockedMachines) assert.ok(live.stationCommandMachines.includes(code), `stationCommandMachines ${code}`);
+  // B01/B02 走全部掛單畫面（hmcAllOrdersMachines）；sticky／暫停接回名單與 B03–B07 一致（全部掛單機台 sticky 會自動讓位）
+  for (const key of ["stickyCardPickMachines", "pausedResumeMachines", "hmcAllOrdersMachines"]) assert.deepEqual([...live[key]], [...live.fieldReportBlockedMachines], key);
+  // 字面錨點（刻意跟 blocked 名單耦合之外再釘一次）：B03–B07 ＋ B01/B02
+  assert.deepEqual([...live.fieldReportBlockedMachines], ["B01", "B02", "B03", "B04", "B05", "B06", "B07"]);
+  for (const key of ["stationReportMachines", "stationCommandMachines", "hmcAllOrdersMachines"]) for (const code of ["B01", "B02", "B03", "B04", "B05", "B06", "B07"]) assert.ok(live[key].includes(code), `anchor ${key} ${code}`);
+  for (const code of live.fieldReportBlockedMachines) assert.equal(core.fieldReportNotOpen(live, code, { source: "supabase" }), false, code);
   assert.deepEqual([...read("config.example.js").fieldReportBlockedMachines], []);
+});
+
+test("config.js rollback guard: a six-pallet machine (hmcPalletMap) on sticky／pausedResume must also be on hmcAllOrders; every B machine with start/pause must have APP report", () => {
+  const sandbox = { window: {} }; require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname, "config.js"), "utf8"), sandbox); const live = sandbox.window.MACHTILE_CONFIG;
+  const sixPallet = Object.keys(live.hmcPalletMap || {});
+  assert.deepEqual(sixPallet.sort(), ["B01", "B02"]);
+  for (const key of ["stickyCardPickMachines", "pausedResumeMachines"]) for (const code of sixPallet) {
+    if (live[key].includes(code)) assert.ok(live.hmcAllOrdersMachines.includes(code), `${key} has ${code} but hmcAllOrdersMachines does not: six-pallet would fall into the pick-one-order card`);
+  }
+  for (const code of live.stationCommandMachines.filter((c) => /^B\d+$/.test(c))) assert.ok(live.stationReportMachines.includes(code), `stationCommandMachines ${code} without stationReportMachines (start backfill would bypass the report list)`);
+});
+
+test("app.js: sticky pick yields to the all-orders screen (first statement of machtileStickyPickEnabled)", () => {
+  const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
+  const m = app.match(/function machtileStickyPickEnabled\(name\) \{\r?\n\s*([^\r\n]*)/);
+  assert.ok(m, "machtileStickyPickEnabled not found");
+  assert.match(m[1], /^if \(machtileHmcAllOrdersEnabled\(name\)\) return false;/);
 });
 
 test("every i18n key the core can return exists in both languages", () => {
