@@ -14601,7 +14601,7 @@ function machtileOpenCardSelection(machineCode, { poolOnly = false, refreshPool 
   machtilePickOrderApplySearch(holder);
 }
 
-async function machtileCommitCardSelection(machineCode, processId, { wrongOrderConfirmed = false } = {}) {
+async function machtileCommitCardSelection(machineCode, processId, { wrongOrderConfirmed = false, requireLatestEligibility = false } = {}) {
   const holder = document.getElementById("machtileCardSelection");
   if (!holder || holder.dataset.pending === "true") return;
   if (holder.dataset.pickOrder === "true") {
@@ -14618,7 +14618,11 @@ async function machtileCommitCardSelection(machineCode, processId, { wrongOrderC
   try {
     if (!machtileCanEditSchedule()) throw new Error("FORBIDDEN");
     // Re-read before writing: a stale card must not pull a step back from another machine.
-    if (machtileStrictMode()) { await loadFromSupabase({ preserveDepartmentOnFailure: true }); deriveMachines(); }
+    if (machtileStrictMode()) {
+      await loadFromSupabase({ preserveDepartmentOnFailure: true });
+      deriveMachines();
+      if (requireLatestEligibility) await machtileLoadDispatchPool();
+    }
     if (state.cardProcessError) throw new Error(state.cardProcessError);
     const machine = machtileScheduleMachine(machineCode);
     if (!machine || !machtileCanAssignToMachine(machineCode)) throw new Error("MACHINE_UNAVAILABLE");
@@ -14626,6 +14630,10 @@ async function machtileCommitCardSelection(machineCode, processId, { wrongOrderC
     const { assigned, unassigned } = machtileCardSelectionCandidates(machine);
     const chosen = [...assigned, ...unassigned].find(order => order.processId === processId);
     if (!chosen) throw new Error("PROCESS_NOT_FOUND");
+    const targetMachineCode = String(machineCode || "").trim().toUpperCase();
+    if (requireLatestEligibility && (!Array.isArray(chosen.eligibleMachineCodes) || !chosen.eligibleMachineCodes.includes(targetMachineCode))) {
+      throw new Error(machtileTranslate("wrong_order_hint_reselect"));
+    }
     await machtileApplyQueue(machineCode, [chosen, ...assigned.filter(order => order.processId !== processId)]);
     machtileCardPickState.overrideByMachine.delete(machine.name);
     machtileStickyPickSetOrder(machine.name, chosen);
@@ -35439,7 +35447,7 @@ function bindEvents() {
       return;
     }
     const wrongSwitch = event.target.closest("[data-wrong-order-switch]");
-    if (wrongSwitch) { machtileCommitCardSelection(wrongSwitch.dataset.wrongOrderMachine, wrongSwitch.dataset.wrongOrderSwitch, { wrongOrderConfirmed: true }); return; }
+    if (wrongSwitch) { machtileCommitCardSelection(wrongSwitch.dataset.wrongOrderMachine, wrongSwitch.dataset.wrongOrderSwitch, { wrongOrderConfirmed: true, requireLatestEligibility: true }); return; }
     const wrongKeep = event.target.closest("[data-wrong-order-keep]");
     if (wrongKeep) {
       const machine = machtileScheduleMachine(wrongKeep.dataset.wrongOrderMachine), choices = machine ? machtileCardSelectionCandidates(machine) : { assigned: [], unassigned: [] };
