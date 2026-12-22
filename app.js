@@ -12521,12 +12521,16 @@ async function machtileLoadAssignedDispatchPoolStatuses(generation = machtileDef
   }
   try {
     const quotedKeys = keys.map(key => `"${String(key).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",");
-    const rows = await supabaseFetch(`dispatch_pool_items?select=source_key,status&source_key=in.${encodeURIComponent(`(${quotedKeys})`)}`);
+    const rows = await supabaseFetch(`dispatch_pool_items?select=source_key,status,eligible_machine_codes&source_key=in.${encodeURIComponent(`(${quotedKeys})`)}`);
     if (!Array.isArray(rows)) throw new Error("dispatch_pool_items status response invalid");
     const statusByKey = new Map(rows.map(row => [String(row.source_key || ""), String(row.status || "")]));
+    const eligibleByKey = new Map(rows.filter(row => Array.isArray(row?.eligible_machine_codes))
+      .map(row => [String(row.source_key || ""), row.eligible_machine_codes.map(code => String(code || "").trim().toUpperCase()).filter(Boolean)]));
     if (generation !== machtileDeferredLoadGeneration) return;
     orders.forEach(order => {
       order.dispatchPoolStatus = statusByKey.get(order.dispatchPoolSourceKey) || "";
+      if (eligibleByKey.has(order.dispatchPoolSourceKey)) order.eligibleMachineCodes = eligibleByKey.get(order.dispatchPoolSourceKey);
+      else delete order.eligibleMachineCodes;
       // LOW-1：stage（輕量更新）時不在換 state 前動接單記錄／重排輪詢（會對舊 state 作業）；換完 state 後由輕量更新統一處理
       if (!stage && order.dispatchPoolStatus === "rejected") machtileRecentPoolClaims.delete(String(order.machine || "").trim().toUpperCase());
     });
@@ -12571,7 +12575,7 @@ async function machtileLoadCardLegacyProgress(generation = machtileDeferredLoadG
     }
   }));
   const stepByProcess = new Map();
-  if (config.cardStepTotalEnabled === true && typeof core.cardStepTotal === "function") {
+  if ((config.cardStepTotalEnabled === true || config.wrongOrderHintEnabled === true) && typeof core.cardStepTotal === "function") {
     await Promise.all(chunks.map(async (chunk) => {
       try {
         const rows = await supabaseFetch("rpc/card_step_total_progress", {
@@ -14482,10 +14486,12 @@ function machtileAcknowledgeWrongOrder(order) { try { const all = JSON.parse(ses
 function machtileWrongOrderDecision(order, machineCode) {
   const core = window.MachTileWrongOrderHintCore;
   if (config.wrongOrderHintEnabled !== true || !core || !order) return { show: false, reason: "flag_off" };
-  const progress = machtileFinishCardProgress(order);
-  if (!progress || progress.legacyKnown !== true || !Number.isFinite(Number(progress.done))) return { show: false, reason: "unknown_quantity" };
+  const progress = order?.progressSource?.cardStepTotal;
+  if (!progress || !Number.isFinite(Number(progress.done))) return { show: false, reason: "unknown_quantity" };
   const machine = machtileScheduleMachine(machineCode), choices = machine ? machtileCardSelectionCandidates(machine) : { assigned: [], unassigned: [] };
-  const candidates = [...choices.assigned, ...choices.unassigned].map((candidate) => ({ source: candidate, workOrderId: candidate.id, partNo: candidate.partNo, processKey: candidate.stationStep, eligible: true, completed: candidate.workStatus === "completed" || candidate.processStatus === "completed", cancelled: candidate.workStatus === "cancelled" || candidate.processStatus === "cancelled" }));
+  const code = String(machineCode || "").trim().toUpperCase();
+  const candidates = [...choices.assigned, ...choices.unassigned].map((candidate) => ({ source: candidate, workOrderId: candidate.id, partNo: candidate.partNo, processKey: candidate.stationStep,
+    eligible: Array.isArray(candidate.eligibleMachineCodes) && candidate.eligibleMachineCodes.includes(code), completed: candidate.workStatus === "completed" || candidate.processStatus === "completed", cancelled: candidate.workStatus === "cancelled" || candidate.processStatus === "cancelled" }));
   const activity = machtileCardActivityOf(order);
   return core.decide({ reportedTotal: Number(progress.done), orderQty: Number(order.total), now: Date.now(), lastReportedAt: activity?.lastReportAt || activity?.legacyUpdatedAt || null, acknowledgedThisShift: machtileWrongOrderAcknowledged(order), current: { workOrderId: order.id, partNo: order.partNo, processKey: order.stationStep }, candidates, settings: { remainingQty: Number(config.wrongOrderHintRemainingQty), remainingPercent: Number(config.wrongOrderHintRemainingPercent), staleDays: Number(config.wrongOrderHintStaleDays) } });
 }

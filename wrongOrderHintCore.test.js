@@ -13,4 +13,5 @@ const cases = [
 ];
 for (const [name, input, show, reason] of cases) { const result = decide(input); assert.equal(result.show, show, name); assert.equal(result.reason, reason, name); }
 assert.deepEqual(eligibleCandidates([next, { ...next, workOrderId: "P2", partNo: "P2" }, { ...next, workOrderId: "S3", processKey: "3" }, { ...next, workOrderId: "NO", eligible: false }, { ...next, workOrderId: "DONE", completed: true }, { ...next, workOrderId: "CANCEL", cancelled: true }], current).map((x) => x.workOrderId), ["NEW"]);
-console.log("wrongOrderHintCore: 10/10 PASS");
+assert.deepEqual(eligibleCandidates([{ ...next, workOrderId: "UNKNOWN", eligible: undefined }, { ...next, workOrderId: "SAME_DEPT_WRONG_MACHINE", eligible: false }], current), [], "能力未知或本機不合格都排除");
+console.log("wrongOrderHintCore: 11/11 PASS");
