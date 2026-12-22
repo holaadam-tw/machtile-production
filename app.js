@@ -12517,23 +12517,28 @@ async function machtileLoadAssignedDispatchPoolStatuses(generation = machtileDef
   const keys = [...new Set(orders.map(order => order.dispatchPoolSourceKey).filter(Boolean))];
   if (!keys.length) {
     if (generation === machtileDeferredLoadGeneration) orders.forEach(order => { order.dispatchPoolStatus = ""; });
+    if (!stage && config.wrongOrderHintEnabled === true) {
+      machtileDispatchPoolState.eligibilityRows = [];
+      machtileDecorateWrongOrderEligibility();
+    }
     return;
   }
   try {
     const quotedKeys = keys.map(key => `"${String(key).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",");
-    const rows = await supabaseFetch(`dispatch_pool_items?select=source_key,status,eligible_machine_codes&source_key=in.${encodeURIComponent(`(${quotedKeys})`)}`);
+    const select = config.wrongOrderHintEnabled === true
+      ? "source_key,status,work_order_no,process_order,eligible_machine_codes"
+      : "source_key,status";
+    const rows = await supabaseFetch(`dispatch_pool_items?select=${select}&source_key=in.${encodeURIComponent(`(${quotedKeys})`)}`);
     if (!Array.isArray(rows)) throw new Error("dispatch_pool_items status response invalid");
     const statusByKey = new Map(rows.map(row => [String(row.source_key || ""), String(row.status || "")]));
-    const eligibleByKey = new Map(rows.filter(row => Array.isArray(row?.eligible_machine_codes))
-      .map(row => [String(row.source_key || ""), row.eligible_machine_codes.map(code => String(code || "").trim().toUpperCase()).filter(Boolean)]));
     if (generation !== machtileDeferredLoadGeneration) return;
+    if (!stage && config.wrongOrderHintEnabled === true) machtileDispatchPoolState.eligibilityRows = rows;
     orders.forEach(order => {
       order.dispatchPoolStatus = statusByKey.get(order.dispatchPoolSourceKey) || "";
-      if (eligibleByKey.has(order.dispatchPoolSourceKey)) order.eligibleMachineCodes = eligibleByKey.get(order.dispatchPoolSourceKey);
-      else delete order.eligibleMachineCodes;
       // LOW-1：stage（輕量更新）時不在換 state 前動接單記錄／重排輪詢（會對舊 state 作業）；換完 state 後由輕量更新統一處理
       if (!stage && order.dispatchPoolStatus === "rejected") machtileRecentPoolClaims.delete(String(order.machine || "").trim().toUpperCase());
     });
+    if (config.wrongOrderHintEnabled === true) machtileDecorateWrongOrderEligibility(rows, stage);
     if (!stage) machtileSyncPendingClaimPoll();
   } catch (error) {
     // Fail closed: an unverified claim must never expose a return action.
@@ -13443,6 +13448,7 @@ async function machtileLoadCardActivity() {
   machtileCardPickState.activityByKey = next;
   machtileCardPickState.activityReadOnce = true;
   machtileCardPickState.status = "ready";
+  machtileDecorateWrongOrderEligibility();
 }
 
 // 手動切換卡片顯示哪一張（只改畫面）。key 空白＝恢復自動（依最近活動）。
@@ -14079,9 +14085,40 @@ function machtileCloseCardSelection() {
 const machtileDispatchPoolCore = typeof window === "undefined" ? null : window.MachTileDispatchPoolCore;
 const MACHTILE_DISPATCH_POOL_OPEN_REFRESH_MS = 10_000;
 const machtileDispatchPoolState = {
-  status: "idle", items: [], error: "", claimBusy: "", claimMessage: "", expandedOrders: new Set(), confirm: null, openRefreshByMachine: new Map(), requestSequence: 0,
+  status: "idle", items: [], eligibilityRows: [], error: "", claimBusy: "", claimMessage: "", expandedOrders: new Set(), confirm: null, openRefreshByMachine: new Map(), requestSequence: 0,
 };
 const machtilePostAppliedRefresh = { retryMs: 10000, maxRetries: 3, timers: {}, retries: {}, syncing: new Set(), exhausted: new Set() };
+
+function machtileWrongOrderPoolStepKey(workOrderNo, processOrder) {
+  const orderNo = String(workOrderNo || "").trim();
+  const step = String(processOrder ?? "").trim();
+  return orderNo && step ? `${orderNo}\u0000${step}` : "";
+}
+
+function machtileDecorateWrongOrderEligibility(extraRows = [], stage = null) {
+  if (config.wrongOrderHintEnabled !== true) return;
+  const poolRows = [...(Array.isArray(machtileDispatchPoolState.items) ? machtileDispatchPoolState.items : []),
+    ...(Array.isArray(machtileDispatchPoolState.eligibilityRows) ? machtileDispatchPoolState.eligibilityRows : []), ...(Array.isArray(extraRows) ? extraRows : [])];
+  const bySourceKey = new Map(), byOrderStep = new Map();
+  for (const row of poolRows) {
+    if (!Array.isArray(row?.eligible_machine_codes)) continue;
+    const codes = row.eligible_machine_codes.map(code => String(code || "").trim().toUpperCase()).filter(Boolean);
+    const sourceKey = String(row.source_key || "").trim();
+    const stepKey = machtileWrongOrderPoolStepKey(row.work_order_no, row.process_order);
+    if (sourceKey) bySourceKey.set(sourceKey, codes);
+    if (stepKey) byOrderStep.set(stepKey, codes);
+  }
+  const targets = stage
+    ? [...(stage.workOrders || []), ...(stage.assignedCardOrders || [])]
+    : [...(state.workOrders || []), ...(state.assignedCardOrders || [])];
+  for (const order of targets) {
+    const sourceKey = String(order?.dispatchPoolSourceKey || "").trim();
+    const stepKey = machtileWrongOrderPoolStepKey(order?.id, order?.stationStep);
+    const codes = (sourceKey && bySourceKey.get(sourceKey)) || (stepKey && byOrderStep.get(stepKey));
+    if (codes) order.eligibleMachineCodes = [...codes];
+    else delete order.eligibleMachineCodes;
+  }
+}
 
 async function machtileLoadDispatchPool({ preserveItemsOnFailure = false } = {}) {
   const requestSequence = ++machtileDispatchPoolState.requestSequence;
@@ -14093,7 +14130,10 @@ async function machtileLoadDispatchPool({ preserveItemsOnFailure = false } = {})
   try {
     const rows = await supabaseFetch("dispatch_pool_items?select=source_key,work_order_no,process_order,operation_name,part_no,part_name,quantity,due_date,planned_start,urgency,department_code,eligible_machine_codes,source_status,synced_at&status=eq.waiting&order=urgency.asc,due_date.asc.nullslast,planned_start.asc.nullslast,work_order_no.asc,process_order.asc&limit=500");
     if (!Array.isArray(rows)) throw new Error("dispatch_pool_items response invalid");
-    if (isLatestRequest()) Object.assign(machtileDispatchPoolState, { status: "ready", items: rows, error: "" });
+    if (isLatestRequest()) {
+      Object.assign(machtileDispatchPoolState, { status: "ready", items: rows, error: "" });
+      machtileDecorateWrongOrderEligibility();
+    }
   } catch (error) {
     if (!isLatestRequest()) return;
     // 初次載入失敗不顯示舊資料；打開選單的背景更新失敗則保留畫面上的既有清單。
