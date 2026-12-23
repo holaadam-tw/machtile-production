@@ -11602,11 +11602,15 @@ function normalizeMachineMaster(row) {
 }
 
 function machtileCapabilityMachines(key, fallback) {
+  if (config.enableMachineCapabilityDualRead !== true) return Array.isArray(fallback) ? fallback : [];
   return window.MachTileMachineCapabilityCore?.effectiveList?.({ machines: state.machineMasters, key, fallback })
     || (Array.isArray(fallback) ? fallback : []);
 }
 
 function machtileCapabilityEnabled(key, machineCode, fallback) {
+  if (config.enableMachineCapabilityDualRead !== true) {
+    return Array.isArray(fallback) && fallback.map((item) => String(item).trim().toUpperCase()).includes(String(machineCode || "").trim().toUpperCase());
+  }
   return window.MachTileMachineCapabilityCore?.enabled?.({ machines: state.machineMasters, key, machineCode, fallback })
     ?? (Array.isArray(fallback) && fallback.map((item) => String(item).trim().toUpperCase()).includes(String(machineCode || "").trim().toUpperCase()));
 }
@@ -11631,7 +11635,7 @@ async function machtileLoadMachineMasters(stage = null) {
   try {
     const machineRows = await supabaseFetch("v_machine_management_cards?select=*&order=display_order.asc,machine_code.asc");
     let machineMasters = Array.isArray(machineRows) ? machineRows.map(normalizeMachineMaster) : [];
-    await machtileMergeMachineCapabilities(machineMasters);
+    if (config.enableMachineCapabilityDualRead === true) await machtileMergeMachineCapabilities(machineMasters);
     if (machtileStrictMode() && machtileDepartmentAccess && !machtileDepartmentAccess.all_departments && !machtileDepartmentUnrestricted()) {
       machineMasters = machineMasters.filter(machtileMachinePermitted);
     }
