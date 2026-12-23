@@ -331,7 +331,7 @@ console.log("== 手機（Pixel 7）：正式庫 10-02 狀態 ==");
   ok(look.pickBorder === "1px" && look.pickBg === "rgb(255, 255, 255)" && look.pickH >= 32 && look.pickH <= 40, "「切換顯示」細框次要按鈕（不再是大藍框）", JSON.stringify(look));
   ok(look.srcBg === "rgb(238, 242, 246)", "舊 MES 來源色塊＝灰", look.srcBg);
   ok(look.bar, "每列有細進度條");
-  ok(look.note === "依最近活動自動挑選；切換只影響這個畫面", "說明縮成一行小字", look.note);
+  ok(look.note === "依最近活動自動挑選；B 機切換後會記住", "說明正確寫明 B 機切換後會記住", look.note);
   ok(!(await page.locator("#detailSheet").evaluate((e) => e.classList.contains("is-open"))), "點「還掛」不會打開工單明細");
   await cardOf(page, "B04").scrollIntoViewIfNeeded();
   await cardOf(page, "B04").screenshot({ path: path.join(outDir, "01-phone-b04-list.png") });
