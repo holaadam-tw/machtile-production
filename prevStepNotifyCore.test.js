@@ -144,6 +144,10 @@ test("legacy direct report is blocked only for smart-report A/B machines with th
   assert.equal(core.legacyReportBlocked(on, "A03", "noon", { ...enabled, source: "demo" }), false, "non-Supabase keeps fallback");
   assert.equal(core.legacyReportBlocked(on, "A03", "noon", { ...enabled, settingsLoaded: false }), false, "unloaded Factory settings keep fallback");
   assert.equal(core.legacyReportBlocked(on, "A03", "noon", { ...enabled, smartReportEnabled: false }), false, "Factory-disabled smart report keeps fallback");
+  assert.equal(core.legacyReportBlocked(on, "A05", "noon", { ...enabled, smartReportEnabled: false, allowedMachines: ["A01", "A03", "A05", "B03"] }), true,
+    "capability-only report machine cannot fall through to legacy submit when Factory settings are loaded but disabled");
+  assert.equal(core.legacyReportBlocked(on, "A03", "noon", { ...enabled, smartReportEnabled: false, allowedMachines: ["A01", "B03"] }), false,
+    "capability false removes a legacy-listed machine and preserves the old legacy path");
 });
 
 test("fieldReportBlockedMachines: listed machines never fall back to field_report_upsert, everything else unchanged", () => {
