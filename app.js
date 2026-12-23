@@ -33678,11 +33678,15 @@ function machtileBatchRollLedger(processId, endedAtIso) {
 }
 
 // 批次報工的機台群組：選填機台（B07）雲端沒有機台列就整列不出現、不查詢（見 batchReportCore.groupFor）。
+function machtileMachineCatalogSnapshot() {
+  return Array.isArray(state.machineMasters) && state.machineMasters.length ? state.machineMasters : null;
+}
+
 function machtileBatchGroupFor(key) {
   const core = machtileBatchCore();
   if (!core) return null;
   const codes = (state.machines || []).filter((m) => m && !m.isUnassignedBucket).map((m) => String(m.code || m.name || "").trim().toUpperCase());
-  return core.groupFor(key, codes);
+  return core.groupFor(key, codes, machtileMachineCatalogSnapshot());
 }
 
 function machtileBatchRow(machineCode) {
@@ -37033,6 +37037,7 @@ function machtileTvBuildModel() {
   const todayOk = machtileCardState.todayStatus === "ok";
   const model = core.buildModel({
     machinesByCode: machtileTvMachineInputs(),
+    machineCatalog: machtileMachineCatalogSnapshot(),
     summary: todayOk ? machtileTodaySummary() : null,
     todayMap: todayOk ? machtileCardState.today : null,
     nowMs: Date.now(),
