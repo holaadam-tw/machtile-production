@@ -23483,7 +23483,7 @@ function renderMachineCard(machine) {
   const hmcDailyFooter = hmcNoPallet || hmcAllOrders;
   const hmcFooterCount = hmcDailyFooter ? machtileHmcAllOrderCandidates(machine.code || machine.name).length : 0;
   const hmcMulti = hmcCount > 1;   // 兩張以上：以單張為準的欄位全部移進各張自己的框
-  const reportAction = hmcAllOrders ? "" : pickActions && !pickActions.includes("report") ? "" : reportNotOpen ? "" : order && canReport && !returnClaimLocked
+  const reportAction = hmcAllOrders ? "" : machine.cardPickMissing || (pickActions && !pickActions.includes("report")) || reportNotOpen ? "" : order && canReport && !returnClaimLocked
     ? `<button type="button" class="machine-report-button" ${reportAttr}>${escapeHtml(machtileTranslate("report"))}</button>`
     : `<button type="button" class="machine-report-button" data-no-detail disabled>${escapeHtml(machtileTranslate("report"))}</button>`;
   const finishAction = hmcAllOrders ? "" : !reportNotOpen && (!pickActions || pickActions.includes("finish")) && machtileFinishButtonEnabled() && order && canReport && !returnClaimLocked
@@ -23580,7 +23580,7 @@ ${hmcMulti ? "" : `      <div class="machine-metrics">
       ${hmcMulti ? "" : machtileInspectionStatusMarkup(machine, order)}${stationCmd.status}${reportNotOpen ? `<p class="machine-report-not-open" data-no-detail data-report-not-open>${escapeHtml(machtileTranslate("legacy_report_blocked_not_open"))}</p>` : ""}<footer class="machine-tile-footer${stationCmd.active ? " has-station-cmd" : ""}">
         ${hmcDailyFooter ? machtileHmcFooterStatus(order, machine, hmcFooterCount) : machtileCardFooterStatus(order, machine)}
         <div class="machine-tile-actions${hmcAllOrders ? " is-hmcall" : ""}">
-          ${hmcAllActions}${reportAction}${hmcMulti ? "" : machtileInspectionLinkMarkup(machine, order)}${hmcAllOrders ? "" : stationCmd.buttons}${finishAction}
+          ${hmcAllActions}${reportAction}${hmcMulti ? "" : machtileInspectionLinkMarkup(machine, order)}${hmcAllOrders || machine.cardPickMissing ? "" : stationCmd.buttons}${finishAction}
           ${isHmc && !hmcAllOrders && !machine.cardPickMissing ? `<a class="machine-hmc-report-link" data-no-detail href="${escapeHtml(hmcUrl)}">多盤多工件每日盤點</a>` : ""}
         </div>
       </footer>

@@ -257,7 +257,7 @@ const shownOn = async (page, code) => (await cardOf(page, code).locator(".job-or
 const realErrors = (errors) => errors.filter((e) => !e.includes("CATALOG_ENDPOINT_INVALID"));
 
 await mkdir(outDir, { recursive: true });
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.MACHTILE_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MACHTILE_CHROMIUM_EXECUTABLE } : {});
 
 // ================= 手機：B04／B06 挑最近活動、還掛 N 張、切換、報工預設 =================
 console.log("== 手機（Pixel 7）：正式庫 10-02 狀態 ==");
@@ -449,6 +449,50 @@ console.log("== 活動時間全部讀不到 → 退回原本的規則（交期�
   ok(realErrors(errors).length === 0, "頁面沒有 JS 錯誤", realErrors(errors).join(" | "));
   await page.evaluate(() => closeReport());
   await cardOf(page, "B04").screenshot({ path: path.join(outDir, "05-phone-b04-fallback.png") });
+  await context.close();
+}
+
+// ================= L-100：記住的 B 機工單何時必須重選 =================
+console.log("== L-100：同台至少兩張時，跨工作日／別張新活動／生管改排才要求重選 ==");
+for (const scenario of [
+  { name: "別張有新報工", kind: "activity", field: "lastReportAt" },
+  { name: "別張有新開工", kind: "activity", field: "actualStartAt" },
+  { name: "跨工作日", kind: "day" },
+  { name: "生管改排第一張", kind: "schedule" },
+]) {
+  const be = makeBackend();
+  const { context, page, errors } = await newPage(browser, { ...devices["iPad (gen 7)"], defaultBrowserType: undefined }, be);
+  await waitLoaded(page);
+  await page.evaluate(({ chosen, other, scenario }) => {
+    config.stickyCardPickMachines = ["B04"];
+    const orders = machtileStickyOrders("B04");
+    machtileStickyPickSetOrder("B04", orders.find((order) => order.processId === chosen));
+    const pin = machtileStickyPickRead("B04");
+    if (scenario.kind === "activity") {
+      const base = Number(pin.seen?.[other]) || Number(pin.at);
+      machtileCardPickState.activityByKey.set(other, { lastReportAt: null, actualStartAt: null, legacyUpdatedAt: null, [scenario.field]: new Date(base + 1000).toISOString() });
+    }
+    if (scenario.kind === "day") machtileStickyPickWrite("B04", { ...pin, at: Date.now() - 3 * 86400000 }, { keep: true });
+    if (scenario.kind === "schedule") machtileScheduleState.queueOrderByProcess.set(other, 1);
+    deriveMachines(); renderWorkOrders();
+  }, { chosen: id(342), other: id(341), scenario });
+  const stale = cardOf(page, "B04").locator("[data-card-pick-missing]");
+  ok(await stale.count() === 1, `${scenario.name}：要求重選`, await cardOf(page, "B04").innerText());
+  ok(await cardOf(page, "B04").locator(".machine-report-button,.machine-command-button").count() === 0, `${scenario.name}：重選前隱藏報工／開停工按鈕`);
+  await stale.locator(`[data-card-pick-key="${id(341)}"]`).click();
+  ok((await shownOn(page, "B04")).startsWith("XX01202604140005"), `${scenario.name}：重選後顯示所選工單`, await shownOn(page, "B04"));
+  ok(be.writes.length === 0, `${scenario.name}：測試過程沒有後端寫入`, be.writes.join(" | "));
+  ok(realErrors(errors).length === 0, `${scenario.name}：沒有 JS 錯誤`, realErrors(errors).join(" | "));
+  await context.close();
+}
+
+{
+  const be = makeBackend({ cards: cards.filter((row) => row.machine_name !== "B04" || row.current_process_id === id(341)) });
+  const { context, page, errors } = await newPage(browser, devices["Pixel 7"], be);
+  await waitLoaded(page);
+  await page.evaluate(() => { config.stickyCardPickMachines = ["B04"]; deriveMachines(); renderWorkOrders(); });
+  ok(await cardOf(page, "B04").locator("[data-card-pick-missing]").count() === 0, "B04 單張：不因跨日或排程欄位變動要求重選");
+  ok(realErrors(errors).length === 0, "B04 單張案例沒有 JS 錯誤", realErrors(errors).join(" | "));
   await context.close();
 }
 
