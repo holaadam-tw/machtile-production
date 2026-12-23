@@ -39,10 +39,12 @@
     for (const machine of machineCatalog) {
       if (!machine || typeof machine !== "object") return null;
       const code = String(machine.machine_code || machine.code || machine.name || "").trim().toUpperCase();
-      const type = String(machine.department_name || machine.department || machine.departmentCode
-        || machine.machine_type || machine.machineType || machine.type || "").trim().toLowerCase();
+      const machineType = String(machine.machine_type || machine.machineType || machine.type || "").trim();
+      const department = String(machine.department_name || machine.department || machine.departmentCode || "").trim();
+      const type = (machineType || department).toLowerCase();
       const status = String(machine.status || machine.rawStatus || "").trim().toLowerCase();
-      if (!code || !type || !status) return null;
+      if (!code || !status) return null;
+      if (!type) continue;
       if (!ACTIVE_MACHINE_STATUSES.includes(status)) continue;
       const key = type.includes("車床") || type.includes("lathe") || type.includes("turning")
         ? "lathe"
