@@ -64,10 +64,12 @@
     for (const machine of machineCatalog) {
       if (!machine || typeof machine !== "object") return null;
       const code = normCode(machine.machine_code || machine.code || machine.name);
-      const type = String(machine.department_name || machine.department || machine.departmentCode
-        || machine.machine_type || machine.machineType || machine.type || "").trim().toLowerCase();
+      const machineType = String(machine.machine_type || machine.machineType || machine.type || "").trim();
+      const department = String(machine.department_name || machine.department || machine.departmentCode || "").trim();
+      const type = (machineType || department).toLowerCase();
       const status = String(machine.status || machine.rawStatus || "").trim().toLowerCase();
-      if (!code || !type || !status) return null;
+      if (!code || !status) return null;
+      if (!type) continue;
       if (!ACTIVE_MACHINE_STATUSES.includes(status)) continue;
       const key = type.includes("車床") || type.includes("lathe") || type.includes("turning")
         ? "lathe"
@@ -89,7 +91,15 @@
     const group = GROUPS[key] || null;
     if (!group) return null;
     const catalog = catalogGroups(machineCatalog);
-    if (catalog) return Object.freeze({ ...group, machines: Object.freeze(catalog[key]) });
+    if (catalog) {
+      const have = availableCodes == null
+        ? null
+        : new Set([...availableCodes].map((c) => String(c ?? "").trim().toUpperCase()));
+      const machines = have && group.optional
+        ? catalog[key].filter((c) => !group.optional.includes(c) || have.has(c))
+        : catalog[key];
+      return Object.freeze({ ...group, machines: Object.freeze(machines) });
+    }
     if (!group.optional || availableCodes == null) return group;
     const have = new Set([...availableCodes].map((c) => String(c ?? "").trim().toUpperCase()));
     const machines = group.machines.filter((c) => !group.optional.includes(c) || have.has(c));
