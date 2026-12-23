@@ -481,6 +481,8 @@ for (const scenario of [
   ok(await cardOf(page, "B04").locator(".machine-report-button,.machine-command-button").count() === 0, `${scenario.name}：重選前隱藏報工／開停工按鈕`);
   await stale.locator(`[data-card-pick-key="${id(341)}"]`).click();
   ok((await shownOn(page, "B04")).startsWith("XX01202604140005"), `${scenario.name}：重選後顯示所選工單`, await shownOn(page, "B04"));
+  await page.evaluate(() => openReport("", { machine: "B04", reportType: "dailyStart" }));
+  ok((await page.locator("#reportWorkNo").innerText()).trim() === "XX01202604140005", `${scenario.name}：重選後報工畫面鎖定所選單號`, await page.locator("#reportWorkNo").innerText());
   ok(be.writes.length === 0, `${scenario.name}：測試過程沒有後端寫入`, be.writes.join(" | "));
   ok(realErrors(errors).length === 0, `${scenario.name}：沒有 JS 錯誤`, realErrors(errors).join(" | "));
   await context.close();
