@@ -11597,7 +11597,36 @@ function normalizeMachineMaster(row) {
     staleMinutes: row.stale_minutes ? Number(row.stale_minutes) : null,
     programCount: Number(row.program_count || 0),
     maintenanceWindows: Array.isArray(row.maintenance_windows) ? row.maintenance_windows : [],
+    capabilities: row.capabilities && typeof row.capabilities === "object" && !Array.isArray(row.capabilities) ? row.capabilities : {},
   };
+}
+
+function machtileCapabilityMachines(key, fallback) {
+  if (config.enableMachineCapabilityDualRead !== true) return Array.isArray(fallback) ? fallback : [];
+  return window.MachTileMachineCapabilityCore?.effectiveList?.({ machines: state.machineMasters, key, fallback })
+    || (Array.isArray(fallback) ? fallback : []);
+}
+
+function machtileCapabilityEnabled(key, machineCode, fallback) {
+  if (config.enableMachineCapabilityDualRead !== true) {
+    return Array.isArray(fallback) && fallback.map((item) => String(item).trim().toUpperCase()).includes(String(machineCode || "").trim().toUpperCase());
+  }
+  return window.MachTileMachineCapabilityCore?.enabled?.({ machines: state.machineMasters, key, machineCode, fallback })
+    ?? (Array.isArray(fallback) && fallback.map((item) => String(item).trim().toUpperCase()).includes(String(machineCode || "").trim().toUpperCase()));
+}
+
+async function machtileMergeMachineCapabilities(machineMasters) {
+  try {
+    const rows = await supabaseFetch("machines?select=id,machine_code,capabilities");
+    const byCode = new Map((Array.isArray(rows) ? rows : []).map((row) => [String(row.machine_code || "").trim().toUpperCase(), row.capabilities]));
+    machineMasters.forEach((machine) => {
+      const value = byCode.get(String(machine.code || "").trim().toUpperCase());
+      machine.capabilities = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    });
+  } catch (error) {
+    console.warn("machines capabilities unavailable; using config fallbacks", error);
+  }
+  return machineMasters;
 }
 
 // stage（選填）＝輕量更新的暫存物件：讀到 stage.machineMasters、失敗直接 throw 給呼叫端整批捨棄，
@@ -11606,6 +11635,7 @@ async function machtileLoadMachineMasters(stage = null) {
   try {
     const machineRows = await supabaseFetch("v_machine_management_cards?select=*&order=display_order.asc,machine_code.asc");
     let machineMasters = Array.isArray(machineRows) ? machineRows.map(normalizeMachineMaster) : [];
+    if (config.enableMachineCapabilityDualRead === true) await machtileMergeMachineCapabilities(machineMasters);
     if (machtileStrictMode() && machtileDepartmentAccess && !machtileDepartmentAccess.all_departments && !machtileDepartmentUnrestricted()) {
       machineMasters = machineMasters.filter(machtileMachinePermitted);
     }
@@ -12355,10 +12385,10 @@ function machtilePickStartAnyEnabled() {
   return config.enablePickStartFlow === true && Array.isArray(config.pickStartFlowMachines) && config.pickStartFlowMachines.length > 0;
 }
 function machtilePausedResumeAnyEnabled() {
-  return Array.isArray(config.pausedResumeMachines) && config.pausedResumeMachines.length > 0;
+  return machtileCapabilityMachines("paused_resume", config.pausedResumeMachines).length > 0;
 }
 function machtilePausedResumeEnabled(code) {
-  return Boolean((typeof window === "undefined" ? null : window.MachTileTakeoverCore)?.enabledForMachine(true, config.pausedResumeMachines, code));
+  return machtileCapabilityEnabled("paused_resume", code, config.pausedResumeMachines);
 }
 // 雲端 paused 的工序要不要留在這台卡片上／freshCheck 要不要放行：選工單開工流程的機台，或暫停接回名單的機台。
 function machtileAllowPausedFor(code) {
@@ -13036,7 +13066,7 @@ const MACHTILE_STICKY_PICK_KEY = "machtile.stickyCardPick.v1";
 let machtileStickyPickMemory = {};   // 讀寫不了 localStorage（私密視窗）時只記這次開啟
 function machtileStickyPickEnabled(name) {
   if (machtileHmcAllOrdersEnabled(name)) return false;   // B01/B02 全部掛單畫面：報工／停工／完工都先點名是哪一張，不用先選「現在做哪張」
-  return Array.isArray(config.stickyCardPickMachines) && config.stickyCardPickMachines.includes(String(name || "").trim().toUpperCase());
+  return machtileCapabilityEnabled("sticky_card_pick", name, config.stickyCardPickMachines);
 }
 // 視窗打開後綁住同一道、送出前查這一道還在不在這台：選單機台與全部掛單機台都要
 function machtileStickyBindEnabled(name) {
@@ -13044,7 +13074,7 @@ function machtileStickyBindEnabled(name) {
 }
 function machtileHmcAllOrdersEnabled(name) {
   const code = String(name || "").trim().toUpperCase();
-  return Array.isArray(config.hmcAllOrdersMachines) && config.hmcAllOrdersMachines.includes(code);
+  return machtileCapabilityEnabled("hmc_all_orders", code, config.hmcAllOrdersMachines);
 }
 // 交換盤能力的單一來源；沒有正式盤位設定的機台不得讀取或顯示任何交換盤／白天計畫資料。
 function machtileHmcHasExchangePallet(name) {
@@ -14229,10 +14259,10 @@ function machtileDispatchPoolRowMarkup(item, machine, { later = false } = {}) {
   const u = core.urgencyOf(item);
   const eligible = (Array.isArray(item.eligible_machine_codes) ? item.eligible_machine_codes : []).join("、");
   const machineCode = machine?.code || machine?.name || "";
-  const multiStations = Array.isArray(config.multiStationMachines) ? config.multiStationMachines.map(String) : [];
+  const multiStations = machtileCapabilityMachines("multi_station", config.multiStationMachines);
   const machineState = { machineCode, stationMode: multiStations.includes(String(machineCode)) ? "multi" : "single",
     status: machine?.status, hasOrder: Boolean(machine?.order), order: machine?.order || null };
-  const claim = core.claimState(item, machineState, config.dispatchPoolMachines);
+  const claim = core.claimState(item, machineState, machtileCapabilityMachines("claim_enabled", config.dispatchPoolMachines));
   const stationCommandOpen = machtileStationCmdCore?.enabledForMachine(machtileStationCmdFlag(), machineCode) === true;
   const replace = stationCommandOpen ? core.replaceStoppedState(item, machineState, machtileUiRole(), config.dispatchPoolMachines) : { visible: false, enabled: false, reason: "" };
   const canRelease = core.canRelease(machtileUiRole());
@@ -14514,7 +14544,7 @@ async function machtileReturnDispatchPool(sourceKey) {
 function machtileCardPoolEntryMarkup(machine) {
   if (machine?.isUnassignedBucket || machtileCanEditSchedule()) return "";
   const code = machine?.code || machine?.name || "";
-  const enabled = (Array.isArray(config.dispatchPoolMachines) ? config.dispatchPoolMachines : []).map(String).includes(String(code));
+  const enabled = machtileCapabilityEnabled("claim_enabled", code, config.dispatchPoolMachines);
   const department = machtileDispatchPoolCore?.departmentCodeOf(normalizedMachineDepartment(machine));
   const count = machtileDispatchPoolCore.eligibleCount(
     machtileDispatchPoolForMachine(machine).items, code);
@@ -17238,8 +17268,7 @@ function machtilePickStartPhase(machine, order) {
 }
 function machtilePickStartedToday(machine, order) {
   const stringCode = typeof machine === "string" ? machine.trim().toUpperCase() : "";
-  const hmcDailyStart = stringCode !== "" && Array.isArray(config.hmcDailyStartMachines)
-    && config.hmcDailyStartMachines.some((value) => String(value || "").trim().toUpperCase() === stringCode);
+  const hmcDailyStart = stringCode !== "" && machtileCapabilityEnabled("hmc_daily_start", stringCode, config.hmcDailyStartMachines);
   const code = hmcDailyStart ? stringCode : machtileStationCmdMachineCode(machine);
   if ((config.dailyStartWhenRunningEnabled !== true && !hmcDailyStart) || !order || !machtileStationCmdCore) return false;
   const local = machtilePickStartLocal[code];
@@ -17463,7 +17492,7 @@ function machtileFinishOverlayRelease(record) {
 }
 
 function machtileStationCmdFlag() {
-  return machtileStationCmdCore ? machtileStationCmdCore.parseFlag(config.stationCommandMachines) : { all: false, machines: [] };
+  return machtileStationCmdCore ? machtileStationCmdCore.parseFlag(machtileCapabilityMachines("command_enabled", config.stationCommandMachines)) : { all: false, machines: [] };
 }
 
 function machtileStationCmdRoleOk() {
@@ -17482,12 +17511,12 @@ function machtileFinishButtonEnabled() {
 
 function machtileFinishCloseEnabled(machineCode) {
   return Boolean(machtileStationCmdCore?.finishCloseDecision({ enabled: config.enableFinishClose,
-    machines: config.finishCloseMachines, machineCode, reportType: "finish", serverStatus: "applied" }).send);
+    machines: machtileCapabilityMachines("close_enabled", config.finishCloseMachines), machineCode, reportType: "finish", serverStatus: "applied" }).send);
 }
 
 function machtileShortCompletionEnabled(machineCode) {
   return config.enableShortCompletion === true
-    && machtileStationCmdCore?.enabledForMachine(machtileStationCmdCore.parseFlag(config.shortCompletionMachines), machineCode);
+    && machtileCapabilityEnabled("short_completion", machineCode, config.shortCompletionMachines);
 }
 
 function machtileShortCompletionValue(order = selectedOrder) {
@@ -17527,7 +17556,7 @@ const machtileCloseShortGuardState = { ack: "", open: null, reasonScope: "" };
 let machtileCloseShortGuardEntryPending = null;
 
 function machtileCloseShortGuardEnabled(machineCode) {
-  return Boolean(machtileCloseShortGuardCore?.enabledFor(config, machineCode));
+  return Boolean(machtileCloseShortGuardCore?.enabledFor({ ...config, closeShortGuardMachines: machtileCapabilityMachines("close_short_guard", config.closeShortGuardMachines) }, machineCode));
 }
 
 // 短交原因只算「在這張單、這道、這個完工畫面」選的：選的當下記 token|processId；換單／換道／重開畫面後不符 → 視為沒選（並清掉殘留勾選）。
@@ -17724,7 +17753,7 @@ function machtileRenderShortCompletion(order = selectedOrder) {
 
 function machtileStandardFinishEnabled(machineCode) {
   return config.enableStandardFinishFlow === true
-    && machtileStationCmdCore?.enabledForMachine(machtileStationCmdCore.parseFlag(config.standardFinishFlowMachines), machineCode);
+    && machtileCapabilityEnabled("standard_finish_flow", machineCode, config.standardFinishFlowMachines);
 }
 
 function machtileFinishClaimStartComboEnabled(machineCode) {
@@ -19733,6 +19762,8 @@ function machtileLegacyReportBlocked(machineCode, reportType) {
     source: state.source,
     settingsLoaded: settings.status === "loaded",
     smartReportEnabled,
+    allowedMachines: machtileCapabilityMachines("report_enabled", config.stationReportMachines),
+    blockedMachines: machtileCapabilityMachines("field_report_blocked", config.fieldReportBlockedMachines),
   })) return false;
   machtileShowReportSubmitError(machtileTranslate(machtilePrevStepCore.fieldReportNotOpen(config, machineCode, { source: state.source })
     ? "legacy_report_blocked_not_open" : "legacy_report_blocked"));
@@ -21900,11 +21931,10 @@ function machtileHmcStartable(phases) {
 }
 function machtileHmcDailyStartEnabled(code) {
   const key = String(code || "").trim().toUpperCase();
-  return Array.isArray(config.hmcDailyStartMachines)
-    && config.hmcDailyStartMachines.some((value) => String(value || "").trim().toUpperCase() === key);
+  return machtileCapabilityEnabled("hmc_daily_start", key, config.hmcDailyStartMachines);
 }
 function machtileHmcDailyStartConfigured() {
-  return Array.isArray(config.hmcDailyStartMachines) && config.hmcDailyStartMachines.length > 0;
+  return machtileCapabilityMachines("hmc_daily_start", config.hmcDailyStartMachines).length > 0;
 }
 function machtileHmcBatchDailyStartEnabled(code) {
   return machtileHmcNoPalletOrders(code) || (machtileHmcAllOrdersEnabled(code) && machtileHmcDailyStartEnabled(code));
@@ -31773,9 +31803,8 @@ async function machtileStationReportPreFinalBlock(code, order, flow) {
 
 function machtileSingleStationReportAllowlisted(machineCode = selectedOrder?.machine) {
   const code = String(machineCode || "").trim().toUpperCase();
-  const allowed = window.MACHTILE_CONFIG?.stationReportMachines || [];
   return machtileStationReportEnabled() && state.source === "supabase" && Boolean(code)
-    && (allowed.includes(code) || allowed.includes("*"));
+    && machtileCapabilityEnabled("report_enabled", code, config.stationReportMachines);
 }
 
 function machtileSingleStationReportOrder(code = machtileSingleStationReportState.machineCode) {
@@ -32612,8 +32641,7 @@ async function machtileLoadStationReportSettings(machineCodes) {
   if (!machtileStationReportEnabled() || !core || state.source !== "supabase" || !Array.isArray(machineCodes) || !machineCodes.length) return;
   try {
     const client = machtileStationReportCreateClient();
-    const allowed = window.MACHTILE_CONFIG.stationReportMachines || [];
-    const enabledCodes = machineCodes.filter((code) => allowed.includes(code) || allowed.includes("*"));
+    const enabledCodes = machineCodes.filter((code) => machtileCapabilityEnabled("report_enabled", code, config.stationReportMachines));
     const configs = await Promise.all(enabledCodes.map((code) => client.getGuardConfig(code)));
     const machines = {};
     const failReasonCodesByMachine = {};
