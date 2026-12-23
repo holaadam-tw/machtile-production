@@ -1247,6 +1247,36 @@
       op_factory_written: "工廠已完成寫入",
       op_factory_write_failed: "工廠寫入失敗，請勿重複報工並通知主管。",
       op_fresh_read_failed: "讀不到最新的工單資料，請重新整理畫面再按。",
+      field_report_enter: "進入現場報工",
+      op_start_first_disabled: "首次開工（未啟用）",
+      op_daily_start_disabled: "今日開工（未啟用）",
+      field_report_form_title: "現場報工表單",
+      hmc_wo_suggest_loading: "正在載入工單清單...",
+      hmc_wo_suggest_load_failed: "工單清單載入失敗；仍可手動輸入，或重新整理再試。",
+      hmc_wo_suggest_not_found: "工單管理裡找不到；可直接手動輸入。",
+      hmc_pallet_report_title: "多盤多工件報工",
+      hmc_pallet_report_action_label: "報工方式",
+      hmc_pallet_report_action_help: "全部完成：數量達計畫後完成該工序並下盤。部分完成：只下盤換線，工序保持進行中。兩種都不會關閉整台機器。",
+      hmc_pallet_report_min_input: "請至少替一個工件輸入高於今日已存的累計數，或填本次不良數。",
+      hmc_pallet_report_done: "已建立 {{count}} 筆正式報工；良品 {{good}}、不良 {{bad}}。",
+      hmc_pallet_report_failed: "多盤報工失敗。",
+      card_step_data_incomplete: "工序的工單或機台資料不完整",
+      card_process_list_fallback: "工序清單讀取失敗，暫以工單目前道顯示",
+      card_overqty_tip: "已報良品 {{done}}，訂單數量 {{total}}",
+      takeover_use_plain_pause: "改用一般暫停",
+      takeover_use_plain_stop: "改用一般停工",
+      takeover_missing_simid_pause: "缺少 simulationId，請改用一般暫停。",
+      takeover_missing_simid_stop: "缺少 simulationId，請改用一般停工。",
+      station_report_not_ready: "智慧報工資料尚未就緒",
+      order_detail_loading: "載入工單明細中...",
+      op_report_pending_badge: "報工待送 {{count}} 筆",
+      station_report_result_pending: "智慧報工結果仍待確認；不要重送相同數量。",
+      batch_legacy_progress_unavailable: "舊 MES 進度暫時讀不到（已報顯示「—」），仍可報工。",
+      batch_details_baseline: "上次 {{baseline}}｜累計差 {{delta}}",
+      batch_details_shift: "本班開工→停工累計 {{minutes}} 分（來源 station_commands）",
+      batch_daily_machine_title: "{{machine}} 今日開工",
+      batch_report_summary_line: "累計 {{qty}}／良 {{good}}／不良 {{bad}}{{finish}}",
+      card_ct_need_daily_start: "這張單在 App 上還沒有開工或報工紀錄，請先送「今日開工」再填時間。",
       op_dismiss: "知道了",
       op_result_ok_prefix: "成功：",
       op_result_fail_prefix: "失敗：",
@@ -2355,7 +2385,7 @@
       report_fail_reason_note_label: "Giải thích lý do khác", // _draft
       required: "Bắt buộc",
       optional: "Không bắt buộc",
-      submit_report: "Gửi báo cáo",
+      submit_report: "Gửi báo công", // _draft
       preview_and_submit: "Xem trước và gửi",
       reload_guard_config: "Tải lại cấu hình",
       pause_work: "Tạm dừng gia công",
@@ -2765,6 +2795,36 @@
       op_factory_written: "Nhà máy đã ghi xong", // _draft
       op_factory_write_failed: "Nhà máy ghi dữ liệu thất bại, đừng báo công lại và hãy báo quản lý.", // _draft
       op_fresh_read_failed: "Không đọc được dữ liệu lệnh sản xuất mới nhất, vui lòng tải lại màn hình rồi bấm lại.", // _draft
+      field_report_enter: "Vào báo công tại hiện trường", // _draft
+      op_start_first_disabled: "Bắt đầu lần đầu (chưa bật)", // _draft
+      op_daily_start_disabled: "Bắt đầu hôm nay (chưa bật)", // _draft
+      field_report_form_title: "Biểu mẫu báo công tại hiện trường", // _draft
+      hmc_wo_suggest_loading: "Đang tải danh sách đơn…", // _draft
+      hmc_wo_suggest_load_failed: "Tải danh sách đơn thất bại; vẫn nhập tay được, hoặc tải lại rồi thử.", // _draft
+      hmc_wo_suggest_not_found: "Không tìm thấy trong quản lý đơn; có thể nhập tay luôn.", // _draft
+      hmc_pallet_report_title: "Báo công nhiều pallet・nhiều chi tiết", // _draft
+      hmc_pallet_report_action_label: "Cách báo công", // _draft
+      hmc_pallet_report_action_help: "Hoàn tất toàn bộ: đạt đủ số kế hoạch thì hoàn thành công đoạn và tháo pallet. Hoàn tất một phần: chỉ tháo pallet đổi chuyền, công đoạn vẫn đang làm. Cả hai đều không tắt cả máy.", // _draft
+      hmc_pallet_report_min_input: "Hãy nhập cho ít nhất một chi tiết số lũy kế cao hơn số đã lưu hôm nay, hoặc điền số lỗi lần này.", // _draft
+      hmc_pallet_report_done: "Đã tạo {{count}} bản báo công; đạt {{good}}, lỗi {{bad}}.", // _draft
+      hmc_pallet_report_failed: "Báo công nhiều pallet thất bại.", // _draft
+      card_step_data_incomplete: "Dữ liệu lệnh hoặc máy của công đoạn chưa đầy đủ", // _draft
+      card_process_list_fallback: "Không đọc được danh sách công đoạn, tạm hiển thị theo công đoạn hiện tại của lệnh", // _draft
+      card_overqty_tip: "Đã báo đạt {{done}}／SL đơn {{total}}", // _draft
+      takeover_use_plain_pause: "Dùng tạm dừng thường?", // _draft
+      takeover_use_plain_stop: "Dùng dừng máy thường?", // _draft
+      takeover_missing_simid_pause: "Thiếu simulationId, hãy dùng tạm dừng thường?", // _draft
+      takeover_missing_simid_stop: "Thiếu simulationId, hãy dùng dừng máy thường?", // _draft
+      station_report_not_ready: "Dữ liệu báo công thông minh chưa sẵn sàng", // _draft
+      order_detail_loading: "Đang tải chi tiết lệnh sản xuất…", // _draft
+      op_report_pending_badge: "Báo công chờ gửi: {{count}} bản", // _draft
+      station_report_result_pending: "Kết quả báo công thông minh vẫn chờ xác nhận; đừng gửi lại cùng số lượng.", // _draft
+      batch_legacy_progress_unavailable: "Tạm thời không đọc được tiến độ MES cũ (đã báo hiện「—」), vẫn báo công được.", // _draft
+      batch_details_baseline: "Lần trước {{baseline}}｜Chênh lệch lũy kế {{delta}}", // _draft
+      batch_details_shift: "Tổng bắt đầu→dừng của ca này {{minutes}} phút (nguồn station_commands)", // _draft
+      batch_daily_machine_title: "{{machine}} Bắt đầu hôm nay", // _draft
+      batch_report_summary_line: "Lũy kế {{qty}}／đạt {{good}}／lỗi {{bad}}{{finish}}", // _draft
+      card_ct_need_daily_start: "Đơn này trên App chưa có bản ghi bắt đầu hoặc báo công nào; hãy gửi「Bắt đầu hôm nay」trước rồi mới nhập thời gian.", // _draft
       op_dismiss: "Đã hiểu", // _draft
       op_result_ok_prefix: "Thành công: ", // _draft
       op_result_fail_prefix: "Thất bại: ", // _draft

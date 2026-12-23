@@ -1138,14 +1138,14 @@ const attentionWorkflowFilters = ["待處理", "未指派", "處理中", "等待
 
 const reportTypeMeta = {
   workStart: {
-    label: "首次開工",
+    label: machtileTranslate("work_start_first"),
     needsQty: false,
     submitLabel: "建立首次開工基準",
     submitKey: "op_submit_first_start",
     quantityMode: "none",
   },
   dailyStart: {
-    label: "今日開工",
+    label: machtileTranslate("daily_start"),
     needsQty: true,
     submitLabel: "送出今日開工",
     submitKey: "op_submit_daily_start",
@@ -1154,7 +1154,7 @@ const reportTypeMeta = {
   noon: {
     label: "報工",
     needsQty: true,
-    submitLabel: "送出報工",
+    submitLabel: machtileTranslate("op_submit_report"),
     submitKey: "op_submit_report",
     quantityMode: "cumulative",
   },
@@ -1168,7 +1168,7 @@ const reportTypeMeta = {
   finish: {
     label: "完工",
     needsQty: true,
-    submitLabel: "送出完工回報",
+    submitLabel: machtileTranslate("op_submit_finish"),
     submitKey: "op_submit_finish",
     quantityMode: "cumulative",
   },
@@ -2334,9 +2334,9 @@ function renderWorkDetailContent(context) {
   const reportWorkUrl = reportWorkRouteUrlFromContext(context);
   return `
     <div class="work-detail-actions" aria-label="Next actions">
-      <a href="${escapeHtml(reportWorkUrl)}">進入現場報工</a>
-      <button type="button" disabled>首次開工（未啟用）</button>
-      <button type="button" disabled>今日開工（未啟用）</button>
+      <a href="${escapeHtml(reportWorkUrl)}">${escapeHtml(machtileTranslate("field_report_enter"))}</a>
+      <button type="button" disabled>${escapeHtml(machtileTranslate("op_start_first_disabled"))}</button>
+      <button type="button" disabled>${escapeHtml(machtileTranslate("op_daily_start_disabled"))}</button>
       <button type="button" disabled>完工（未啟用）</button>
     </div>
     <section class="work-detail-grid">
@@ -2917,7 +2917,7 @@ function renderReportWorkRoute() {
       <header class="report-work-hero">
         <div>
           <p class="eyebrow">手機報工</p>
-          <h1 id="reportWorkTitle">現場報工表單</h1>
+          <h1 id="reportWorkTitle">${escapeHtml(machtileTranslate("field_report_form_title"))}</h1>
           <p>預覽模式：目前不會送出、不會儲存、不會呼叫端點。</p>
         </div>
         <div class="report-work-hero-actions">
@@ -3885,11 +3885,11 @@ function hmcRenderWorkOrderSuggestions(palletId, query) {
   if (!box) return;
   const term = (query || "").trim().toLowerCase();
   if (hmcWorkOrderPickerState.status === "loading") {
-    box.innerHTML = '<p class="hmc-wo-suggest-note">正在載入工單清單...</p>';
+    box.innerHTML = `<p class="hmc-wo-suggest-note">${escapeHtml(machtileTranslate("hmc_wo_suggest_loading"))}</p>`;
     return;
   }
   if (hmcWorkOrderPickerState.status === "error") {
-    box.innerHTML = '<p class="hmc-wo-suggest-note">工單清單載入失敗；仍可手動輸入，或重新整理再試。</p>';
+    box.innerHTML = `<p class="hmc-wo-suggest-note">${escapeHtml(machtileTranslate("hmc_wo_suggest_load_failed"))}</p>`;
     return;
   }
   if (hmcWorkOrderPickerState.status !== "ok") {
@@ -3913,7 +3913,7 @@ function hmcRenderWorkOrderSuggestions(palletId, query) {
           <em>${row.quantity != null ? `${escapeHtml(row.quantity)} 件` : ""}</em>
         </button>
       `).join("")
-    : '<p class="hmc-wo-suggest-note">工單管理裡找不到；可直接手動輸入。</p>';
+    : `<p class="hmc-wo-suggest-note">${escapeHtml(machtileTranslate("hmc_wo_suggest_not_found"))}</p>`;
 }
 
 function hmcSetupDraftSelectedGroups() {
@@ -4918,7 +4918,7 @@ function renderHmcReportRoute() {
       <header class="hmc-report-hero">
         <div>
           <p class="eyebrow">臥式加工中心 · ${escapeHtml(machineLabel)}</p>
-          <h1 id="hmcReportTitle">多盤多工件報工</h1>
+          <h1 id="hmcReportTitle">${escapeHtml(machtileTranslate("hmc_pallet_report_title"))}</h1>
           <p>第一版只做畫面預覽：班前先建立加工清單，現場報工只填完成數、缺料與備註；不會送出、不會儲存、不會呼叫端點。</p>
         </div>
         <div class="hmc-report-hero-actions">
@@ -5053,10 +5053,10 @@ function hmcPalletReportPanel() {
   const finishPartial=machtileTranslate("hmc_pallet_report_finish_partial_draft");
   const hasDefects=hmcSelectedItems().some(({key})=>Number(hmcDefects()[key]||0)>0);
   const reasonOptions=[`<option value="">${escapeHtml(machtileTranslate("report_fail_reason_placeholder"))}</option>`,...machtileReportFailReasons().map((reason)=>`<option value="${escapeHtml(reason)}"${hmcPalletReportState.failReasonCode===reason?" selected":""}>${escapeHtml(reason)}</option>`)].join("");
-  return `<section class="hmc-submit-panel hmc-pallet-report-submit"><strong>${escapeHtml(title)}</strong><p>${escapeHtml(hint)}</p><label class="hmc-field"><span>報工方式</span><select id="hmcPalletReportAction"><option value="noon">${escapeHtml(noon)}</option><option value="finish-all">${escapeHtml(finishAll)}</option><option value="finish-partial">${escapeHtml(finishPartial)}</option></select></label><label class="hmc-field" data-hmc-pallet-fail-reason-field${hasDefects?"":" hidden"}><span>${escapeHtml(machtileTranslate("report_fail_reason_label"))}</span><select data-hmc-pallet-fail-reason>${reasonOptions}</select></label><p class="hmc-field-help">全部完成：數量達計畫後完成該工序並下盤。部分完成：只下盤換線，工序保持進行中。兩種都不會關閉整台機器。</p>${hmcPalletReportState.message?`<p role="status">${escapeHtml(hmcPalletReportState.message)}</p>`:""}<button type="button" data-hmc-submit-pallet-report ${busy?"disabled":""}>${escapeHtml(busy?`${submit}…`:submit)}</button></section>`;
+  return `<section class="hmc-submit-panel hmc-pallet-report-submit"><strong>${escapeHtml(title)}</strong><p>${escapeHtml(hint)}</p><label class="hmc-field"><span>${escapeHtml(machtileTranslate("hmc_pallet_report_action_label"))}</span><select id="hmcPalletReportAction"><option value="noon">${escapeHtml(noon)}</option><option value="finish-all">${escapeHtml(finishAll)}</option><option value="finish-partial">${escapeHtml(finishPartial)}</option></select></label><label class="hmc-field" data-hmc-pallet-fail-reason-field${hasDefects?"":" hidden"}><span>${escapeHtml(machtileTranslate("report_fail_reason_label"))}</span><select data-hmc-pallet-fail-reason>${reasonOptions}</select></label><p class="hmc-field-help">${escapeHtml(machtileTranslate("hmc_pallet_report_action_help"))}</p>${hmcPalletReportState.message?`<p role="status">${escapeHtml(hmcPalletReportState.message)}</p>`:""}<button type="button" data-hmc-submit-pallet-report ${busy?"disabled":""}>${escapeHtml(busy?`${submit}…`:submit)}</button></section>`;
 }
 function buildHmcPalletReportPayload(){const reason=String(hmcPalletReportState.failReasonCode||"").trim();const items=hmcSelectedItems().flatMap(({pallet,work,key})=>{const current=Number(hmcQuantities()[key]??work.dbTodayCompletedQty??0),baseline=Number(work.dbTodayCompletedQty||0),completedQty=current-baseline,defectQty=Number(hmcDefects()[key]||0);return completedQty<=0&&defectQty<=0?[]:[{worklist_item_id:work.dbRowId,report_uuid:crypto.randomUUID(),completed_qty:completedQty,defect_qty:defectQty,fail_reason_code:defectQty>0?reason:null,counter_current_qty:current,counter_baseline_qty:baseline,pallet_no:pallet.palletNo}]});const action=$("#hmcPalletReportAction")?.value||"noon",finish=action.startsWith("finish-");return{p_worklist_id:hmcCurrentWorklistReadState().worklist?.id||null,p_work_date:hmcDailyQuantityWorkDate(),p_report_type:finish?"finish":"noon",p_items:items,p_remark:$("#hmcHandoverNote")?.value.trim()||null,p_finish_scope:finish?action.slice(7):null};}
-async function submitHmcPalletReport(){if(!hmcPalletReportEnabled()||hmcPalletReportState.status==="saving")return;const payload=buildHmcPalletReportPayload();if(!payload.p_worklist_id||!payload.p_items.length){hmcPalletReportState.message="請至少替一個工件輸入高於今日已存的累計數，或填本次不良數。";renderHmcReportRoute();return;}const hasDefects=payload.p_items.some((item)=>Number(item.defect_qty)>0),reason=hmcPalletReportState.failReasonCode,note=String(payload.p_remark||"").trim();if(hasDefects&&!machtileReportFailReasons().includes(reason)){hmcPalletReportState.message=machtileTranslate("report_fail_reason_required");renderHmcReportRoute();return;}if(hasDefects&&reason==="其他"&&!note){hmcPalletReportState.message=machtileTranslate("report_fail_reason_other_note_required");renderHmcReportRoute();return;}hmcPalletReportState.status="saving";hmcPalletReportState.message="";renderHmcReportRoute();try{const result=await supabaseFetch("rpc/hmc_submit_pallet_reports",{method:"POST",body:JSON.stringify(payload)});hmcPalletReportState.status="success";hmcPalletReportState.reportCount=Number(result?.report_count||0);hmcPalletReportState.completedQty=Number(result?.completed_qty||0);hmcPalletReportState.defectQty=Number(result?.defect_qty||0);hmcPalletReportState.message=`已建立 ${hmcPalletReportState.reportCount} 筆正式報工；良品 ${hmcPalletReportState.completedQty}、不良 ${hmcPalletReportState.defectQty}。`;hmcClearDailyQuantityReadCache();requestHmcDailyQuantityRead();}catch(error){hmcPalletReportState.status="error";hmcPalletReportState.message=error?.message||"多盤報工失敗。";}renderHmcReportRoute();}
+async function submitHmcPalletReport(){if(!hmcPalletReportEnabled()||hmcPalletReportState.status==="saving")return;const payload=buildHmcPalletReportPayload();if(!payload.p_worklist_id||!payload.p_items.length){hmcPalletReportState.message=machtileTranslate("hmc_pallet_report_min_input");renderHmcReportRoute();return;}const hasDefects=payload.p_items.some((item)=>Number(item.defect_qty)>0),reason=hmcPalletReportState.failReasonCode,note=String(payload.p_remark||"").trim();if(hasDefects&&!machtileReportFailReasons().includes(reason)){hmcPalletReportState.message=machtileTranslate("report_fail_reason_required");renderHmcReportRoute();return;}if(hasDefects&&reason==="其他"&&!note){hmcPalletReportState.message=machtileTranslate("report_fail_reason_other_note_required");renderHmcReportRoute();return;}hmcPalletReportState.status="saving";hmcPalletReportState.message="";renderHmcReportRoute();try{const result=await supabaseFetch("rpc/hmc_submit_pallet_reports",{method:"POST",body:JSON.stringify(payload)});hmcPalletReportState.status="success";hmcPalletReportState.reportCount=Number(result?.report_count||0);hmcPalletReportState.completedQty=Number(result?.completed_qty||0);hmcPalletReportState.defectQty=Number(result?.defect_qty||0);hmcPalletReportState.message=machtileTranslate("hmc_pallet_report_done",{count:hmcPalletReportState.reportCount,good:hmcPalletReportState.completedQty,bad:hmcPalletReportState.defectQty});hmcClearDailyQuantityReadCache();requestHmcDailyQuantityRead();}catch(error){hmcPalletReportState.status="error";hmcPalletReportState.message=error?.message||machtileTranslate("hmc_pallet_report_failed");}renderHmcReportRoute();}
 function hmcDailyQuantityStats() {
   const selected = hmcSelectedItems();
   const selectedPalletCount = new Set(selected.map((item) => item.pallet.palletId)).size;
@@ -12315,7 +12315,7 @@ function machtileCardQtyOverlayRemove(machineCode) {
 function machtileAssignedCardProcess(row, existingOrders = null) {
   const wo = row.work_orders;
   const machine = row.machines;
-  if (!wo || !machine) throw new Error("工序的工單或機台資料不完整");
+  if (!wo || !machine) throw new Error(machtileTranslate("card_step_data_incomplete"));
   if (row.off_station_at != null || !machtileCardOpenProcessStatuses(machine.machine_code).includes(row.status)
     || ["completed", "shipped", "cancelled"].includes(wo.status)) return null;
   const order = normalizeOrder({ ...wo, tenant_id: row.tenant_id,
@@ -12417,7 +12417,7 @@ async function machtileLoadAssignedCardProcesses(stage = null) {
     // A failed source is not an empty result. Keep the original current-step
     // view usable for cards/report/QR; do not publish partial paginated rows.
     state.assignedCardOrders = null;
-    state.cardProcessError = "工序清單讀取失敗，暫以工單目前道顯示";
+    state.cardProcessError = machtileTranslate("card_process_list_fallback");
     console.warn(state.cardProcessError, error);
   } finally { clearTimeout(timer); }
 }
@@ -12858,7 +12858,7 @@ function machtileOverQtyInfo(order, doneOverride) {
 function machtileOverQtyTag(order) {
   const info = machtileOverQtyInfo(order);
   const label = machtileCardActiveCore?.overQtyLabel ? machtileCardActiveCore.overQtyLabel(info) : "";
-  return label ? `<span class="card-overqty-tag" data-card-overqty="${info.over}" title="已報良品 ${info.done}，訂單數量 ${info.total}">${escapeHtml(label)}</span>` : "";
+  return label ? `<span class="card-overqty-tag" data-card-overqty="${info.over}" title="${escapeHtml(machtileTranslate("card_overqty_tip", { done: info.done, total: info.total }))}">${escapeHtml(label)}</span>` : "";
 }
 
 function machtileScheduleStatusRank(order) {
@@ -16816,7 +16816,7 @@ function machtileTakeoverStopRender(holder, viewState) {
     <p class="station-cmd-notice is-bad" data-takeover-error ${viewState.error || quantityError ? "" : "hidden"}>${escapeHtml(viewState.error || quantityError || "")}</p>
     <footer class="station-cmd-actions">${dupConfirm
       ? `<button type="button" class="station-cmd-confirm is-stop" data-takeover-dup-confirm ${validation.ok && !viewState.sending && viewState.order.simulationId ? "" : "disabled"}>${escapeHtml(machtileTranslate(duplicateOnly ? "takeover_stop_dup_confirm" : "takeover_stop_ack_confirm"))}</button><button type="button" class="station-cmd-secondary" data-takeover-dup-edit ${viewState.sending ? "disabled" : ""}>${escapeHtml(machtileTranslate(duplicateOnly ? "takeover_stop_dup_edit" : "takeover_stop_ack_edit"))}</button>`
-      : `<button type="button" class="station-cmd-confirm is-stop" data-takeover-stop-confirm aria-disabled="${validation.ok && !viewState.sending && viewState.order.simulationId ? "false" : "true"}">${escapeHtml(machtileTranslate(stopPause ? "takeover_confirm_stop_pause" : "takeover_confirm_stop"))}</button>`}${!viewState.order.simulationId || viewState.offerLegacyStop ? `<button type="button" class="station-cmd-secondary" data-takeover-legacy-stop>${stopPause ? "改用一般暫停" : "改用一般停工"}</button>` : ""}<button type="button" class="station-cmd-secondary" data-takeover-close>${escapeHtml(machtileTranslate("cancel"))}</button></footer></section>`;
+      : `<button type="button" class="station-cmd-confirm is-stop" data-takeover-stop-confirm aria-disabled="${validation.ok && !viewState.sending && viewState.order.simulationId ? "false" : "true"}">${escapeHtml(machtileTranslate(stopPause ? "takeover_confirm_stop_pause" : "takeover_confirm_stop"))}</button>`}${!viewState.order.simulationId || viewState.offerLegacyStop ? `<button type="button" class="station-cmd-secondary" data-takeover-legacy-stop>${escapeHtml(machtileTranslate(stopPause ? "takeover_use_plain_pause" : "takeover_use_plain_stop"))}</button>` : ""}<button type="button" class="station-cmd-secondary" data-takeover-close>${escapeHtml(machtileTranslate("cancel"))}</button></footer></section>`;
 }
 function machtileTakeoverShowMissing(holder) {
   const validation = machtileTakeoverStopValidation(holder._state);
@@ -16993,7 +16993,7 @@ async function machtileTakeoverOpenStop(code, returnFocus) {
   try { totals = await machtileTakeoverStopFreshTotals(code, order); }
   catch (error) { machtileTakeoverClose(); showToast(error?.message || machtileTranslate("takeover_stop_progress_unavailable"), "error"); return; }
   holder._state = { policies, form: machtileTakeoverCore.initialStopForm(policies[0]), totals: machtileTakeoverStopTotals(totals), sending: false,
-    error: order.simulationId ? "" : (machtileStopIsPause(code) ? "缺少 simulationId，請改用一般暫停。" : "缺少 simulationId，請改用一般停工。"), offerLegacyStop: !order.simulationId, machine, order };
+    error: order.simulationId ? "" : machtileTranslate(machtileStopIsPause(code) ? "takeover_missing_simid_pause" : "takeover_missing_simid_stop"), offerLegacyStop: !order.simulationId, machine, order };
   machtileTakeoverStopRender(holder, holder._state);
 }
 async function machtileTakeoverSubmitStop(holder, { acks = [] } = {}) {
@@ -18371,7 +18371,7 @@ async function machtileStationCmdOpen(type, code, returnFocus, boundOrder = null
         fresh = core.freshCheck({ order, machineCode: code, row: Array.isArray(rows) ? rows[0] : null, ...(machtileAllowPausedFor(code) ? { allowPaused: true } : {}) });
       } catch (error) {
         console.warn("station command: work_order_processes re-read failed", error);
-        fresh = { ok: false, reason: "read_failed", text: "讀不到最新的工單資料，請重新整理畫面再按。" };
+        fresh = { ok: false, reason: "read_failed", text: machtileTranslate("op_fresh_read_failed") };
       }
     })(),
     (async () => {
@@ -18827,7 +18827,7 @@ async function machtileStartBackfillResolve(commandUuid) {
     const context = machtileStationReportContext(target, item.machineCode);
     const core = machtileStationReportCore();
     const client = machtileStationReportCreateClient();
-    if (!context || !core || !client) throw new Error("智慧報工資料尚未就緒");
+    if (!context || !core || !client) throw new Error(machtileTranslate("station_report_not_ready"));
     const remark = `開工補報（前一班未報） ${item.snap.qty} - ${reportedBaseline} = ${good}`;
     const previewUuid = machtileStationCmdCore.startBackfillReportUuid({ tenantId: item.snap.tenantId, machineCode: item.machineCode, processId: item.snap.processId, commandUuid, phase: "preview" });
     const reportUuid = machtileStationCmdCore.startBackfillReportUuid({ tenantId: item.snap.tenantId, machineCode: item.machineCode, processId: item.snap.processId, commandUuid });
@@ -30308,7 +30308,7 @@ function openDetail(orderId, options = {}) {
   document.body.classList.toggle("route-mode", Boolean(options.routeMode));
   $("#detailSheet").classList.add("is-open");
   $("#detailSheet").setAttribute("aria-hidden", "false");
-  $("#detailContent").innerHTML = '<p class="empty-note">載入工單明細中...</p>';
+  $("#detailContent").innerHTML = `<p class="empty-note">${escapeHtml(machtileTranslate("order_detail_loading"))}</p>`;
   hydrateDetail(order);
 }
 
@@ -30788,7 +30788,7 @@ function renderLegacyDetail(order, detail) {
         ${machtileCardProgressNote(order)}
       </div>
       <div class="detail-progress">
-        <div class="progress-track" aria-label="工單完成進度 ${percent}%">
+        <div class="progress-track" aria-label="${escapeHtml(machtileTranslate("order_detail_progress_aria", { percent }))}">
           <div class="progress-fill" style="width:${percent}%"></div>
         </div>
       </div>
@@ -30796,8 +30796,8 @@ function renderLegacyDetail(order, detail) {
 
     <div class="detail-action-row detail-action-row-primary">
       ${reportable
-        ? `<button type="button" data-open-report="${escapeHtml(order.id)}" data-open-report-type="workStart"${machtileLatheStepAttrs(order, "data-report-machine", "data-report-process")}>首次開工</button>
-           <button type="button" data-open-report="${escapeHtml(order.id)}" data-open-report-type="dailyStart"${machtileLatheStepAttrs(order, "data-report-machine", "data-report-process")}>今日開工</button>
+        ? `<button type="button" data-open-report="${escapeHtml(order.id)}" data-open-report-type="workStart"${machtileLatheStepAttrs(order, "data-report-machine", "data-report-process")}>${escapeHtml(machtileTranslate("work_start_first"))}</button>
+           <button type="button" data-open-report="${escapeHtml(order.id)}" data-open-report-type="dailyStart"${machtileLatheStepAttrs(order, "data-report-machine", "data-report-process")}>${escapeHtml(machtileTranslate("daily_start"))}</button>
            <a class="detail-link-button" data-no-detail href="${escapeHtml(fullOrderUrl)}" target="_blank" rel="noopener">查看完整工單 ↗</a>`
         : `<button type="button" class="disabled-action" disabled>未指派機台</button>
            <span class="detail-link-button disabled-action">無報工 QR</span>
@@ -31148,7 +31148,7 @@ async function machtileUpdateOutboxBadge() {
   const failedText = failedCount
     ? `<button type="button" data-outbox-retry style="border:0;border-radius:8px;padding:4px 8px;background:#dc2626;color:#fff;cursor:pointer;">${escapeHtml(machtileTranslate("feedback_outbox_failed", { count: failedCount }))}</button>`
     : "";
-  badge.innerHTML = `${pendingCount ? `<span>報工待送 ${pendingCount} 筆</span>` : ""}${failedText}`;
+  badge.innerHTML = `${pendingCount ? `<span>${escapeHtml(machtileTranslate("op_report_pending_badge", { count: pendingCount }))}</span>` : ""}${failedText}`;
   badge.querySelector("[data-outbox-retry]")?.addEventListener("click", async () => {
     const dead = await outbox.deadLetters();
     for (const item of dead) await outbox.requeue(item.report_uuid);
@@ -31506,7 +31506,7 @@ function machtileAskOverPreviousReason(excess) {
 const machtileStationReportEnabled = () => window.MACHTILE_CONFIG?.enableStationReport === true;
 const machtileOutsourceReceiptDialogEnabled = () => window.MACHTILE_CONFIG?.outsourceReceiptDialogEnabled === true;
 const machtileReportUncertainRecoverEnabled = () => window.MACHTILE_CONFIG?.enableReportUncertainRecover === true;
-const MACHTILE_STATION_REPORT_RESULT = "智慧報工結果仍待確認；不要重送相同數量。";
+const MACHTILE_STATION_REPORT_RESULT = machtileTranslate("station_report_result_pending");
 const MACHTILE_REPORT_RECOVERY_DIAGNOSTICS_KEY = "machtile.reportRecoveryDiagnostics.v1";
 const machtileReportRecoveryInFlight = new Map();
 
@@ -32916,8 +32916,8 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
   const stickyBlock = options.batch ? machtileStickyPickBlockMessage(code) : machtileStickyReportSheetBlock(code);
   if (stickyBlock) { block(stickyBlock); return; }
   if (singleOrder && machtileReportStaleMessage(order)) { block(machtileReportStaleMessage(order)); return; }
-  if (!core) { block("智慧報工尚未載入，請重新整理後再試。"); return; }
-  if (!context) { block("智慧報工缺少舊 MES 對照資料，本次未送出；請重新整理或通知主管。"); return; }
+  if (!core) { block(machtileTranslate("op_block_smart_not_loaded")); return; }
+  if (!context) { block(machtileTranslate("op_block_smart_no_legacy")); return; }
   if (machtileStationReportFlowBusy(flow)) { block(machtileTranslate("station_report_busy_feedback")); return; }
   const previewLockKey = machtileStationReportPreviewLockKey(code);
   if (machtileStationReportPreviewEntering.has(previewLockKey)) return;
@@ -33491,7 +33491,7 @@ async function machtileStationReportSendFinal(code, args, options = {}) {
         machtileSetStationReportBackgroundStatus("工廠已完成寫入", { autoHideMs: 5000, note: machtileFirstStepOverrunText(flow, resultArgs) });
       } else if (background) {
         machtileSetStationReportBackgroundStatus(
-          flow.error || "工廠寫入失敗，請勿重複報工並通知主管。",
+          flow.error || machtileTranslate("op_factory_write_failed"),
           { error: true },
         );
       }
@@ -33501,7 +33501,7 @@ async function machtileStationReportSendFinal(code, args, options = {}) {
     const background = document.getElementById("stationReportBackgroundStatus");
     if (background) {
       machtileSetStationReportBackgroundStatus(
-        flow.error || "工廠寫入失敗，請勿重複報工並通知主管。",
+        flow.error || machtileTranslate("op_factory_write_failed"),
         { error: true },
       );
     }
@@ -33766,7 +33766,7 @@ async function machtileBatchFetchProgress(processIds) {
   } catch (error) {
     console.warn("batch report fallback start-time lookup failed", error);
   }
-  return { map, error: "舊 MES 進度暫時讀不到（已報顯示「—」），仍可報工。" };
+  return { map, error: machtileTranslate("batch_legacy_progress_unavailable") };
 }
 
 // 機台加工時間（每件秒數）的唯一寫入處＝報工的 cycle_time_seconds（單台「首次開工」的 Cycle time 欄位也是寫這裡；
@@ -34225,7 +34225,7 @@ function machtileRenderBatchReport() {
           <label class="batch-reason" data-batch-reason-field="${code}"${hasBatchDefect ? "" : " hidden"}><span>${escapeHtml(machtileTranslate("report_fail_reason_label"))}</span><select data-batch-reason="${code}"${disabled}>${failReasonOptions}</select></label>
           <label class="batch-note" data-batch-note-field="${code}"${hasBatchDefect && row.failReasonCode === "其他" ? "" : " hidden"}><span>${escapeHtml(machtileTranslate("report_fail_reason_note_label"))}</span><textarea rows="2" data-batch-note="${code}" placeholder="${escapeHtml(machtileTranslate("report_fail_reason_other_note_required"))}"${disabled}>${escapeHtml(row.reportNote)}</textarea></label>
         </div>
-        <details class="batch-details"><summary>${escapeHtml(machtileTranslate("batch_technical_details"))}</summary><p>上次 ${escapeHtml(preview.baseline ?? "—")}｜累計差 ${escapeHtml(preview.delta ?? "—")}</p><p class="batch-machine-state" data-batch-machine-state="${code}">${escapeHtml(statusText)}｜本班開工→停工累計 ${shift.minutes == null ? "—" : `${escapeHtml(shift.minutes)} 分`}（來源 station_commands）</p>${startText ? `<p>${startText}</p>` : ""}</details>`
+        <details class="batch-details"><summary>${escapeHtml(machtileTranslate("batch_technical_details"))}</summary><p>${escapeHtml(machtileTranslate("batch_details_baseline", { baseline: preview.baseline ?? "—", delta: preview.delta ?? "—" }))}</p><p class="batch-machine-state" data-batch-machine-state="${code}">${escapeHtml(statusText)}｜${escapeHtml(machtileTranslate("batch_details_shift", { minutes: shift.minutes == null ? "—" : shift.minutes }))}</p>${startText ? `<p>${startText}</p>` : ""}</details>`
       : `<p class="batch-notice" data-batch-guard-closed="${code}">${escapeHtml(machtileTranslate("batch_guard_not_enabled"))}</p>`;
     return `
       <article class="batch-row ${tone}${!order ? " is-idle" : ""}${isDailyStart && row.selected ? " is-selected" : ""}${row.error ? " has-error" : ""}${stationFlow.expanded ? " needs-confirmation" : ""}" data-batch-row="${code}">
@@ -34454,7 +34454,7 @@ async function machtileSubmitBatchReportLocked(unlockSteps) {
   }
   const summary = toSend.map(({ model, v }) => {
     const machineText = machtileLatheStepText(model.order) ? `${model.machineCode}（${machtileLatheStepText(model.order)}）` : model.machineCode;
-    if (mode === "dailyStart") return `${machineText} 今日開工`;
+    if (mode === "dailyStart") return machtileTranslate("batch_daily_machine_title", { machine: machineText });
     return `${machineText} 累計 ${v.current}／這次良 ${v.good}／不良 ${v.bad}${model.finished ? "／完工" : ""}`;
   }).join("\n");
   if (!window.confirm(`${meta.label}：送出 ${toSend.length} 台？\n${summary}`)) return;
@@ -34544,7 +34544,7 @@ async function machtileSubmitBatchReportLocked(unlockSteps) {
         message = "已排入待送，連線後自動送出";
       }
     }
-    const what = mode === "dailyStart" ? "今日開工" : `累計 ${payload.report_payload.machine_qty}／良 ${payload.completed_qty}／不良 ${payload.defect_qty}${payload.report_type === "finish" ? "／完工" : ""}`;
+    const what = mode === "dailyStart" ? machtileTranslate("daily_start") : machtileTranslate("batch_report_summary_line", { qty: payload.report_payload.machine_qty, good: payload.completed_qty, bad: payload.defect_qty, finish: payload.report_type === "finish" ? `／${machtileTranslate("finish_work")}` : "" });
     row.result = { status, message: status === "failed" ? message : `${message}：${what}` };
     if (status !== "failed") {
       // 只改時間的那筆 ended_at＝上一筆時間，ledger 不會往前推（rollLedger 只往後推）
@@ -36749,7 +36749,7 @@ async function machtileSaveCardMachineTime() {
     startedAt: start.startedAt,
   };
   if (parsed.seconds === ctDefault) { ed.error = "時間跟目前一樣，不用儲存。"; machtileRenderCardCtSheet(); return; }
-  if (!model.startedAt && config.cardCycleTimeWithoutStartEnabled !== true) { ed.error = "這張單在 App 上還沒有開工或報工紀錄，請先送「今日開工」再填時間。"; machtileRenderCardCtSheet(); return; }
+  if (!model.startedAt && config.cardCycleTimeWithoutStartEnabled !== true) { ed.error = machtileTranslate("card_ct_need_daily_start"); machtileRenderCardCtSheet(); return; }
 
   ed.saving = true;
   machtileRenderCardCtSheet();
