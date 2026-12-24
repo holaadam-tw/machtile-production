@@ -475,6 +475,20 @@ for (const how of ["取消確認", "已報數讀不到", "欄位錯"]) {
   await page.waitForFunction(() => window.qaToasts.some((text) => text.includes("已送出 1、待送 0、失敗 0")), null, { timeout: 15000 });
   ok(stationSubmits.slice(start).filter((x) => !x.p_preview).length === 1, `${how} 後再按：送出一筆`);
 }
+
+// L-091：資料已送出、重讀畫面時才丟例外，也必須解除鎖定並重畫，不能留在舊的停用狀態。
+await prepareBatch({ A04: "181" });
+await page.evaluate(() => {
+  window.qaOriginalLoadBatchReport = machtileLoadBatchReport;
+  machtileLoadBatchReport = async () => { throw new Error("L-091 injected repaint gap"); };
+});
+const beforeRepaintGap = stationSubmits.length;
+await tapSubmit(1);
+await page.waitForFunction(() => !machtileBatchState.submitting && !machtileBatchSubmitEntering, null, { timeout: 15000 });
+ok(stationSubmits.slice(beforeRepaintGap).filter((x) => !x.p_preview).length === 1, "L-091 重畫前例外發生在送出一筆之後");
+ok(await page.evaluate(() => !machtileBatchState.submitting && !document.querySelector('[data-batch-root="lathe"] [data-batch-refresh]')?.disabled), "L-091 例外後解除鎖定並重畫可操作畫面");
+ok((await page.locator("#toast").innerText()).includes("畫面已恢復"), "L-091 例外後提示先確認結果再重送");
+await page.evaluate(() => { machtileLoadBatchReport = window.qaOriginalLoadBatchReport; delete window.qaOriginalLoadBatchReport; });
 await page.waitForTimeout(1500);
 await page.evaluate(() => { for (const code of ["A04", "A05"]) Object.assign(machtileBatchRow(code), { stationReport: null, result: null, error: "", current: "", bad: "" }); machtileRenderBatchReport(); });
 

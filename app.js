@@ -34507,6 +34507,7 @@ async function machtileSubmitBatchReportLocked(unlockSteps) {
 
   machtileBatchState.submitting = true;
   machtileRenderBatchReport();
+  try {
   const smartResults = [];
   const blockedResults = [];   // 不准走舊路而擋下的列：算進「失敗」，不可顯示成 0 失敗
   const legacyToSend = [];
@@ -34599,8 +34600,6 @@ async function machtileSubmitBatchReportLocked(unlockSteps) {
   }
   machtileBatchWriteDrafts(drafts);
   machtileUpdateOutboxBadge();
-  machtileBatchState.submitting = false;
-  unlockSteps();
   const tally = core.summarizeResults([
     ...smartResults,
     ...blockedResults,
@@ -34611,6 +34610,17 @@ async function machtileSubmitBatchReportLocked(unlockSteps) {
   // 「送出數字之後」（owner 2026-12-04 第二輪 C-4）：批次報工（智慧批次列走批次面板、舊 MES 列走 outbox）
   // 套用後原本不會更新機台卡片——補一次輕量更新把卡片牆跟上（旗標關＝直接 return，零差異）。
   if (tally.sent > 0 || tally.queued > 0) machtileLightRefreshAfterBatchReport();
+  } catch (error) {
+    console.error("batch report submit interrupted; restoring the report view", error);
+    machtileBatchState.formError = "送出流程中斷，畫面已恢復；請先確認結果再重送。";
+    showToast(machtileBatchState.formError);
+  } finally {
+    if (machtileBatchState.submitting) {
+      machtileBatchState.submitting = false;
+      unlockSteps();
+      machtileRenderBatchReport();
+    }
+  }
 }
 
 function machtileHandleBatchClick(event) {
