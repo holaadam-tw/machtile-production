@@ -11602,9 +11602,9 @@ function normalizeMachineMaster(row) {
 }
 
 function machtileCapabilityMachines(key, fallback) {
-  if (config.enableMachineCapabilityDualRead !== true) return Array.isArray(fallback) ? fallback : [];
+  if (config.enableMachineCapabilityDualRead !== true) return fallback ?? [];
   return window.MachTileMachineCapabilityCore?.effectiveList?.({ machines: state.machineMasters, key, fallback })
-    || (Array.isArray(fallback) ? fallback : []);
+    || (fallback ?? []);
 }
 
 function machtileCapabilityEnabled(key, machineCode, fallback) {

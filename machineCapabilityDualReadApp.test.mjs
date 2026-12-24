@@ -60,6 +60,9 @@ assert.equal(vm.runInContext("machtileCapabilityEnabled('report_enabled', 'A01',
   "flag off ignores capability false for a legacy-enabled machine");
 assert.equal(vm.runInContext("machtileCapabilityEnabled('report_enabled', 'Z99', legacy)", off.context), false,
   "flag off ignores capability true for a legacy-disabled machine");
+off.context.legacyWildcard = "*";
+assert.equal(vm.runInContext("machtileCapabilityMachines('command_enabled', legacyWildcard)", off.context), "*",
+  "flag off preserves a scalar legacy wildcard for station-command parsing");
 
 const on = makeContext(true);
 await vm.runInContext("machtileLoadMachineMasters()", on.context);
