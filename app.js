@@ -242,7 +242,7 @@ const MACHTILE_DISPLAY_TEXT_KEYS = {
   "機台": "wall_t040",
   "臥式加工中心": "wall_t041",
   "車床報工（A01–A05）": "wall_t042",
-  "銑床報工（B03–B06）": "wall_t043",
+  "銑床報工（B03–B07）": "wall_t043",
   "監控": "wall_t044",
   "排程": "wall_t045",
   "待處理": "wall_t046",

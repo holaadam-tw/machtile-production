@@ -1351,7 +1351,7 @@
       wall_t040: "機台",
       wall_t041: "臥式加工中心",
       wall_t042: "車床報工（A01–A05）",
-      wall_t043: "銑床報工（B03–B06）",
+      wall_t043: "銑床報工（B03–B07）",
       wall_t044: "監控",
       wall_t045: "排程",
       wall_t046: "待處理",
@@ -2903,7 +2903,7 @@
       wall_t040: "Máy", // _draft
       wall_t041: "Trung tâm gia công ngang", // _draft
       wall_t042: "Báo công máy tiện (A01–A05)", // _draft
-      wall_t043: "Báo công máy phay (B03–B06)", // _draft
+      wall_t043: "Báo công máy phay (B03–B07)", // _draft
       wall_t044: "Giám sát", // _draft
       wall_t045: "Lịch sản xuất", // _draft
       wall_t046: "Cần xử lý", // _draft

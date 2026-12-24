@@ -54,7 +54,7 @@
 | wall_t040 | 機台 | Máy |
 | wall_t041 | 臥式加工中心 | Trung tâm gia công ngang |
 | wall_t042 | 車床報工（A01–A05） | Báo công máy tiện (A01–A05) |
-| wall_t043 | 銑床報工（B03–B06） | Báo công máy phay (B03–B06) |
+| wall_t043 | 銑床報工（B03–B07） | Báo công máy phay (B03–B07) |
 | wall_t044 | 監控 | Giám sát |
 | wall_t045 | 排程 | Lịch sản xuất |
 | wall_t046 | 待處理 | Cần xử lý |
