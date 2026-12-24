@@ -14124,7 +14124,7 @@ function machtileCloseCardSelection() {
 const machtileDispatchPoolCore = typeof window === "undefined" ? null : window.MachTileDispatchPoolCore;
 const MACHTILE_DISPATCH_POOL_OPEN_REFRESH_MS = 10_000;
 const machtileDispatchPoolState = {
-  status: "idle", items: [], eligibilityRows: [], error: "", claimBusy: "", claimMessage: "", expandedOrders: new Set(), confirm: null, openRefreshByMachine: new Map(), requestSequence: 0,
+  status: "idle", items: [], eligibilityRows: [], eligibilityKnown: false, error: "", claimBusy: "", claimMessage: "", expandedOrders: new Set(), confirm: null, openRefreshByMachine: new Map(), requestSequence: 0,
 };
 const machtilePostAppliedRefresh = { retryMs: 10000, maxRetries: 3, timers: {}, retries: {}, syncing: new Set(), exhausted: new Set() };
 
@@ -14136,6 +14136,10 @@ function machtileWrongOrderPoolStepKey(workOrderNo, processOrder) {
 
 function machtileDecorateWrongOrderEligibility(extraRows = [], stage = null) {
   if (config.wrongOrderHintEnabled !== true) return;
+  if (!stage && machtileDispatchPoolState.eligibilityKnown !== true) {
+    [...(state.workOrders || []), ...(state.assignedCardOrders || [])].forEach(order => { delete order.eligibleMachineCodes; });
+    return;
+  }
   const poolRows = [...(Array.isArray(machtileDispatchPoolState.items) ? machtileDispatchPoolState.items : []),
     ...(Array.isArray(machtileDispatchPoolState.eligibilityRows) ? machtileDispatchPoolState.eligibilityRows : []), ...(Array.isArray(extraRows) ? extraRows : [])];
   const bySourceKey = new Map(), byOrderStep = new Map();
@@ -14170,11 +14174,15 @@ async function machtileLoadDispatchPool({ preserveItemsOnFailure = false } = {})
     const rows = await supabaseFetch("dispatch_pool_items?select=source_key,work_order_no,process_order,operation_name,part_no,part_name,quantity,due_date,planned_start,urgency,department_code,eligible_machine_codes,source_status,synced_at&status=eq.waiting&order=urgency.asc,due_date.asc.nullslast,planned_start.asc.nullslast,work_order_no.asc,process_order.asc&limit=500");
     if (!Array.isArray(rows)) throw new Error("dispatch_pool_items response invalid");
     if (isLatestRequest()) {
-      Object.assign(machtileDispatchPoolState, { status: "ready", items: rows, error: "" });
+      Object.assign(machtileDispatchPoolState, { status: "ready", items: rows, eligibilityKnown: true, error: "" });
       machtileDecorateWrongOrderEligibility();
     }
   } catch (error) {
     if (!isLatestRequest()) return;
+    if (config.wrongOrderHintEnabled === true) {
+      machtileDispatchPoolState.eligibilityKnown = false;
+      machtileDecorateWrongOrderEligibility();
+    }
     // 初次載入失敗不顯示舊資料；打開選單的背景更新失敗則保留畫面上的既有清單。
     if (!preserveItemsOnFailure && /^(?:404\s)|PGRST205\b/.test(String(error?.message || ""))) {
       Object.assign(machtileDispatchPoolState, { status: "missing", items: [], error: "" });

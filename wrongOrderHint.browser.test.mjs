@@ -48,8 +48,8 @@ function config(flag, strict = true) { return `window.MACHTILE_CONFIG={authMode:
 
 function backend() {
   const log = { requests: [], writes: [] };
-  let eligibilityRevoked = false;
-  return { log, revokeEligibility() { eligibilityRevoked = true; }, async handle(route) {
+  let eligibilityRevoked = false, eligibilityReadFailed = false;
+  return { log, revokeEligibility() { eligibilityRevoked = true; }, failEligibilityRead() { eligibilityReadFailed = true; }, async handle(route) {
     const req = route.request(), url = new URL(req.url()), p = url.pathname, q = decodeURIComponent(url.search), method = req.method();
     log.requests.push(`${method} ${p}${url.search}`);
     const json = (status, body) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -63,7 +63,10 @@ function backend() {
     if (p === "/rest/v1/rpc/batch_report_progress") return json(200, [{ process_id: OLD_PID, process_order: 2, qty_completed: 45, last_report_at: "2026-12-21T00:00:00Z" }]);
     if (p === "/rest/v1/rpc/card_step_total_progress") return json(200, [{ process_id: OLD_PID, total_output: 95, machine_output: 45, other_output: 50 }]);
     if (p === "/rest/v1/dispatch_pool_items") {
-      if (q.includes("status=eq.waiting")) return json(200, eligibilityRevoked ? pool.map(row => row.source_key === "POOL-GOOD" ? { ...row, eligible_machine_codes: ["A02"] } : row) : pool);
+      if (q.includes("status=eq.waiting")) {
+        if (eligibilityReadFailed) return json(503, { message: "dispatch pool unavailable" });
+        return json(200, eligibilityRevoked ? pool.map(row => row.source_key === "POOL-GOOD" ? { ...row, eligible_machine_codes: ["A02"] } : row) : pool);
+      }
       return json(200, []);
     }
     if (p.endsWith("/rpc/machine_queue_reorder")) {
@@ -173,10 +176,28 @@ try {
   assert.equal(revoked.errors.length, 0, revoked.errors.join(" | "));
   passed += 3; await revoked.context.close();
 
+  const readFailed = await strictFixture();
+  await readFailed.page.evaluate(({ oldPid, goodPid }) => {
+    const oldOrder = state.assignedCardOrders.find(x => x.processId === oldPid);
+    const good = state.workOrders.find(x => x.processId === goodPid), machineCode = "A01", machine = machtileScheduleMachine(machineCode);
+    machine.order = oldOrder; machine.orders = [oldOrder, good];
+    document.getElementById("machtileCardSelection")?.remove();
+    const holder = document.createElement("div"); holder.id = "machtileCardSelection"; holder.dataset.pickOrder = "true"; holder.dataset.pending = "false";
+    holder.innerHTML = '<div class="card-selection-panel"><div data-card-selection-error></div></div>'; document.body.appendChild(holder);
+    machtileShowWrongOrderHint(holder, machineCode, oldPid, oldOrder, machtileWrongOrderDecision(oldOrder, machineCode));
+  }, { oldPid: OLD_PID, goodPid: GOOD_PID });
+  readFailed.api.failEligibilityRead();
+  await readFailed.page.locator("[data-wrong-order-switch]").click();
+  await readFailed.page.waitForFunction(() => document.querySelector("#machtileCardSelection")?.dataset.pending === "false" && document.querySelector("[data-card-selection-error]")?.textContent);
+  assert.match(await readFailed.page.locator("[data-card-selection-error]").textContent(), /回去重選/, "資格讀取失敗後須提示重選");
+  assert.equal(readFailed.api.log.writes.filter(x => x.path.endsWith("/rpc/machine_queue_reorder")).length, 0, "資格讀取失敗不得沿用舊資格寫 queue");
+  assert.equal(readFailed.errors.length, 0, readFailed.errors.join(" | "));
+  passed += 3; await readFailed.context.close();
+
   const [currentOff, baselineOff] = await Promise.all([flagOffSnapshot("current"), flagOffSnapshot("baseline")]);
   assert.equal(currentOff.coreLoaded, false, "旗標關不得載入 wrongOrderHintCore script");
   assert.deepEqual(currentOff.requests, baselineOff.requests, "旗標關請求清單須與 5926b30 相同");
   assert.deepEqual(currentOff.dom, baselineOff.dom, "旗標關 body DOM 須與 5926b30 相同");
   passed += 3;
-  console.log(`wrongOrderHint.browser: ${passed}/14 PASS; real-load eligibility=2; queue writes=1; revoked eligibility queue writes=0; chosen process verified; start/report RPC=0; flag-off baseline=5926b30`);
+  console.log(`wrongOrderHint.browser: ${passed}/17 PASS; real-load eligibility=2; queue writes=1; revoked eligibility queue writes=0; failed eligibility read queue writes=0; chosen process verified; start/report RPC=0; flag-off baseline=5926b30`);
 } finally { await browser.close(); server.close(); }
