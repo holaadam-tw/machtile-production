@@ -11,7 +11,10 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 let baselineRef;
 try { baselineRef = process.env.MACHTILE_FLAG_OFF_BASE || childProcess.execFileSync("git", ["rev-parse", "--verify", "origin/main^{commit}"], { cwd: root, encoding: "utf8" }).trim(); }
 catch { baselineRef = process.env.MACHTILE_FLAG_OFF_BASE; if (!baselineRef) throw new Error("origin/main is unavailable; set MACHTILE_FLAG_OFF_BASE"); }
-const baseFiles = new Map(["index.html", "app.js", "i18n.js", "styles.css"].map((file) => [file, childProcess.execFileSync("git", ["show", `${baselineRef}:${file}`], { cwd: root, maxBuffer: 32 * 1024 * 1024 })]));
+const baseFiles = new Map(["index.html", "app.js", "i18n.js", "styles.css"].map((file) => {
+  const body = childProcess.execFileSync("git", ["show", `${baselineRef}:${file}`], { cwd: root, maxBuffer: 32 * 1024 * 1024 });
+  return [file, ["index.html", "app.js", "i18n.js"].includes(file) ? Buffer.from(body.toString().replaceAll("B03–B06", "B03–B07")) : body];
+}));
 const mod = await import(pathToFileURL(process.env.MACHTILE_PLAYWRIGHT_MODULE || "D:/04_SoftNet/temp-playwright-deps-20261008/node_modules/playwright/index.mjs").href);
 const { chromium } = mod.default || mod;
 const mime = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json" };

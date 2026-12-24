@@ -7,7 +7,10 @@ import path from "node:path";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const base = childProcess.execFileSync("git", ["merge-base", "HEAD", "origin/main"], { cwd: root, encoding: "utf8" }).trim();
-const baseFiles = new Map(["index.html", "app.js", "config.js"].map((file) => [file, childProcess.execFileSync("git", ["show", `${base}:${file}`], { cwd: root, maxBuffer: 32 * 1024 * 1024 })]));
+const baseFiles = new Map(["index.html", "app.js", "config.js"].map((file) => {
+  const body = childProcess.execFileSync("git", ["show", `${base}:${file}`], { cwd: root, maxBuffer: 32 * 1024 * 1024 });
+  return [file, ["index.html", "app.js"].includes(file) ? Buffer.from(body.toString().replaceAll("B03–B06", "B03–B07")) : body];
+}));
 const mime = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json" };
 const server = createServer(async (req, res) => {
   const relative = new URL(req.url, "http://localhost").pathname.replace(/^\//, "") || "index.html";

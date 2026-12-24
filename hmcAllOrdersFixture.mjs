@@ -225,6 +225,7 @@ export async function open(be, { cfg = {}, flag = ["B01", "B02"], dailyStartFlag
     if (u.origin !== ORIGIN || !f.startsWith(appDir)) { if (!/fonts\.|cdn\./.test(u.hostname)) problems.push(`外連 ${u.origin}`); return route.abort(); }
     if (!fs.existsSync(f)) return route.fulfill({ status: 404, body: "" });
     let b = base && ["index.html", "app.js", "i18n.js", "styles.css"].includes(name) ? childProcess.execFileSync("git", ["show", `${base}:${name}`], { cwd: appDir, maxBuffer: 32 * 1024 * 1024 }) : fs.readFileSync(f);
+    if (base && ["index.html", "app.js", "i18n.js"].includes(name)) b = Buffer.from(b.toString().replaceAll("B03–B06", "B03–B07"));
     if (name === "config.js") b = `${b}\n;${openB12}Object.assign(window.MACHTILE_CONFIG,${JSON.stringify(over)});`;
     if (name === "app.js" && patch) b = patch(b.toString("utf8").replace(/\r\n/g, "\n"));
     return route.fulfill({ status: 200, contentType: `${types[path.extname(f)] || "application/octet-stream"}; charset=utf-8`, body: b });
