@@ -41,6 +41,10 @@
   "sticky_pick_batch": { "value": "Hãy chọn đơn đang làm", "_draft": true },
   "sticky_pick_note": { "value": "Đơn đã chọn được giữ trên máy tính bảng này; khi đơn khác có báo công mới, kế hoạch đổi thứ tự hoặc sang ngày mới, bạn sẽ được hỏi lại.", "_draft": true },
   "sticky_pick_other_user": { "value": "Đơn này do người đăng nhập trước chọn; nếu làm đơn khác, hãy chuyển ở bên dưới.", "_draft": true },
+  "sticky_pick_expired": { "value": "Cần xác nhận lại lệnh đã chọn", "_draft": true },
+  "sticky_pick_expired_activity": { "value": "Lệnh này được chọn ngày {{date}}; sau đó {{order}} đã khởi công hoặc báo công. Hiện đang làm lệnh nào?", "_draft": true },
+  "sticky_pick_expired_schedule": { "value": "Lệnh này được chọn ngày {{date}}; điều độ đã đổi lệnh đầu tiên. Hiện đang làm lệnh nào?", "_draft": true },
+  "sticky_pick_expired_day": { "value": "Lệnh này được chọn ngày {{date}}; đã sang ngày làm việc mới. Hiện đang làm lệnh nào?", "_draft": true },
   "report_sheet_left_not_sent": { "value": "Lần báo của {{machine}}, đơn {{order}} chưa được gửi; hãy quay lại {{machine}} và bấm gửi lại.", "_draft": true },
   "report_entry_changed_resend": { "value": "Số đã được sửa; hãy kiểm tra lại rồi gửi.", "_draft": true },
   "outsource_receipt_preview_title": { "value": "Chỉ xem trước, chưa gửi", "_draft": true },
@@ -732,7 +736,7 @@
     "_draft": true
   },
   "submit_report": {
-    "value": "Gửi báo cáo",
+    "value": "Gửi báo công",
     "_draft": true
   },
   "pause_work": {
@@ -1299,8 +1303,8 @@
   "card_order_currently_shown": { "value": "Đang hiển thị", "_draft": true },
   "card_order_switch_display": { "value": "Chuyển hiển thị", "_draft": true },
   "card_order_manual_switch": { "value": "Đang chuyển thủ công", "_draft": true },
-  "card_order_queue_display_note": { "value": "Hiển thị thẻ đầu tiên trong lịch; việc chuyển chỉ ảnh hưởng màn hình này", "_draft": true },
-  "card_order_activity_display_note": { "value": "Tự chọn theo hoạt động gần nhất; việc chuyển chỉ ảnh hưởng màn hình này", "_draft": true },
+  "card_order_queue_display_note": { "value": "Hiển thị lệnh đầu tiên theo lịch; máy B sẽ ghi nhớ sau khi chuyển", "_draft": true },
+  "card_order_activity_display_note": { "value": "Tự chọn theo hoạt động gần nhất; máy B sẽ ghi nhớ sau khi chuyển", "_draft": true },
   "card_order_reassigned_display_note": { "value": "Lệnh này đã được chuyển sang công đoạn này", "_draft": true },
   "card_order_restore_auto": { "value": "Khôi phục tự động", "_draft": true },
   "dispatch_return_reason_prompt": { "value": "Nhập lý do trả về hàng chờ (1–500 ký tự)", "_draft": true },

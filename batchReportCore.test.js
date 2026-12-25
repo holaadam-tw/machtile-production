@@ -18,7 +18,7 @@ const catalog = [
 assert.deepEqual(core.groupFor("mill", null, catalog).machines, ["B03", "B04", "B05", "B06", "B08"], "catalog adds B08, omits absent B07, B01/B02, offline and unknown types");
 assert.deepEqual(core.groupFor("lathe", null, catalog).machines, ["A01", "A02", "A03", "A04", "A05"], "catalog order is stable");
 for (const badCatalog of [[], {}, [{ machine_code: "B08", status: "idle" }], [{ machine_code: "B08", machine_type: "加工中心" }]]) {
-  assert.equal(JSON.stringify(core.groupFor("mill", null, badCatalog)), JSON.stringify(core.GROUPS.mill), "invalid catalog fails closed to legacy mill group");
+  assert.equal(JSON.stringify(core.groupFor("mill", null, badCatalog)), JSON.stringify(core.GROUPS.mill), "invalid catalog falls back to the current mill group");
 }
 assert.equal(core.operatorSelectionLimit({ department: "車床課", machineType: "CNC" }), 1);
 assert.equal(core.operatorSelectionLimit({ department: "銑床課", machineType: "車床" }), null, "verified department wins over type fallback");

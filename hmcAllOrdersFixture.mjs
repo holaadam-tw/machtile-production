@@ -69,7 +69,7 @@ export function makeBackend({ at = "2026-12-17T08:10:00+08:00", role = "operator
   const find = (b) => live().find((o) => o.wo === b.p_expected_order_no && o.sn === Number(b.p_expected_index_sn) && o.machine === b.p_machine_code);
   const machine = (code) => ({ id: id(200 + ALL.indexOf(code)), machine_code: code, machine_name: code, machine_type: /^B0[12]$/.test(code) ? "HMC 臥式加工中心" : /^A/.test(code) ? "車床" : "銑床", department_name: /^A/.test(code) ? "車床課" : "銑床課",
     status: live().some((o) => o.machine === code && o.status === "running") ? "running" : "idle", display_order: ALL.indexOf(code) + 1 });
-  const proc = (o) => ({ id: pid(o), tenant_id: T, legacy_index_sn: o.sn, process_order: o.sn, process_name: o.process, process_type: "cnc", status: o.status, off_station_at: o.off ? now() : null, qty_completed: o.reported, qty_defect: o.fail, queue_order: o.queue ?? null,
+  const proc = (o) => ({ id: pid(o), tenant_id: T, legacy_index_sn: o.sn, legacy_run_state: o.legacyMesState ?? null, legacy_state_synced_at: o.legacyMesStateSyncedAt ?? null, process_order: o.sn, process_name: o.process, process_type: "cnc", status: o.status, off_station_at: o.off ? now() : null, qty_completed: o.reported, qty_defect: o.fail, queue_order: o.queue ?? null,
     actual_start_at: o.started, manufacture_ii_id: o.mii, simulation_id: o.sim, work_order_id: id(100 + (o.woN || o.n)),
     work_orders: { id: id(100 + (o.woN || o.n)), work_order_no: o.wo, part_no: o.partNo, part_name: o.part, quantity: o.planned, due_date: o.due || "2026-12-30", status: "in_progress", legacy_mes_source: o.sourceKey ? "dispatch_pool" : null, external_ref: o.sourceKey || null }, machines: machine(o.machine) });
   be.guard = (code, hard, message, extra = {}) => ({ status: "previewed", allowed: !hard && !code, hard, guard_code: code, message, available: 9999, shown_at: now(), legacy_snapshot: { report: { guard: { code, hard, message, Details: { available: 9999, ...extra } } } }, ...extra });
@@ -167,7 +167,7 @@ export function makeBackend({ at = "2026-12-17T08:10:00+08:00", role = "operator
       return json([]);
     }
     if (p === "/v_work_order_cards") return json(live().filter((o, i, all) => all.findIndex((x) => x.wo === o.wo) === i).map((o) => ({ id: id(100 + (o.woN || o.n)), tenant_id: T, work_order_no: o.wo, part_no: o.partNo, part_name: o.part, quantity: o.planned, due_date: o.due || "2026-12-30", priority: "normal", work_order_status: "in_progress",
-      customer_name: "展示客戶", current_process_id: pid(o), current_process_name: o.process, current_process_status: o.status, machine_name: o.machine, qty_completed: o.reported, qty_defect: o.fail, progress_percent: 0, last_report_at: o.lastReport, current_process_off_station: false })));
+      customer_name: "展示客戶", current_process_id: pid(o), current_process_name: o.process, current_process_status: o.status, legacy_run_state: o.legacyMesState ?? null, legacy_state_synced_at: o.legacyMesStateSyncedAt ?? null, machine_name: o.machine, qty_completed: o.reported, qty_defect: o.fail, progress_percent: 0, last_report_at: o.lastReport, current_process_off_station: false })));
     if (p === "/work_orders" && q.includes("work_order_processes(")) {
       const wos = [...new Set(live().map((o) => o.wo))].filter((wo) => q.includes(`"${wo}"`));
       return json(wos.map((wo) => { const mine = live().filter((o) => o.wo === wo), o = mine[0]; return { id: id(100 + (o.woN || o.n)), work_order_no: wo, quantity: o.planned, work_order_processes: [
@@ -225,6 +225,7 @@ export async function open(be, { cfg = {}, flag = ["B01", "B02"], dailyStartFlag
     if (u.origin !== ORIGIN || !f.startsWith(appDir)) { if (!/fonts\.|cdn\./.test(u.hostname)) problems.push(`外連 ${u.origin}`); return route.abort(); }
     if (!fs.existsSync(f)) return route.fulfill({ status: 404, body: "" });
     let b = base && ["index.html", "app.js", "i18n.js", "styles.css"].includes(name) ? childProcess.execFileSync("git", ["show", `${base}:${name}`], { cwd: appDir, maxBuffer: 32 * 1024 * 1024 }) : fs.readFileSync(f);
+    if (base && ["index.html", "app.js", "i18n.js"].includes(name)) b = Buffer.from(b.toString().replaceAll("B03–B06", "B03–B07"));
     if (name === "config.js") b = `${b}\n;${openB12}Object.assign(window.MACHTILE_CONFIG,${JSON.stringify(over)});`;
     if (name === "app.js" && patch) b = patch(b.toString("utf8").replace(/\r\n/g, "\n"));
     return route.fulfill({ status: 200, contentType: `${types[path.extname(f)] || "application/octet-stream"}; charset=utf-8`, body: b });

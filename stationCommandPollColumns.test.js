@@ -52,9 +52,14 @@ const poolSelects = fs.readdirSync(__dirname).filter((name) => name.endsWith(".j
   const source = fs.readFileSync(path.join(__dirname, name), "utf8");
   return [...source.matchAll(/dispatch_pool_items\?select=([A-Za-z0-9_,:]*)/g)].map((m) => ({ name, list: m[1] }));
 });
+const appSourceForPool = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
+const dynamicPoolSelect = /const select = config\.wrongOrderHintEnabled === true\s*\? "([A-Za-z0-9_,:]+)"\s*: "([A-Za-z0-9_,:]+)";/.exec(appSourceForPool);
+assert.ok(dynamicPoolSelect, "app.js dynamic dispatch_pool_items select is an explicit two-value flag branch");
+poolSelects.splice(0, poolSelects.length, ...poolSelects.filter(({ list }) => list.length > 0));
+poolSelects.push(...dynamicPoolSelect.slice(1).map((list) => ({ name: "app.js", list })));
 // app.js: the pool list and the assigned-status read (both already in production). The held-step lookup no longer reads this
 // table (a claim Factory has acknowledged is 'gone' and RLS hides it): it calls the read-only RPC checked further down.
-assert.deepEqual(poolSelects.map((entry) => entry.name).sort(), ["app.js", "app.js"], "every dispatch_pool_items select is one of the two known literals");
+assert.deepEqual(poolSelects.map((entry) => entry.name).sort(), ["app.js", "app.js", "app.js"], "every dispatch_pool_items select is one of the three known flag paths");
 let poolChecked = 0;
 for (const { name, list } of poolSelects) {
   assert.ok(list.length > 0, `${name}: dispatch_pool_items select must be a literal column list`);
@@ -115,6 +120,7 @@ if (cloudSql) {
 // No dispatch_pool_items read may be assembled without a literal select (it would escape the scan above).
 for (const name of fs.readdirSync(__dirname).filter((file) => file.endsWith(".js") && !file.endsWith(".test.js"))) {
   const source = fs.readFileSync(path.join(__dirname, name), "utf8");
-  assert.equal([...source.matchAll(/dispatch_pool_items\?/g)].length, [...source.matchAll(/dispatch_pool_items\?select=[a-z]/g)].length, `${name}: every dispatch_pool_items query starts with a literal select`);
+  const coveredDynamic = name === "app.js" ? 1 : 0;
+  assert.equal([...source.matchAll(/dispatch_pool_items\?/g)].length, [...source.matchAll(/dispatch_pool_items\?select=[a-z]/g)].length + coveredDynamic, `${name}: every dispatch_pool_items query has a checked select`);
 }
 console.log(`PASS dispatch_pool_items select columns exist: ${poolSelects.length} selects, ${poolChecked} columns`);

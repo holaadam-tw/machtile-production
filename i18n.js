@@ -69,6 +69,10 @@
       sticky_pick_batch: "請先選現在做哪張",
       sticky_pick_note: "選好的單會留在這台平板；別張有新的報工、生管改排或換一天，會請你再選一次。",
       sticky_pick_other_user: "這張是上一位登入的人選的；要做別張請在下面切換。",
+      sticky_pick_expired: "原本選的單需要重新確認",
+      sticky_pick_expired_activity: "這張是 {{date}} 選的，之後 {{order}} 有開工或報工，現在做哪張？",
+      sticky_pick_expired_schedule: "這張是 {{date}} 選的，生管已改排第一張，現在做哪張？",
+      sticky_pick_expired_day: "這張是 {{date}} 選的，已換了工作日，現在做哪張？",
       report_sheet_left_not_sent: "{{machine}} 的 {{order}} 這筆沒有送出，請回 {{machine}} 再按一次送出。",
       report_entry_changed_resend: "數字改過了，請再確認後送出。",
       outsource_receipt_preview_title: "只是預覽，還沒有送出",
@@ -126,6 +130,15 @@
       language_label: "語言",
       language_zh_hant: "繁中",
       language_vi: "Tiếng Việt",
+      wrong_order_hint_title: "這張工單可能不是現在該做的",
+      wrong_order_hint_progress: "整道已報 {{done}} / {{total}}，剩 {{remaining}} 件",
+      wrong_order_hint_over: "整道已超過 {{count}} 件",
+      wrong_order_hint_has_new: "有同料號、同一道且可在這台做的新單。",
+      wrong_order_hint_no_new: "這張已經一段時間沒有報工，請確認是否選錯。",
+      wrong_order_hint_switch: "改做新單",
+      wrong_order_hint_reselect: "回去重選",
+      wrong_order_hint_keep: "還是做這張",
+      wrong_order_hint_note: "只切換選擇，不會自動開工、報工或更動舊單。",
       login_title: "MachTile 統一登入",
       login_checking: "正在檢查登入狀態…",
       login_redirect_hint: "已登入會直接進入，未登入會前往統一登入。",
@@ -254,7 +267,7 @@
       report_form_report_hint: "照機台計數器填累計數量，先預覽再確認", report_form_counter_progress_hint: "系統會用累計數量判斷進度。", report_form_finish_hint: "加工當日最後一筆回報", report_form_abnormal_hint: "有異常才建立，照片選填",
       report_form_total_label: "機台目前顯示總數（這張單）", report_form_qty_help: "報工請照機台計數器填累計數量", report_form_counter_initial: "累計 -｜上次 -｜這次 -", report_form_manual_baseline: "手填基準", report_form_defect_qty: "這次不良數",
       station_report_route_summary: "第 {{current}}／共 {{total}} 道・本道累計已報 {{reported}}／{{quantity}} 件", station_report_no_data: "無資料", station_report_order_qty_no_data: "工單量無資料", station_report_hold_soft_confirm: "長按 0.8 秒確認照送（{{guard}}）", station_report_send_new_id: "照送（使用新識別碼）", station_report_over_order_detail: "超過工單量：工單 {{order}}、已報 {{reported}}、這次 {{requested}}、多 {{over}} 件", station_report_exceeds_order_detail: "超過工單量：工單 {{order}}、其他機台已報 {{other}}、這台最多填到 {{max}}（你填 {{entered}}）。請確認機台總數是不是從這張單開始算。", station_report_exceeds_order_hint: "這台最多 {{max}}", station_report_over_previous_detail: "比上一道多 {{previousOver}} 件", station_report_confirm_over_order: "確認要報", station_report_back_edit_qty: "回去改數量", station_report_query_original: "查詢原報工狀態",
-      card_order_no_activity: "沒有活動紀錄", card_order_last_activity: "最後活動 {{time}}", card_order_currently_shown: "目前顯示", card_order_switch_display: "切換顯示", card_order_manual_switch: "手動切換中", card_order_queue_display_note: "依排程第①張顯示；切換只影響這個畫面", card_order_activity_display_note: "依最近活動自動挑選；切換只影響這個畫面", card_order_reassigned_display_note: "同工單已改設到這一道", card_order_restore_auto: "恢復自動",
+      card_order_no_activity: "沒有活動紀錄", card_order_last_activity: "最後活動 {{time}}", card_order_currently_shown: "目前顯示", card_order_switch_display: "切換顯示", card_order_manual_switch: "手動切換中", card_order_queue_display_note: "依排程第①張顯示；B 機切換後會記住", card_order_activity_display_note: "依最近活動自動挑選；B 機切換後會記住", card_order_reassigned_display_note: "同工單已改設到這一道", card_order_restore_auto: "恢復自動",
       dispatch_return_reason_prompt: "請輸入退回池子的原因（1–500 字）", dispatch_return_reason_invalid: "請填寫 1–500 字退回原因。", dispatch_return_success: "已退回池子，可由其他合格空閒機台重新接單。", card_selection_machine_load_failed: "機台資料讀取失敗，請重新整理後再選工單", card_selection_saved_current_order: "已儲存 {{machine}} 目前工單：{{order}} N{{step}}",
       finish_close_pending_title: "關站中…", finish_close_pending_message: "完工報工已成功，正在請 Factory 關閉舊 MES 工站。", finish_close_failed_title: "關站未完成", finish_close_failed_message: "完工報工已成功；{{error}}",
       machine_card_maintenance: "維修中", machine_card_idle: "空閒", machine_card_idle_advice: "目前空閒，可安排新工單。", machine_card_check_status_advice: "請先確認機台狀態，再調整派工順序。", machine_filter_empty: "沒有符合條件的機台", machine_filter_adjust: "請調整課別或狀態篩選。",
@@ -1238,6 +1251,36 @@
       op_factory_written: "工廠已完成寫入",
       op_factory_write_failed: "工廠寫入失敗，請勿重複報工並通知主管。",
       op_fresh_read_failed: "讀不到最新的工單資料，請重新整理畫面再按。",
+      field_report_enter: "進入現場報工",
+      op_start_first_disabled: "首次開工（未啟用）",
+      op_daily_start_disabled: "今日開工（未啟用）",
+      field_report_form_title: "現場報工表單",
+      hmc_wo_suggest_loading: "正在載入工單清單...",
+      hmc_wo_suggest_load_failed: "工單清單載入失敗；仍可手動輸入，或重新整理再試。",
+      hmc_wo_suggest_not_found: "工單管理裡找不到；可直接手動輸入。",
+      hmc_pallet_report_title: "多盤多工件報工",
+      hmc_pallet_report_action_label: "報工方式",
+      hmc_pallet_report_action_help: "全部完成：數量達計畫後完成該工序並下盤。部分完成：只下盤換線，工序保持進行中。兩種都不會關閉整台機器。",
+      hmc_pallet_report_min_input: "請至少替一個工件輸入高於今日已存的累計數，或填本次不良數。",
+      hmc_pallet_report_done: "已建立 {{count}} 筆正式報工；良品 {{good}}、不良 {{bad}}。",
+      hmc_pallet_report_failed: "多盤報工失敗。",
+      card_step_data_incomplete: "工序的工單或機台資料不完整",
+      card_process_list_fallback: "工序清單讀取失敗，暫以工單目前道顯示",
+      card_overqty_tip: "已報良品 {{done}}，訂單數量 {{total}}",
+      takeover_use_plain_pause: "改用一般暫停",
+      takeover_use_plain_stop: "改用一般停工",
+      takeover_missing_simid_pause: "缺少 simulationId，請改用一般暫停。",
+      takeover_missing_simid_stop: "缺少 simulationId，請改用一般停工。",
+      station_report_not_ready: "智慧報工資料尚未就緒",
+      order_detail_loading: "載入工單明細中...",
+      op_report_pending_badge: "報工待送 {{count}} 筆",
+      station_report_result_pending: "智慧報工結果仍待確認；不要重送相同數量。",
+      batch_legacy_progress_unavailable: "舊 MES 進度暫時讀不到（已報顯示「—」），仍可報工。",
+      batch_details_baseline: "上次 {{baseline}}｜累計差 {{delta}}",
+      batch_details_shift: "本班開工→停工累計 {{minutes}} 分（來源 station_commands）",
+      batch_daily_machine_title: "{{machine}} 今日開工",
+      batch_report_summary_line: "累計 {{qty}}／良 {{good}}／不良 {{bad}}{{finish}}",
+      card_ct_need_daily_start: "這張單在 App 上還沒有開工或報工紀錄，請先送「今日開工」再填時間。",
       op_dismiss: "知道了",
       op_result_ok_prefix: "成功：",
       op_result_fail_prefix: "失敗：",
@@ -1308,7 +1351,7 @@
       wall_t040: "機台",
       wall_t041: "臥式加工中心",
       wall_t042: "車床報工（A01–A05）",
-      wall_t043: "銑床報工（B03–B06）",
+      wall_t043: "銑床報工（B03–B07）",
       wall_t044: "監控",
       wall_t045: "排程",
       wall_t046: "待處理",
@@ -1589,6 +1632,10 @@
       sticky_pick_batch: "Hãy chọn đơn đang làm", // _draft
       sticky_pick_note: "Đơn đã chọn được giữ trên máy tính bảng này; khi đơn khác có báo công mới, kế hoạch đổi thứ tự hoặc sang ngày mới, bạn sẽ được hỏi lại.", // _draft
       sticky_pick_other_user: "Đơn này do người đăng nhập trước chọn; nếu làm đơn khác, hãy chuyển ở bên dưới.", // _draft
+      sticky_pick_expired: "Cần xác nhận lại lệnh đã chọn", // _draft
+      sticky_pick_expired_activity: "Lệnh này được chọn ngày {{date}}; sau đó {{order}} đã khởi công hoặc báo công. Hiện đang làm lệnh nào?", // _draft
+      sticky_pick_expired_schedule: "Lệnh này được chọn ngày {{date}}; điều độ đã đổi lệnh đầu tiên. Hiện đang làm lệnh nào?", // _draft
+      sticky_pick_expired_day: "Lệnh này được chọn ngày {{date}}; đã sang ngày làm việc mới. Hiện đang làm lệnh nào?", // _draft
       report_sheet_left_not_sent: "Lần báo của {{machine}}, đơn {{order}} chưa được gửi; hãy quay lại {{machine}} và bấm gửi lại.", // _draft
       report_entry_changed_resend: "Số đã được sửa; hãy kiểm tra lại rồi gửi.", // _draft
       outsource_receipt_preview_title: "Chỉ xem trước, chưa gửi",
@@ -1639,6 +1686,15 @@
       language_label: "Ngôn ngữ",
       language_zh_hant: "繁中",
       language_vi: "Tiếng Việt",
+      wrong_order_hint_title: "Có thể đây không phải lệnh cần làm lúc này", // _draft
+      wrong_order_hint_progress: "Cả công đoạn đã báo {{done}} / {{total}}, còn {{remaining}} sản phẩm", // _draft
+      wrong_order_hint_over: "Cả công đoạn đã vượt {{count}} sản phẩm", // _draft
+      wrong_order_hint_has_new: "Có lệnh mới cùng mã hàng, cùng công đoạn và máy này có thể làm.", // _draft
+      wrong_order_hint_no_new: "Lệnh này đã lâu chưa báo công. Vui lòng kiểm tra có chọn nhầm không.", // _draft
+      wrong_order_hint_switch: "Chuyển sang lệnh mới", // _draft
+      wrong_order_hint_reselect: "Quay lại chọn", // _draft
+      wrong_order_hint_keep: "Vẫn làm lệnh này", // _draft
+      wrong_order_hint_note: "Chỉ đổi lựa chọn; không tự khởi công, báo công hay sửa lệnh cũ.", // _draft
       login_title: "Đăng nhập hợp nhất MachTile",
       login_checking: "Đang kiểm tra trạng thái đăng nhập…",
       login_redirect_hint: "Nếu đã đăng nhập, bạn sẽ vào thẳng hệ thống; nếu chưa, hệ thống sẽ chuyển đến trang đăng nhập.",
@@ -1767,7 +1823,7 @@
       report_form_report_hint: "Nhập số tích lũy theo bộ đếm của máy, xem trước rồi xác nhận", report_form_counter_progress_hint: "Hệ thống dùng số tích lũy để xác định tiến độ.", report_form_finish_hint: "Lần báo cuối trong ngày gia công", report_form_abnormal_hint: "Chỉ tạo khi có bất thường; ảnh không bắt buộc", // _draft
       report_form_total_label: "Tổng số hiện đang hiển thị trên máy (phiếu này)", report_form_qty_help: "Khi báo công, nhập số tích lũy theo bộ đếm của máy", report_form_counter_initial: "Tích lũy -｜Lần trước -｜Lần này -", report_form_manual_baseline: "Mốc nhập tay", report_form_defect_qty: "Số hàng lỗi lần này", // _draft
       station_report_route_summary: "Công đoạn {{current}} / {{total}} · Công đoạn này đã báo tích lũy {{reported}} / {{quantity}} sản phẩm", station_report_no_data: "Không có dữ liệu", station_report_order_qty_no_data: "Không có số lượng lệnh sản xuất", station_report_hold_soft_confirm: "Nhấn giữ 0,8 giây để xác nhận vẫn gửi ({{guard}})", station_report_send_new_id: "Vẫn gửi (dùng mã nhận dạng mới)", station_report_over_order_detail: "Vượt số lượng lệnh sản xuất: lệnh {{order}}, đã báo {{reported}}, lần này {{requested}}, vượt {{over}} sản phẩm", station_report_exceeds_order_detail: "Vượt số lượng lệnh sản xuất: lệnh {{order}}, các máy khác đã báo {{other}}, máy này được nhập tối đa đến {{max}} (bạn nhập {{entered}}). Hãy xác nhận tổng số trên máy có bắt đầu tính từ lệnh này không.", station_report_exceeds_order_hint: "Máy này tối đa {{max}}", station_report_over_previous_detail: "Nhiều hơn công đoạn trước {{previousOver}} sản phẩm", station_report_confirm_over_order: "Xác nhận báo", station_report_back_edit_qty: "Quay lại sửa số lượng", station_report_query_original: "Kiểm tra trạng thái báo công ban đầu", // _draft
-      card_order_no_activity: "Không có hoạt động", card_order_last_activity: "Hoạt động cuối {{time}}", card_order_currently_shown: "Đang hiển thị", card_order_switch_display: "Chuyển hiển thị", card_order_manual_switch: "Đang chuyển thủ công", card_order_queue_display_note: "Hiển thị thẻ đầu tiên trong lịch; việc chuyển chỉ ảnh hưởng màn hình này", card_order_activity_display_note: "Tự chọn theo hoạt động gần nhất; việc chuyển chỉ ảnh hưởng màn hình này", card_order_reassigned_display_note: "Lệnh này đã được chuyển sang công đoạn này", card_order_restore_auto: "Khôi phục tự động", // _draft
+      card_order_no_activity: "Không có hoạt động", card_order_last_activity: "Hoạt động cuối {{time}}", card_order_currently_shown: "Đang hiển thị", card_order_switch_display: "Chuyển hiển thị", card_order_manual_switch: "Đang chuyển thủ công", card_order_queue_display_note: "Hiển thị lệnh đầu tiên theo lịch; máy B sẽ ghi nhớ sau khi chuyển", card_order_activity_display_note: "Tự chọn theo hoạt động gần nhất; máy B sẽ ghi nhớ sau khi chuyển", card_order_reassigned_display_note: "Lệnh này đã được chuyển sang công đoạn này", card_order_restore_auto: "Khôi phục tự động", // _draft
       dispatch_return_reason_prompt: "Nhập lý do trả về hàng chờ (1–500 ký tự)", dispatch_return_reason_invalid: "Vui lòng nhập lý do trả về dài 1–500 ký tự.", dispatch_return_success: "Đã trả về hàng chờ; máy rảnh đủ điều kiện khác có thể nhận lại.", card_selection_machine_load_failed: "Không tải được dữ liệu máy; hãy tải lại rồi chọn lệnh sản xuất.", card_selection_saved_current_order: "Đã lưu lệnh hiện tại của {{machine}}: {{order}} N{{step}}", // _draft
       finish_close_pending_title: "Đang đóng công đoạn…", finish_close_pending_message: "Báo hoàn tất đã thành công; đang yêu cầu Factory đóng công đoạn MES cũ.", finish_close_failed_title: "Chưa đóng xong công đoạn", finish_close_failed_message: "Báo hoàn tất đã thành công; {{error}}", // _draft
       machine_card_maintenance: "Đang bảo trì", machine_card_idle: "Đang rảnh", machine_card_idle_advice: "Máy đang rảnh, có thể xếp lệnh mới.", machine_card_check_status_advice: "Hãy kiểm tra trạng thái máy rồi điều chỉnh thứ tự phân công.", machine_filter_empty: "Không có máy phù hợp điều kiện", machine_filter_adjust: "Hãy điều chỉnh bộ lọc bộ phận hoặc trạng thái.", // _draft
@@ -2337,7 +2393,7 @@
       report_fail_reason_note_label: "Giải thích lý do khác", // _draft
       required: "Bắt buộc",
       optional: "Không bắt buộc",
-      submit_report: "Gửi báo cáo",
+      submit_report: "Gửi báo công", // _draft
       preview_and_submit: "Xem trước và gửi",
       reload_guard_config: "Tải lại cấu hình",
       pause_work: "Tạm dừng gia công",
@@ -2747,6 +2803,36 @@
       op_factory_written: "Nhà máy đã ghi xong", // _draft
       op_factory_write_failed: "Nhà máy ghi dữ liệu thất bại, đừng báo công lại và hãy báo quản lý.", // _draft
       op_fresh_read_failed: "Không đọc được dữ liệu lệnh sản xuất mới nhất, vui lòng tải lại màn hình rồi bấm lại.", // _draft
+      field_report_enter: "Vào báo công tại hiện trường", // _draft
+      op_start_first_disabled: "Bắt đầu lần đầu (chưa bật)", // _draft
+      op_daily_start_disabled: "Bắt đầu hôm nay (chưa bật)", // _draft
+      field_report_form_title: "Biểu mẫu báo công tại hiện trường", // _draft
+      hmc_wo_suggest_loading: "Đang tải danh sách đơn…", // _draft
+      hmc_wo_suggest_load_failed: "Tải danh sách đơn thất bại; vẫn nhập tay được, hoặc tải lại rồi thử.", // _draft
+      hmc_wo_suggest_not_found: "Không tìm thấy trong quản lý đơn; có thể nhập tay luôn.", // _draft
+      hmc_pallet_report_title: "Báo công nhiều pallet・nhiều chi tiết", // _draft
+      hmc_pallet_report_action_label: "Cách báo công", // _draft
+      hmc_pallet_report_action_help: "Hoàn tất toàn bộ: đạt đủ số kế hoạch thì hoàn thành công đoạn và tháo pallet. Hoàn tất một phần: chỉ tháo pallet đổi chuyền, công đoạn vẫn đang làm. Cả hai đều không tắt cả máy.", // _draft
+      hmc_pallet_report_min_input: "Hãy nhập cho ít nhất một chi tiết số lũy kế cao hơn số đã lưu hôm nay, hoặc điền số lỗi lần này.", // _draft
+      hmc_pallet_report_done: "Đã tạo {{count}} bản báo công; đạt {{good}}, lỗi {{bad}}.", // _draft
+      hmc_pallet_report_failed: "Báo công nhiều pallet thất bại.", // _draft
+      card_step_data_incomplete: "Dữ liệu lệnh hoặc máy của công đoạn chưa đầy đủ", // _draft
+      card_process_list_fallback: "Không đọc được danh sách công đoạn, tạm hiển thị theo công đoạn hiện tại của lệnh", // _draft
+      card_overqty_tip: "Đã báo đạt {{done}}／SL đơn {{total}}", // _draft
+      takeover_use_plain_pause: "Dùng tạm dừng thường?", // _draft
+      takeover_use_plain_stop: "Dùng dừng máy thường?", // _draft
+      takeover_missing_simid_pause: "Thiếu simulationId, hãy dùng tạm dừng thường?", // _draft
+      takeover_missing_simid_stop: "Thiếu simulationId, hãy dùng dừng máy thường?", // _draft
+      station_report_not_ready: "Dữ liệu báo công thông minh chưa sẵn sàng", // _draft
+      order_detail_loading: "Đang tải chi tiết lệnh sản xuất…", // _draft
+      op_report_pending_badge: "Báo công chờ gửi: {{count}} bản", // _draft
+      station_report_result_pending: "Kết quả báo công thông minh vẫn chờ xác nhận; đừng gửi lại cùng số lượng.", // _draft
+      batch_legacy_progress_unavailable: "Tạm thời không đọc được tiến độ MES cũ (đã báo hiện「—」), vẫn báo công được.", // _draft
+      batch_details_baseline: "Lần trước {{baseline}}｜Chênh lệch lũy kế {{delta}}", // _draft
+      batch_details_shift: "Tổng bắt đầu→dừng của ca này {{minutes}} phút (nguồn station_commands)", // _draft
+      batch_daily_machine_title: "{{machine}} Bắt đầu hôm nay", // _draft
+      batch_report_summary_line: "Lũy kế {{qty}}／đạt {{good}}／lỗi {{bad}}{{finish}}", // _draft
+      card_ct_need_daily_start: "Đơn này trên App chưa có bản ghi bắt đầu hoặc báo công nào; hãy gửi「Bắt đầu hôm nay」trước rồi mới nhập thời gian.", // _draft
       op_dismiss: "Đã hiểu", // _draft
       op_result_ok_prefix: "Thành công: ", // _draft
       op_result_fail_prefix: "Thất bại: ", // _draft
@@ -2817,7 +2903,7 @@
       wall_t040: "Máy", // _draft
       wall_t041: "Trung tâm gia công ngang", // _draft
       wall_t042: "Báo công máy tiện (A01–A05)", // _draft
-      wall_t043: "Báo công máy phay (B03–B06)", // _draft
+      wall_t043: "Báo công máy phay (B03–B07)", // _draft
       wall_t044: "Giám sát", // _draft
       wall_t045: "Lịch sản xuất", // _draft
       wall_t046: "Cần xử lý", // _draft

@@ -73,7 +73,7 @@ catalogInputs.set("B08", { code: "B08", found: true, order: null, processIds: []
 const catalogModel = c.buildModel({ machinesByCode: catalogInputs, machineCatalog: catalog, nowMs: at("13:30") });
 eq("目錄加入 B08、保留 B01/B02、缺 B07、排除停用與不明類型", catalogModel.lines.map((line) => line.machines.map((m) => m.code)), [["A01", "A02", "A03", "A04", "A05"], ["B01", "B02", "B03", "B04", "B05", "B06", "B08"]]);
 for (const badCatalog of [[], {}, [{ machine_code: "B08", status: "idle" }], [{ machine_code: "B08", machine_type: "加工中心" }]]) {
-  eq("壞目錄 fail-closed", c.buildModel({ machinesByCode: catalogInputs, machineCatalog: badCatalog, nowMs: at("13:30") }).lines.map((line) => line.machines.map((m) => m.code)), [["A01", "A02", "A03", "A04", "A05"], ["B01", "B02", "B03", "B04", "B05", "B06"]]);
+  eq("壞目錄 fallback 到現行群組", c.buildModel({ machinesByCode: catalogInputs, machineCatalog: badCatalog, nowMs: at("13:30") }).lines.map((line) => line.machines.map((m) => m.code)), [["A01", "A02", "A03", "A04", "A05"], ["B01", "B02", "B03", "B04", "B05", "B06"]]);
 }
 
 const m1330 = build("13:30");

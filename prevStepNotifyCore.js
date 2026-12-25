@@ -169,8 +169,9 @@
 
   // B 機退回洞（config.fieldReportBlockedMachines）：名單內機台的午報／完工一律不可走舊路 field_report_upsert
   // （只進雲端、不進舊 MES），不管 APP 名單或工廠開關哪一邊被拿掉。名單外機台＝行為不變。
-  function fieldReportBlocked(config, machineCode, reportType, { source = "" } = {}) {
-    const blocked = Array.isArray(config?.fieldReportBlockedMachines) ? config.fieldReportBlockedMachines.map((item) => text(item).toUpperCase()) : [];
+  function fieldReportBlocked(config, machineCode, reportType, { source = "", blockedMachines = null } = {}) {
+    const sourceList = Array.isArray(blockedMachines) ? blockedMachines : config?.fieldReportBlockedMachines;
+    const blocked = Array.isArray(sourceList) ? sourceList.map((item) => text(item).toUpperCase()) : [];
     return source === "supabase" && ["noon", "finish"].includes(text(reportType)) && blocked.includes(text(machineCode).toUpperCase());
   }
 
@@ -183,14 +184,17 @@
 
   // REPORT #9：A/B 機台已開智慧報工（APP allowlist + Factory 同步設定都開）時，
   // 單台報工表單的「午報／完工」不可再退回直接寫 production_reports（那筆只進雲端、不會進舊 MES）。
-  function legacyReportBlocked(config, machineCode, reportType, { source = "", settingsLoaded = false, smartReportEnabled = false } = {}) {
-    if (fieldReportBlocked(config, machineCode, reportType, { source })) return true;
+  function legacyReportBlocked(config, machineCode, reportType, { source = "", settingsLoaded = false, smartReportEnabled = false, allowedMachines = null, blockedMachines = null } = {}) {
+    if (fieldReportBlocked(config, machineCode, reportType, { source, blockedMachines })) return true;
     if (config?.hideLegacyReportForStationMachines !== true || config?.enableStationReport !== true) return false;
-    if (source !== "supabase" || settingsLoaded !== true || smartReportEnabled !== true) return false;
+    if (source !== "supabase" || settingsLoaded !== true) return false;
     const code = text(machineCode).toUpperCase();
     if (!STATION_MACHINE_RE.test(code) || !["noon", "finish"].includes(text(reportType))) return false;
-    const allowed = Array.isArray(config.stationReportMachines) ? config.stationReportMachines.map((item) => text(item).toUpperCase()) : [];
-    return allowed.includes(code) || allowed.includes("*");
+    const legacyAllowed = Array.isArray(config.stationReportMachines) ? config.stationReportMachines.map((item) => text(item).toUpperCase()) : [];
+    const effectiveAllowed = Array.isArray(allowedMachines) ? allowedMachines.map((item) => text(item).toUpperCase()) : legacyAllowed;
+    const legacyListed = legacyAllowed.includes(code) || legacyAllowed.includes("*");
+    const effectiveListed = effectiveAllowed.includes(code) || effectiveAllowed.includes("*");
+    return effectiveListed && (smartReportEnabled === true || !legacyListed);
   }
 
   return Object.freeze({
