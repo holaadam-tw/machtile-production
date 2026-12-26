@@ -7,6 +7,7 @@ window.MACHTILE_CONFIG = {
   // L-133 舊 MES 開停狀態小標：只顯示，不參與 APP phase、按鈕或指令；雲端欄位未就緒前預設關。
   enableLegacyMesStateLabel: false,
   cardStepTotalEnabled: false,
+  wrongOrderHintEnabled: true,
   // Cloud RPC migration is not live yet. Enable only after PostgREST knows both parameters.
   sendReportedBaseline: true,
   cardQtyInstantEnabled: true,
