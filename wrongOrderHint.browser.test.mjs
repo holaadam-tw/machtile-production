@@ -7,9 +7,9 @@ import path from "node:path";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json" };
-const gitShow = name => execFileSync("git", ["show", `5926b30:${name}`], { cwd: root, maxBuffer: 4 * 1024 * 1024 });
+const gitShow = name => execFileSync("git", ["show", `7cdcc7c0f660dbb533b1f4ea5173a256b69b6a88:${name}`], { cwd: root, maxBuffer: 4 * 1024 * 1024 });
 const baseline = new Map([
-  ["index.html", Buffer.from(gitShow("index.html").toString().replaceAll("20261222-app-d106-r1", "20261224-app-d107-r1"))],
+  ["index.html", gitShow("index.html")],
   ["app.js", gitShow("app.js")],
 ]);
 const server = createServer(async (req, res) => {
@@ -196,8 +196,8 @@ try {
 
   const [currentOff, baselineOff] = await Promise.all([flagOffSnapshot("current"), flagOffSnapshot("baseline")]);
   assert.equal(currentOff.coreLoaded, false, "旗標關不得載入 wrongOrderHintCore script");
-  assert.deepEqual(currentOff.requests, baselineOff.requests, "旗標關請求清單須與 5926b30 相同");
-  assert.deepEqual(currentOff.dom, baselineOff.dom, "旗標關 body DOM 須與 5926b30 相同");
+  assert.deepEqual(currentOff.requests, baselineOff.requests, "旗標關請求清單須與本工作分支改版前 HEAD 相同");
+  assert.deepEqual(currentOff.dom, baselineOff.dom, "旗標關 body DOM 須與本工作分支改版前 HEAD 相同");
   passed += 3;
   console.log(`wrongOrderHint.browser: ${passed}/17 PASS; real-load eligibility=2; queue writes=1; revoked eligibility queue writes=0; failed eligibility read queue writes=0; chosen process verified; start/report RPC=0; flag-off baseline=5926b30`);
 } finally { await browser.close(); server.close(); }

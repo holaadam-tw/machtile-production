@@ -14430,6 +14430,9 @@ async function machtileClaimDispatchPool(sourceKey, machineCode, switchStep = nu
     const item = machtileDispatchPoolState.items.find(x => String(x?.source_key || "") === String(sourceKey));
     if (!machtilePickOrderConfirm(item?.work_order_no, item?.process_order, machineCode)) return;
   }
+  const preflightItem = machtileDispatchPoolState.items.find(x => String(x?.source_key || "") === String(sourceKey));
+  if (config.wrongOrderHintEnabled === true && !await machtileConfirmWrongOrderBeforeAction(preflightItem, machineCode)) return;
+  if (config.wrongOrderHintEnabled === true && !machtileDispatchPoolState.items.some(x => String(x?.source_key || "") === String(sourceKey))) return;
   machtileDispatchPoolState.claimBusy = sourceKey;
   machtileDispatchPoolState.claimMessage = "";
   holder?.querySelectorAll("[data-pool-claim]").forEach(button => { button.disabled = true; });
@@ -14581,6 +14584,101 @@ function machtileWrongOrderDecision(order, machineCode) {
     eligible: Array.isArray(candidate.eligibleMachineCodes) && candidate.eligibleMachineCodes.includes(code), completed: candidate.workStatus === "completed" || candidate.processStatus === "completed", cancelled: candidate.workStatus === "cancelled" || candidate.processStatus === "cancelled" }));
   const activity = machtileCardActivityOf(order);
   return core.decide({ reportedTotal: Number(progress.done), orderQty: Number(order.total), now: Date.now(), lastReportedAt: activity?.lastReportAt || activity?.legacyUpdatedAt || null, acknowledgedThisShift: machtileWrongOrderAcknowledged(order), current: { workOrderId: order.id, partNo: order.partNo, processKey: order.stationStep }, candidates, settings: { remainingQty: Number(config.wrongOrderHintRemainingQty), remainingPercent: Number(config.wrongOrderHintRemainingPercent), staleDays: Number(config.wrongOrderHintStaleDays) } });
+}
+const MACHTILE_WRONG_ORDER_PREFLIGHT_TIMEOUT_MS = 3000;
+const machtileWrongOrderPreflightLocks = new Set();
+function machtileWrongOrderFindOrder(candidate) {
+  if (!candidate) return null;
+  const orders = [...(state.workOrders || []), ...(state.assignedCardOrders || [])];
+  const pid = String(candidate.processId || candidate.process_id || "");
+  if (pid) return orders.find(order => String(order?.processId || "") === pid) || candidate;
+  const orderNo = String(candidate.id || candidate.orderNo || candidate.work_order_no || "");
+  const step = Number(candidate.stationStep ?? candidate.indexSn ?? candidate.process_order ?? candidate.nextIndexSn);
+  return orders.find(order => String(order?.id || "") === orderNo && Number(order?.stationStep) === step) || null;
+}
+function machtileWrongOrderPreflightKey(candidate, machineCode) {
+  const source = candidate?.source_key || candidate?.sourceKey || candidate?.processId || candidate?.process_id
+    || `${candidate?.id || candidate?.orderNo || candidate?.work_order_no || ""}:${candidate?.stationStep ?? candidate?.indexSn ?? candidate?.process_order ?? candidate?.nextIndexSn ?? ""}`;
+  return `${String(machineCode || "").trim().toUpperCase()}|${String(source || "")}`;
+}
+async function machtileWrongOrderHydrate(orders) {
+  const knownQty = value => value !== null && value !== "" && Number.isFinite(Number(value));
+  const missingQty = orders.filter(order => !knownQty(order?.progressSource?.cardStepTotal?.done));
+  const missingActivity = orders.filter(order => !machtileCardActivityOf(order));
+  const ids = [...new Set([...missingQty, ...missingActivity].map(order => String(order?.processId || "")).filter(isUuid))];
+  if (!ids.length) return;
+  const workOrderNos = [...new Set(missingActivity.map(order => String(order?.id || "")).filter(Boolean))];
+  const requests = [
+    missingQty.length ? supabaseFetch("rpc/card_step_total_progress", { method: "POST", body: JSON.stringify({ p_process_ids: ids, p_pending_since: config.batchReportPendingSince || null }) }) : Promise.resolve([]),
+    missingActivity.length ? supabaseFetch("rpc/batch_report_progress", { method: "POST", body: JSON.stringify({ p_process_ids: ids, p_pending_since: config.batchReportPendingSince || null }) }) : Promise.resolve([]),
+    workOrderNos.length ? supabaseFetch(`legacy_station_progress?select=work_order_no,machine_code,process_order,legacy_updated_at&work_order_no=in.(${workOrderNos.map(no => `"${encodeURIComponent(no.replace(/"/g, ""))}"`).join(",")} )`.replace(" )", ")")) : Promise.resolve([]),
+  ];
+  let timeoutId;
+  const timeout = new Promise((_, reject) => { timeoutId = setTimeout(() => reject(new Error("wrong-order preflight timeout")), MACHTILE_WRONG_ORDER_PREFLIGHT_TIMEOUT_MS); });
+  let results;
+  try { results = await Promise.race([Promise.allSettled(requests), timeout]); } finally { clearTimeout(timeoutId); }
+  results.forEach((result, index) => { if (result.status === "rejected") console.warn(`wrong-order preflight read ${index + 1} unavailable; continuing`, result.reason); });
+  const rows = results[0].status === "fulfilled" && Array.isArray(results[0].value) ? results[0].value : [];
+  const progressRows = results[1].status === "fulfilled" && Array.isArray(results[1].value) ? results[1].value : [];
+  const legacyRows = results[2].status === "fulfilled" && Array.isArray(results[2].value) ? results[2].value : [];
+  const byId = new Map(rows.map(row => [String(row?.process_id || ""), row]));
+  const progressById = new Map(progressRows.map(row => [String(row?.process_id || ""), row]));
+  missingQty.forEach(order => {
+    const row = byId.get(String(order.processId || ""));
+    if (!row || !knownQty(row.total_output)) return;
+    order.progressSource ||= {};
+    order.progressSource.cardStepTotal = { done: Number(row.total_output) };
+  });
+  const core = machtileBatchCore();
+  missingActivity.forEach(order => {
+    const progress = progressById.get(String(order.processId || "")) || null;
+    const machineCode = core && typeof core.machineCodeOf === "function" ? core.machineCodeOf(order) : String(order.machine || "").toUpperCase();
+    const activity = {
+      lastReportAt: progress?.last_report_at || null,
+      legacyUpdatedAt: machtileCardActiveCore?.legacyUpdatedAtFor(legacyRows, { workOrderNo: order.id, machineCode, step: Number(order.stationStep || progress?.process_order || 0) || null }) || progress?.legacy_updated_at || null,
+      actualStartAt: progress?.actual_start_at || null,
+    };
+    if (activity.lastReportAt || activity.legacyUpdatedAt || activity.actualStartAt) machtileCardPickState.activityByKey.set(machtileCardActiveCore.orderKey(order), activity);
+  });
+}
+function machtileWrongOrderAsk(order, machineCode, decision) {
+  return new Promise((resolve) => {
+    const holder = document.createElement("div"); holder.className = "card-selection-overlay"; holder.dataset.wrongOrderPreflight = "true";
+    holder.innerHTML = '<section class="card-selection-panel"><div></div></section>'; document.body.appendChild(holder);
+    machtileShowWrongOrderHint(holder, machineCode, order.processId || "", order, decision);
+    // 這裡只能取消、不會自動換單：按鈕寫「回去重選」，並寫出新單號讓人自己選
+    const switchButton = holder.querySelector("[data-wrong-order-switch]"), suggestedId = decision.candidates?.[0]?.source?.id;
+    if (switchButton) switchButton.textContent = machtileTranslate("wrong_order_hint_reselect");
+    if (switchButton && suggestedId) holder.querySelector(".wrong-order-hint-card p")?.append(` → ${suggestedId}`);
+    let settled = false;
+    const observer = new MutationObserver(() => { if (!holder.isConnected) finish(false); });
+    const onKeydown = event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); finish(false); } };
+    const finish = (keep) => {
+      if (settled) return;
+      settled = true; observer.disconnect(); document.removeEventListener("keydown", onKeydown, true);
+      holder.remove(); if (keep) machtileAcknowledgeWrongOrder(order); resolve(keep);
+    };
+    const choose = keep => event => { event.preventDefault(); event.stopPropagation(); finish(keep); };
+    holder.querySelector("[data-wrong-order-keep]")?.addEventListener("click", choose(true), { once: true });
+    holder.querySelector("[data-wrong-order-reselect], [data-wrong-order-switch]")?.addEventListener("click", choose(false), { once: true });
+    document.addEventListener("keydown", onKeydown, true); observer.observe(document.body, { childList: true, subtree: true });
+  });
+}
+async function machtileConfirmWrongOrderBeforeAction(candidate, machineCode) {
+  if (config.wrongOrderHintEnabled !== true) return true;
+  const lockKey = machtileWrongOrderPreflightKey(candidate, machineCode);
+  if (machtileWrongOrderPreflightLocks.has(lockKey)) return false;
+  machtileWrongOrderPreflightLocks.add(lockKey);
+  try {
+    const order = machtileWrongOrderFindOrder(candidate);
+    if (!order) { console.warn("wrong-order preflight unavailable; continuing", new Error("order not found")); return true; }
+    await machtileWrongOrderHydrate([order]);
+    const done = order?.progressSource?.cardStepTotal?.done;
+    if (done === null || done === "" || !Number.isFinite(Number(done))) { console.warn("wrong-order preflight unavailable; continuing", new Error("quantity unavailable")); return true; }
+    const decision = machtileWrongOrderDecision(order, machineCode);
+    return decision.show ? await machtileWrongOrderAsk(order, machineCode, decision) : true;
+  } catch (error) { console.warn("wrong-order preflight failed; continuing", error); return true; }
+  finally { machtileWrongOrderPreflightLocks.delete(lockKey); }
 }
 function machtileShowWrongOrderHint(holder, machineCode, processId, order, decision) {
   holder.querySelector("[data-wrong-order-hint]")?.remove();
@@ -17396,6 +17494,8 @@ async function machtileTakeoverSubmitCandidate(holder, candidate) {
   if (pending && !machtileStationCmdUnlocked(pending)) return;
   if (!candidate || !window.confirm(machtileTranslate("takeover_confirm_message", { source: candidate.sourceMachine, order: candidate.orderNo,
     step: candidate.indexSn, done: candidate.doneQty, target: holder.dataset.machine, remaining: candidate.remainingQty }))) return;
+  if (config.wrongOrderHintEnabled === true && !await machtileConfirmWrongOrderBeforeAction(candidate, machineCode)) return;
+  if (config.wrongOrderHintEnabled === true && holder?._candidates?.get(candidate.stopNoteId) !== candidate) return;
   const commandUuid = crypto.randomUUID();
   const result = await machtileStationCmdRunSubmission({
     commandUuid, commandType: "takeover", machineCode,
@@ -17992,6 +18092,11 @@ async function machtileStandardFinishClaim(code, intent = "claim-only") {
   if (!machtileStandardFinishEnabled(code) || next?.case !== "same_class_here" || !next.canClaimHere || !next.poolItemId || ["pending", "applied"].includes(flow.close.claim?.phase)) return;
   const identity = flow.close?.identity;
   if (!identity?.orderNo || !identity?.partNo) return;
+  if (config.wrongOrderHintEnabled === true && !await machtileConfirmWrongOrderBeforeAction({ orderNo: identity.orderNo, nextIndexSn: next.nextIndexSn }, code)) return;
+  if (config.wrongOrderHintEnabled === true) {
+    const latest = machtileStationReportState(machtileBatchRow(code))?.close;
+    if (!latest || latest !== flow.close || latest.nextStep !== next || !latest.nextStep.canClaimHere || !latest.nextStep.poolItemId) return;
+  }
   let uuid = flow.close.claim?.retry ? flow.close.claim.commandUuid : "";
   try { uuid ||= machtileStationCmdCore.newUuid(window.crypto); } catch { return; }
   flow.close.claim = { phase: "pending", message: machtileTranslate("standard_finish_claiming"), commandUuid: uuid };
@@ -18383,6 +18488,18 @@ async function machtileStationCmdOpen(type, code, returnFocus, boundOrder = null
     ? machtileHmcCommandBlock(code) || (gate.ok ? "" : machtileDisplayText(gate.text || "") || machtileHmcText("cmd_unavailable")) || (type === "start" && machtilePoolClaimContext(code, order).pending ? machtileHmcText("claim_waiting") : "") : "";
   if (hmcBlock) { showToast(hmcBlock, "error"); return; }
   if (!gate.ok || (pending && !machtileStationCmdUnlocked(pending)) || machtileReturnClaimLocks(code) || (type === "start" && machtilePoolClaimContext(code, order).pending)) return;
+  if (type === "start" && config.wrongOrderHintEnabled === true && !await machtileConfirmWrongOrderBeforeAction(order, code)) return;
+  if (type === "start" && config.wrongOrderHintEnabled === true) {
+    const latestMachine = machtileStationCmdMachineByCode(code);
+    const latestOrder = boundOrder || latestMachine?.order || null;
+    const latestGate = core.eligibility({ flag: machtileStationCmdFlag(), role: machtileUiRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
+      availability: machtileStationCmd.availability, machineCode: code, order: latestOrder, isUnassignedBucket: latestMachine?.isUnassignedBucket });
+    const latestPending = machtileStationCmd.pending[code];
+    const latestBlock = machtileHmcAllOrdersEnabled(code)
+      ? machtileHmcCommandBlock(code) || (latestGate.ok ? "" : machtileDisplayText(latestGate.text || "") || machtileHmcText("cmd_unavailable")) || (machtilePoolClaimContext(code, latestOrder).pending ? machtileHmcText("claim_waiting") : "") : "";
+    if (latestBlock) { showToast(latestBlock, "error"); return; }
+    if (!latestGate.ok || (latestPending && !machtileStationCmdUnlocked(latestPending)) || machtileReturnClaimLocks(code) || machtilePoolClaimContext(code, latestOrder).pending) return;
+  }
   let uuid;
   try { uuid = core.newUuid(window.crypto); } catch (error) { showToast(machtileTranslate("station_cmd_old_tablet")); return; }
   const others = Number(machine?.cardOtherCount || 0);
@@ -21867,7 +21984,7 @@ function machtileSwitchStepHandleClick(target) {
 const machtileHmcAllOrdersState = {
   open: false, view: "report", action: "", machineCode: "", loading: false, entering: false, submitting: false, confirm: null, progress: "",
   operatorId: "", operatorTouched: false, rows: new Map(), orderKeys: [], error: "", notice: "", noticeBad: false, draftDay: "", loadSeq: 0, resolveSeq: 0, resolving: false, query: "", sentAny: false,
-  actionSelected: new Set(), actionQty: new Map(), actionResults: new Map(),
+  actionSelected: new Set(), actionQty: new Map(), actionResults: new Map(), submitSeq: 0,
 };
 // 單張完工視窗用的「這台機台那一列」：每一道各自一份，A 單的結果不會留到 B 單的視窗裡
 const machtileHmcSingleRows = new Map();
@@ -22319,6 +22436,8 @@ function machtileHmcAllOrdersEnsureSheet() {
 }
 function machtileHmcAllOrdersClose() {
   const st = machtileHmcAllOrdersState;
+  // 讀數量尚未建立 batch 時可以取消；遞增序號讓舊讀取回來後不能送出，也不能解掉下一次的鎖。
+  if (st.submitting && st.view === "action" && (!st.batch || st.batch.done)) { st.submitSeq += 1; st.submitting = false; }
   // r5（H1）：批次開工送出中也可以關。正在等的那張交回 r21 追蹤（不丟、不重送），還沒送的停下
   if (st.submitting && !st.resolving && !(st.view === "action" && st.batch && !st.batch.done)) { showToast(machtileHmcText("sending_wait")); return; }
   if (st.batch && st.view === "action") { st.batch.closed = true; if (!st.batch.done) st.batch.stop = "closed"; }
@@ -22838,6 +22957,8 @@ async function machtileHmcBatchStartOne(key, mark) {
   if (key.startsWith("pool:")) {
     const sourceKey = key.slice(5), item = machtileDispatchPoolState.items.find((row) => String(row.source_key) === sourceKey);
     if (!item) return { tone: "bad", text: machtileHmcText("pool_gone") };
+    if (config.wrongOrderHintEnabled === true && !await machtileConfirmWrongOrderBeforeAction(item, code)) return { tone: "cancel", text: machtileTranslate("wrong_order_hint_reselect") };
+    if (config.wrongOrderHintEnabled === true && !machtileDispatchPoolState.items.some(row => String(row.source_key) === sourceKey)) return { tone: "bad", text: machtileHmcText("pool_gone") };
     const findClaimed = () => machtileHmcAllOrderCandidates(code).find((row) => String(row.id) === String(item.work_order_no) && Number(row.stationStep) === Number(item.process_order)) || null;
     if (machtileDispatchPoolState.claimBusy) return { tone: "bad", text: machtileTranslate("claim_processing") };
     mark({ tone: "wait", text: machtileHmcText("batch_claiming") });
@@ -22883,6 +23004,8 @@ async function machtileHmcBatchStartOne(key, mark) {
     order = machtileHmcAllOrderCandidates(code).find((row) => machtileHmcAllOrderKey(row) === key.slice(6)) || null;
     if (!order) return { tone: "bad", text: machtileHmcText("left") };
   }
+  if (config.wrongOrderHintEnabled === true && !await machtileConfirmWrongOrderBeforeAction(order, code)) return { tone: "cancel", text: machtileTranslate("wrong_order_hint_reselect") };
+  if (config.wrongOrderHintEnabled === true && !machtileHmcAllOrderCandidates(code).some(row => machtileHmcAllOrderKey(row) === machtileHmcAllOrderKey(order))) return { tone: "bad", text: machtileHmcText("left") };
   const resumed = machtileHmcOrderPhase(order) === "stopped";
   const rows = await supabaseFetch(`work_order_processes?select=id,process_order,process_name,status,off_station_at,qty_completed,manufacture_ii_id,work_orders!inner(work_order_no,part_no,part_name,status),machines!work_order_processes_machine_id_fkey(machine_code)&id=eq.${encodeURIComponent(order.processId)}`);
   const fresh = machtileStationCmdCore.freshCheck({ order, machineCode: code, row: Array.isArray(rows) ? rows[0] : null, ...(machtileAllowPausedFor(code) ? { allowPaused: true } : {}) });
@@ -22927,14 +23050,35 @@ async function machtileHmcBatchStartOne(key, mark) {
 async function machtileHmcSubmitBatchStart() {
   const st = machtileHmcAllOrdersState;
   if (st.submitting || st.action !== "start") return;
+  // Lock before any await: hydration may take three seconds and a second click must not start another batch.
+  const submitSeq = ++st.submitSeq;
+  st.submitting = true;
+  machtileRenderHmcAllOrders();
+  const machineCode = st.machineCode;
   const keys = [...st.actionSelected];
+  let batchStarted = false;
+  try {
   if (!keys.length) return;
+  if (config.wrongOrderHintEnabled === true) {
+    const candidates = keys.map((key) => key.startsWith("pool:")
+      ? machtileDispatchPoolState.items.find((row) => `pool:${row.source_key}` === key)
+      : machtileHmcAllOrderCandidates(machineCode).find((row) => `order:${machtileHmcAllOrderKey(row)}` === key));
+    const orders = [...new Set(candidates.map(machtileWrongOrderFindOrder).filter(Boolean))];
+    try { await machtileWrongOrderHydrate(orders); } catch (error) { console.warn("wrong-order batch preflight failed; continuing", error); }
+  }
+  if (submitSeq !== st.submitSeq) return;
+  // The screen can close or reload while hydration waits. Only the original machine, action, selection, and candidates may proceed.
+  const selectionUnchanged = st.actionSelected.size === keys.length && keys.every((key) => st.actionSelected.has(key));
+  const candidatesUnchanged = keys.every((key) => key.startsWith("pool:")
+    ? machtileDispatchPoolState.items.some((row) => `pool:${row.source_key}` === key)
+    : machtileHmcAllOrderCandidates(machineCode).some((row) => `order:${machtileHmcAllOrderKey(row)}` === key));
+  if (!st.open || st.view !== "action" || st.action !== "start" || st.machineCode !== machineCode || !selectionUnchanged || !candidatesUnchanged) return;
   // Genspark #3：被擋（上一筆在等工廠、退回／換道鎖著、站別指令不可用）時，預選的單不可以照樣送出（跟 r21 單張開工同一個判斷）
-  const block = machtileHmcCommandBlock(st.machineCode);
+  const block = machtileHmcCommandBlock(machineCode);
   if (block) { showToast(machtileHmcPlainReason(machtileDisplayText(block)), "error"); machtileRenderHmcAllOrders(); return; }
   for (const key of keys) {
     if (key.startsWith("order:")) {
-      const order = machtileHmcAllOrderCandidates(st.machineCode).find((row) => machtileHmcAllOrderKey(row) === key.slice(6));
+      const order = machtileHmcAllOrderCandidates(machineCode).find((row) => machtileHmcAllOrderKey(row) === key.slice(6));
       if (order && machtileHmcOrderPhase(order) === "stopped" && !machtileStationCmdCore.dailyStartQtyCheck(st.actionQty.get(key)).ok) {
         st.actionResults.set(key, { tone: "bad", text: machtileHmcText("machine_total_required") }); machtileRenderHmcAllOrders(); return;
       }
@@ -22942,14 +23086,13 @@ async function machtileHmcSubmitBatchStart() {
   }
   const labelOf = (key) => {
     if (key.startsWith("pool:")) { const item = machtileDispatchPoolState.items.find((row) => `pool:${row.source_key}` === key); return item ? `${item.work_order_no} · ${machtileTranslate("op_cmd_step_n", { n: item.process_order })}` : key.slice(5); }
-    const order = machtileHmcAllOrderCandidates(st.machineCode).find((row) => `order:${machtileHmcAllOrderKey(row)}` === key);
+    const order = machtileHmcAllOrderCandidates(machineCode).find((row) => `order:${machtileHmcAllOrderKey(row)}` === key);
     return order ? `${order.id} · ${machtileTranslate("op_cmd_step_n", { n: order.stationStep })}` : key.slice(6);
   };
-  st.batch = { code: st.machineCode, items: keys.map((key) => ({ key, label: labelOf(key), alias: "", uuid: "" })), index: 0, stop: "", closed: false, done: false };
+  st.batch = { code: machineCode, items: keys.map((key) => ({ key, label: labelOf(key), alias: "", uuid: "" })), index: 0, stop: "", closed: false, done: false };
   keys.forEach((key) => { st.actionResults.set(key, { tone: "queued", text: machtileHmcText("batch_queued") }); });
-  st.submitting = true; machtileRenderHmcAllOrders();
+  batchStarted = true; machtileRenderHmcAllOrders();
   // Genspark #5：中途任何例外都不可讓 submitting 卡在 true（會連 B01／B02 的視窗都打不開）
-  try {
   for (let i = 0; i < keys.length; i += 1) {
     const key = keys[i], entry = st.batch.items[i];
     st.batch.index = i + 1;
@@ -22974,10 +23117,12 @@ async function machtileHmcSubmitBatchStart() {
   } catch (error) {
     console.warn("hmc batch start stopped", error);
   } finally {
-    st.submitting = false; st.sentAny = true; st.batch.index = keys.length; st.batch.done = true;
+    if (submitSeq !== st.submitSeq) return;
+    st.submitting = false;
+    if (batchStarted) { st.sentAny = true; st.batch.index = keys.length; st.batch.done = true; }
+    machtileRenderHmcAllOrders();
+    if (!st.open && batchStarted) { st.sentAny = false; machtileStationCmdRerender(); void machtileLightRefreshCards(); }
   }
-  machtileRenderHmcAllOrders();
-  if (!st.open) { st.sentAny = false; machtileStationCmdRerender(); void machtileLightRefreshCards(); }
 }
 // r5（H1）：批次的最終結果。交回 r21 追蹤的那張，工廠之後給了結果（machtileStationCmdFinish 記在 FinishedViews）就跟著改
 function machtileHmcBatchTone(item) {
@@ -23060,6 +23205,8 @@ async function machtileHmcReloadOrders() {
 async function machtileHmcClaimThenStart(sheet) {
   const claim = sheet.hmcClaim;
   if (!claim || claim.running) return;
+  if (config.wrongOrderHintEnabled === true && !await machtileConfirmWrongOrderBeforeAction(sheet.order, sheet.code)) return;
+  if (config.wrongOrderHintEnabled === true && (!sheet.hmcClaim || sheet.hmcClaim !== claim || claim.running)) return;
   const ds = sheet.dailyStart;
   if (ds?.state === "ask") {
     const raw = document.querySelector("#machtileStationCmdSheet [data-station-cmd-daily-qty]")?.value ?? ds.value;
