@@ -35,18 +35,9 @@ test("shared preflight is flag-off transparent and fail-open", () => {
   assert.match(text, /catch \(error\).*return true/s);
 });
 
-test("entry awaits are guarded by the enabled flag", () => {
-  for (const [name, next] of entries) {
-    const text = body(name, next);
-    assert.match(text, /wrongOrderHintEnabled === true && !await machtileConfirmWrongOrderBeforeAction/, `${name} has no flag-off await`);
-  }
-});
-
-test("shared preflight locks by machine/source and always releases", () => {
-  const text = body("machtileConfirmWrongOrderBeforeAction", "machtileShowWrongOrderHint");
-  assert.match(text, /machtileWrongOrderPreflightLocks\.has\(lockKey\)/);
-  assert.match(text, /finally \{ machtileWrongOrderPreflightLocks\.delete\(lockKey\); \}/);
-});
+// 原本這裡有兩項用文字比對寫死舊寫法（「&& !await …」與舊的「機台＋單」鎖），r3 改成一台一鎖後刪除，由驗行為的測試取代：
+// - 「開關關不等待」→ wrongOrderGate.test.js「開關關：直接送、不檢查、不上鎖、不碰按鈕」＋ l132EntriesMatrix.browser.test.mjs「開關關閉＝main」欄
+// - 「上鎖且一定放開」→ wrongOrderGate.test.js「等待前就上鎖…」「鎖持有到送出結束…」＋ l132EntriesMatrix.browser.test.mjs「連點同單／連點不同單／取消後再按」欄
 
 test("preflight dialog settles on own buttons, Escape, and removal without document delegation", () => {
   const text = body("machtileWrongOrderAsk", "machtileConfirmWrongOrderBeforeAction");

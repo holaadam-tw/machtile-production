@@ -41,7 +41,7 @@ function intercept(be, world) {
     let body = {};
     try { body = method === "POST" ? JSON.parse(req.postData() || "{}") : {}; } catch { net.unknown.push(`${method} ${p}（內容不是 JSON）`); }
     net.requests.push({ method, p, q, body });
-    if (net.expired && method === "POST" && p === "/auth/v1/token" && q.includes("grant_type=password")) { net.expired = false; return json({ access_token: net.token, refresh_token: "", expires_in: 86400, user: { id: id(801) } }); }
+    if ((net.expired || net.expiredOn) && method === "POST" && p === "/auth/v1/token" && q.includes("grant_type=password")) { net.expired = false; net.expiredOn = ""; return json({ access_token: net.token, refresh_token: "", expires_in: 86400, user: { id: id(801) } }); }
     net.token = (req.headers().authorization || "").replace(/^Bearer /, "") || net.token;
     if (rpc && WRITE[rpc] && method === "POST") net.writes.push({ sig: WRITE[rpc](body), rpc, body, waves: net.waves });
     else if (!(rpc ? method === "POST" && READ_RPC.includes(rpc) : method === "GET" && READ_GET.includes(p))) {
@@ -59,7 +59,7 @@ function intercept(be, world) {
       // 開畫面時的預讀沒有拿到這幾張的數量（雲端當下回不全），所以按下去才要現讀＝會有等待
       if (rpc === "card_step_total_progress") return json(ids.filter((x) => !world.targets.includes(x) || (!world.noQty && (net.armed || world.preload))).map((process_id) => ({ process_id, total_output: world.done, machine_output: 0, other_output: world.done })));
     }
-    if (net.expired) return json({ code: "PGRST301", message: "JWT expired" }, 401);      // 登入失效：之後每個請求都被拒
+    if (net.expired || p === net.expiredOn) return json({ code: "PGRST301", message: "JWT expired" }, 401);      // 登入失效：之後每個請求都被拒
     if (net.gates[p]) await net.gates[p].promise;
     if (net.slowWrites && WRITE[rpc]) await sleep(READ_DELAY);
     if (p === "/v_machine_management_cards") {
@@ -510,6 +510,9 @@ const replaceRow = (machine) => ({
 const openPanel = (fx, m) => click(fx, `[data-card-select-open="${m}"]`);
 const replaceCell = (machine, fn) => () => withPage(replaceRow(machine), {}, "換掉停工單", async (fx) => { fx.net.slowWrites = true; await fn(fx); need(!fx.hints, `換掉停工單不該跳提醒（${fx.hints} 次）`); });
 const REPLACED = (n, m) => `換掉停工單 QA-P${n}/2@${m}`;
+// 完工套用後 App 自己重讀工單卡；讓那次回覆在等待中才落地：剛完工那張離開、這台由「生產中」變「閒置」
+const finishedReload = (fx) => { fx.beforeClaim = () => {
+  const gates = ["/v_work_order_cards", "/v_machine_management_cards"].map((p) => fx.net.gate(p)); fx.gate = { release: () => gates.forEach((g) => g.release()) }; }; };
 const EXTRA = [
   ["r-normal", "換掉停工單｜正常送一次、不跳提醒", replaceCell("A01", async (fx) => { await openPanel(fx, "A01"); await click(fx, replaceButton(1)); await settle(fx); same(fx, [REPLACED(1, "A01")], "正常送一次"); })],
   ["r-same", "換掉停工單｜連點同一張", replaceCell("A01", async (fx) => { await openPanel(fx, "A01"); await click(fx, replaceButton(1)); await tap(fx, replaceButton(1)); await tap(fx, replaceButton(1)); await settle(fx); same(fx, [REPLACED(1, "A01")], "連點同一張"); })],
@@ -525,23 +528,24 @@ const EXTRA = [
   ["r-replace-first", "換掉停工單｜換掉停工單送出中，再按接單", replaceCell("B05", async (fx) => {
     await openPanel(fx, "B05"); await click(fx, replaceButton(1)); await poolRow.again(fx, 2);
     await settle(fx, { quiet: 2500 }); same(fx, [REPLACED(1, "B05")], "先換掉停工單、再接單"); })],
-  ["single-expired", "HMC 單張｜接到單後登入失效，重新登入後確認卡要關得掉", () => withPage({ ...single, cfg: { oauthEnabled: false, supabaseUrl: "https://qafakenotrealproject.supabase.co", supabaseAnonKey: "test-only-not-a-real-key" } }, { expires: true }, "登入失效", async (fx) => {
+  ...[["single-expired", "全部讀取都被拒", (net) => { net.expired = true; }], ["single-expired-mid", "清單已讀到、同一批的指令讀取才被拒", (net) => { net.expiredOn = "/station_commands"; }]].map(([col, how, expire]) => [col, `HMC 單張｜接到單後登入失效（${how}），重新登入後確認卡要關得掉`, () => withPage({ ...single, cfg: { oauthEnabled: false, supabaseUrl: "https://qafakenotrealproject.supabase.co", supabaseAnonKey: "test-only-not-a-real-key" } }, { expires: true }, "登入失效", async (fx) => {
     const { page } = fx, gate = page.locator("#machtileLoginGate");
-    await until(() => sigs(fx).length, "接單送出", 8000); fx.net.expired = true;          // 接單已被收下，接著讀清單開始都 401
+    await until(() => sigs(fx).length, "接單送出", 8000); expire(fx.net);          // 接單已被收下，之後才失效
     await gate.locator("form").waitFor({ timeout: 12000 });
+    await sleep(4000);          // 登出期間讓「等工廠確認」那幾次重讀先跑完，再重新登入（時間固定，不靠運氣）
     await gate.locator('[name="email"]').fill("operator"); await gate.locator('[name="password"]').fill("test-only"); await gate.locator('button[type="submit"]').click();
     await gate.waitFor({ state: "detached", timeout: 10000 }).catch(async () => { throw new Error(`重新登入後遮罩沒收：${(await gate.innerText()).replace(/\s+/g, " ").slice(0, 300)}｜${fx.net.requests.slice(-6).map((r) => r.method + r.p).join(",")}`); }); await sleep(3000);
     if (await seen(fx, SHEET_X)) {
       need(await page.locator(SHEET_X).first().isEnabled(), `重新登入 3 秒後，確認卡的關閉鈕仍是灰的；卡片：${(await page.locator("#machtileStationCmdSheet").innerText()).replace(/\s+/g, " ").slice(0, 160)}`);
       await click(fx, SHEET_X); await sleep(500); need(!await page.locator("#machtileStationCmdSheet").count(), "按了關閉，確認卡還在");
     }
-    same(fx, ["接單 KEY-P1@B01"], "只接單、不可在背後開工"); })],
+    same(fx, ["接單 KEY-P1@B01"], "只接單、不可在背後開工"); })]),
   ["finish-reload", "完工後接下一張｜等待中清單重讀（上一張已關站、下一張仍在待做池），按一次就要接到", () => withPage(finishNext, {}, "清單重讀", async (fx) => {
     await waitBusy(fx); await during(fx, async () => { Object.assign(fx.world.next, { machine: "" }); fx.world.cur.off = true; fx.gate.release(); await sleep(900); });
-    await settle(fx, { quiet: 2500 }); same(fx, finishNext.expect(fx), "清單重讀後按一次"); }, finishNext.refresh.before)],
+    await settle(fx, { quiet: 2500 }); same(fx, finishNext.expect(fx), "清單重讀後按一次"); }, finishedReload)],
   ["finish-reloaded", "完工後接下一張｜清單先重讀完再按，按一次就要接到", () => withPage({ ...finishNext, press: async (fx) => {
     Object.assign(fx.world.next, { machine: "" }); fx.world.cur.off = true; fx.gate.release(); await sleep(1500); await click(fx, CLAIM_NEXT); } }, {}, "重讀完再按", async (fx) => {
-    await settle(fx, { quiet: 2500 }); same(fx, finishNext.expect(fx), "重讀完再按一次"); }, finishNext.refresh.before)],
+    await settle(fx, { quiet: 2500 }); same(fx, finishNext.expect(fx), "重讀完再按一次"); }, finishedReload)],
 ];
 
 // ---------- 主程式 ----------
