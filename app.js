@@ -18267,12 +18267,17 @@ async function machtileStandardFinishClaim(code, intent = "claim-only") {
   const identity = flow.close?.identity;
   if (!identity?.orderNo || !identity?.partNo) return;
   const close = flow.close, pressedPool = machtileWrongOrderPoolState(next.poolItemId, code);
+  // 剛完工、清單還沒重讀完：這台還顯示忙（掛著剛完工那張，或單已離開只剩狀態）。只有這種忙→閒不算變；單號、道次、狀態、可做機台照樣要完全相同
+  const machine = machtileStationCmdMachineByCode(code), current = machine?.order;
+  const ownFinish = String(machine?.status || "").toLowerCase() === "running"
+    && (!current || (String(current.id) === String(identity.orderNo) && Number(current.stationStep) === Number(identity.indexSn)));
+  const finishedPool = ownFinish ? pressedPool.replace(/,false\]$/, ",true]") : pressedPool;
   await machtileConfirmWrongOrderBeforeAction({
     entry: "finish_next", machineCode: code, pressed: intent === "claim-start" ? "[data-standard-finish-claim-start]" : "[data-standard-finish-claim]",
     candidate: { orderNo: identity.orderNo, nextIndexSn: next.nextIndexSn },
     isStillWanted: () => flow.close === close && machtileStationReportState(machtileBatchRow(code)).close === close && close.nextStep === next
       && Boolean(next.canClaimHere && next.poolItemId) && !["pending", "applied"].includes(close.claim?.phase)
-      && (pressedPool === "" || machtileWrongOrderPoolState(next.poolItemId, code) === pressedPool),   // 按下時待做池看得到這一筆，後來不見或變了＝不接
+      && (pressedPool === "" || [pressedPool, finishedPool].includes(machtileWrongOrderPoolState(next.poolItemId, code))),   // 按下時待做池看得到這一筆，後來不見或變了＝不接
   }, () => machtileStandardFinishClaimSend(code, intent, flow, next, identity));
 }
 
@@ -23506,7 +23511,8 @@ async function machtileHmcClaimThenStartSend(sheet, lock) {
       }
     }
     claim.waiting = false;
-    if (!mine() || (lock && !lock.resume())) { claim.running = false; return; }   // 卡片已關：不可以在背後自己開工
+    if (!mine()) { claim.running = false; return; }   // 卡片已關：不可以在背後自己開工
+    if (lock && !lock.resume()) { fail(machtileHmcText("claimed_not_started")); return; }   // 卡片還在但登入失效／換人：不開工，也不可停在「送出中」關不掉
     if (!order) { fail(machtileHmcText("claimed_not_started")); return; }
     sheet.order = order;
     sheet.fields = { orderNo: order.id, step: order.stationStep, manufactureIiId: order.manufactureIiId || null, partNo: sheet.fields.partNo };

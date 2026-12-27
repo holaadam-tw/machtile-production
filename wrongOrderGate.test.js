@@ -170,3 +170,47 @@ test("每個入口都走共用函式並傳 isStillWanted", () => {
   const total = source.split("machtileConfirmWrongOrderBeforeAction(").length - 2;   // 扣掉定義本身
   assert.equal(total, found.length, "沒有漏列的呼叫位置");
 });
+
+const functionSource = (name) => { const start = source.search(new RegExp(`(?:async )?function ${name}\\(`)); assert.ok(start > 0, name); return source.slice(start, source.indexOf("\n}\n", start) + 2); };
+
+// 接單成功後等工廠確認：登入失效／換人（卡片還開著、resume 是 false）→ 卡片要能關、不可停在送出中
+test("HMC 單張：接單後鎖不能繼續時，卡片離開送出中並說明已接單未開工；卡片已關則不動", async () => {
+  for (const open of [true, false]) {
+    let confirms = 0, resumes = 0;
+    const order = { id: "W1", stationStep: 2, dispatchPoolStatus: "accepted" };
+    const sheet = { code: "B01", type: "start", phase: "confirm", order, fields: { orderNo: "W1", step: 2 }, dailyStart: null, hmcClaim: { sourceKey: "S", claimed: true, uncertain: false, running: false, waiting: false, ready: false } };
+    const context = vm.createContext({ console, setTimeout, sheet, config: {}, MACHTILE_PENDING_CLAIM_MAX_MS: 1000, document: { querySelector: () => null },
+      machtileStationCmd: { sheet }, machtileHmcText: (key) => key, machtileStationCmdRenderSheet() {}, machtileHmcClaimQtyOk: () => true,
+      machtileHmcFindClaimed: () => order, machtilePoolClaimContext: () => ({ pending: false, stale: false }), machtileStationCmdConfirm: () => { confirms += 1; } });
+    vm.runInContext(functionSource("machtileHmcClaimThenStartSend"), context);
+    await context.machtileHmcClaimThenStartSend(sheet, { pause() { if (!open) context.machtileStationCmd.sheet = null; }, resume() { resumes += 1; return false; } });
+    assert.equal(confirms, 0, "不可開工"); assert.equal(sheet.hmcClaim.running, false);
+    if (open) assert.deepEqual([sheet.phase, sheet.errorText, sheet.canRetry, resumes], ["sendError", "claimed_not_started", true, 1]);
+  }
+});
+
+// 剛完工：這台自己由忙變閒不算狀況變了；其他任何變動照擋
+test("完工後接下一張：只放行自己剛完工的忙→閒", async () => {
+  const item = { work_order_no: "W1", process_order: 3, source_status: "pending", eligible_machine_codes: ["A01"] };
+  const finished = { id: "W1", stationStep: 2 }, other = { id: "W9", stationStep: 1 };
+  const run = async (before, after) => {
+    const close = { identity: { orderNo: "W1", partNo: "P", indexSn: 2 }, nextStep: { case: "same_class_here", canClaimHere: true, poolItemId: "S", nextIndexSn: 3 }, claim: null };
+    const flow = { close }; let live = { item, status: "running", order: finished, ...before }, wanted;
+    const context = vm.createContext({ config: { wrongOrderHintEnabled: true }, machtileBatchRow: () => ({}), machtileStationReportState: () => flow, machtileStandardFinishEnabled: () => true,
+      machtileStationCmdMachineByCode: () => ({ status: live.status, order: live.order }), machtileStandardFinishClaimSend() {},
+      machtileWrongOrderPoolState: () => (live.item ? JSON.stringify([live.item.work_order_no, live.item.process_order, live.item.source_status, live.item.eligible_machine_codes, live.status === "idle" && !live.order]) : ""),
+      machtileConfirmWrongOrderBeforeAction: async (options) => { live = { ...live, ...after }; if (after.replaceClose) flow.close = { ...close }; wanted = options.isStillWanted(); } });
+    vm.runInContext(functionSource("machtileStandardFinishClaim"), context);
+    await context.machtileStandardFinishClaim("A01"); return wanted;
+  };
+  const idle = { status: "idle", order: null };
+  assert.equal(await run({}, {}), true, "沒變");
+  assert.equal(await run({}, idle), true, "自己剛完工的單離開、變閒");
+  assert.equal(await run({ order: null }, idle), true, "單先離開、狀態晚一點才變閒");
+  assert.equal(await run(idle, { status: "running", order: other }), false, "閒→被別張佔走");
+  assert.equal(await run({ order: other }, idle), false, "原本在做別張");
+  assert.equal(await run({ status: "maintenance", order: null }, idle), false, "維修→閒不是完工造成");
+  assert.equal(await run({}, { ...idle, item: null }), false, "單被拿走");
+  for (const change of [{ work_order_no: "W2" }, { process_order: 4 }, { source_status: "returned" }, { eligible_machine_codes: ["A02"] }]) assert.equal(await run({}, { ...idle, item: { ...item, ...change } }), false, JSON.stringify(change));
+  assert.equal(await run({}, { ...idle, replaceClose: true }), false, "完工結果已換");
+});
