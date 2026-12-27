@@ -137,6 +137,8 @@
       wrong_order_hint_no_new: "這張已經一段時間沒有報工，請確認是否選錯。",
       wrong_order_hint_switch: "改做新單",
       wrong_order_hint_reselect: "回去重選",
+      wrong_order_confirming: "確認中",
+      wrong_order_changed_not_sent: "這張單的狀況剛剛變了，沒有送出，請重新確認後再按。",
       wrong_order_hint_keep: "還是做這張",
       wrong_order_hint_note: "只切換選擇，不會自動開工、報工或更動舊單。",
       login_title: "MachTile 統一登入",
@@ -1693,6 +1695,8 @@
       wrong_order_hint_no_new: "Lệnh này đã lâu chưa báo công. Vui lòng kiểm tra có chọn nhầm không.", // _draft
       wrong_order_hint_switch: "Chuyển sang lệnh mới", // _draft
       wrong_order_hint_reselect: "Quay lại chọn", // _draft
+      wrong_order_confirming: "Đang xác nhận", // _draft
+      wrong_order_changed_not_sent: "Tình trạng lệnh vừa thay đổi nên chưa gửi. Vui lòng kiểm tra rồi bấm lại.", // _draft
       wrong_order_hint_keep: "Vẫn làm lệnh này", // _draft
       wrong_order_hint_note: "Chỉ đổi lựa chọn; không tự khởi công, báo công hay sửa lệnh cũ.", // _draft
       login_title: "Đăng nhập hợp nhất MachTile",
