@@ -14423,6 +14423,7 @@ function machtileCloseDispatchPoolConfirm() {
 
 async function machtileClaimDispatchPool(sourceKey, machineCode, switchStep = null) {
   if (!sourceKey || !machineCode || machtileDispatchPoolState.claimBusy) return;
+  if (config.wrongOrderHintEnabled === true && machtileWrongOrderBlocked(machineCode)) return;
   if (machtileReturnClaimBlockMessage(machineCode)) { showToast(machtileReturnClaimBlockMessage(machineCode), "error"); return; }
   const holder = document.getElementById("machtileCardSelection");
   const message = holder?.querySelector("[data-pool-claim-message]");
@@ -14430,9 +14431,20 @@ async function machtileClaimDispatchPool(sourceKey, machineCode, switchStep = nu
     const item = machtileDispatchPoolState.items.find(x => String(x?.source_key || "") === String(sourceKey));
     if (!machtilePickOrderConfirm(item?.work_order_no, item?.process_order, machineCode)) return;
   }
-  const preflightItem = machtileDispatchPoolState.items.find(x => String(x?.source_key || "") === String(sourceKey));
-  if (config.wrongOrderHintEnabled === true && !await machtileConfirmWrongOrderBeforeAction(preflightItem, machineCode)) return;
-  if (config.wrongOrderHintEnabled === true && !machtileDispatchPoolState.items.some(x => String(x?.source_key || "") === String(sourceKey))) return;
+  if (config.wrongOrderHintEnabled !== true) return machtileClaimDispatchPoolSend(sourceKey, machineCode, switchStep, holder, message);
+  const pressedState = machtileWrongOrderPoolState(sourceKey, machineCode);
+  const result = await machtileConfirmWrongOrderBeforeAction({
+    entry: "pool_claim", machineCode, pressed: `[data-pool-claim="${CSS.escape(String(sourceKey))}"]`, background: Boolean(switchStep),
+    candidate: machtileDispatchPoolState.items.find(x => String(x?.source_key || "") === String(sourceKey)),
+    isStillWanted: () => pressedState !== "" && machtileWrongOrderPoolState(sourceKey, machineCode) === pressedState
+      && (switchStep ? !switchStep.abandoned : !machtileReturnClaimBlockMessage(machineCode)),
+  }, () => machtileClaimDispatchPoolSend(sourceKey, machineCode, switchStep, holder, message));
+  return result.value;
+}
+
+async function machtileClaimDispatchPoolSend(sourceKey, machineCode, switchStep, holder, message) {
+  // 等待期間別台可能已經開始接單（claimBusy 是全站一次一筆）：不可以蓋掉它
+  if (machtileDispatchPoolState.claimBusy) { if (!switchStep) showToast(machtileTranslate("claim_processing"), "error"); return; }
   machtileDispatchPoolState.claimBusy = sourceKey;
   machtileDispatchPoolState.claimMessage = "";
   holder?.querySelectorAll("[data-pool-claim]").forEach(button => { button.disabled = true; });
@@ -14468,7 +14480,7 @@ async function machtileClaimDispatchPool(sourceKey, machineCode, switchStep = nu
 }
 
 async function machtileReplaceStoppedDispatchPool(sourceKey, machineCode) {
-  if (!sourceKey || !machineCode || machtileDispatchPoolState.claimBusy || !machtileStationCmdCore) return;
+  if (!sourceKey || !machineCode || machtileDispatchPoolState.claimBusy || !machtileStationCmdCore || machtileWrongOrderBlocked(machineCode)) return;
   const pendingCmd = machtileStationCmd.pending[String(machineCode).trim().toUpperCase()];
   if (pendingCmd && !machtileStationCmdUnlocked(pendingCmd)) { showToast(machtileTranslate("dispatch_command_pending_confirm"), "error"); return; }
   const machine = machtileScheduleMachine(machineCode);
@@ -14483,6 +14495,14 @@ async function machtileReplaceStoppedDispatchPool(sourceKey, machineCode) {
   if (!window.confirm(warning)) return;
   let uuid;
   try { uuid = machtileStationCmdCore.newUuid(window.crypto); } catch { showToast(machtileTranslate("pool_secure_command_unavailable"), "error"); return; }
+  // 這個入口沒有「選錯工單」提醒（現行版也沒有），只共用同一台的鎖
+  await machtileConfirmWrongOrderBeforeAction({
+    entry: "pool_replace_stopped", machineCode, pressed: `[data-pool-replace-stopped="${CSS.escape(String(sourceKey))}"]`,
+    isStillWanted: () => !machtileDispatchPoolState.claimBusy,
+  }, () => machtileReplaceStoppedDispatchPoolSend(sourceKey, machineCode, item, nextStep, uuid));
+}
+
+async function machtileReplaceStoppedDispatchPoolSend(sourceKey, machineCode, item, nextStep, uuid) {
   machtileDispatchPoolState.claimBusy = sourceKey;
   try {
     await machtileStationCmdRunSubmission({ commandUuid: uuid, commandType: "claim_next", machineCode,
@@ -14586,7 +14606,119 @@ function machtileWrongOrderDecision(order, machineCode) {
   return core.decide({ reportedTotal: Number(progress.done), orderQty: Number(order.total), now: Date.now(), lastReportedAt: activity?.lastReportAt || activity?.legacyUpdatedAt || null, acknowledgedThisShift: machtileWrongOrderAcknowledged(order), current: { workOrderId: order.id, partNo: order.partNo, processKey: order.stationStep }, candidates, settings: { remainingQty: Number(config.wrongOrderHintRemainingQty), remainingPercent: Number(config.wrongOrderHintRemainingPercent), staleDays: Number(config.wrongOrderHintStaleDays) } });
 }
 const MACHTILE_WRONG_ORDER_PREFLIGHT_TIMEOUT_MS = 3000;
-const machtileWrongOrderPreflightLocks = new Set();
+// L-132 r3 共用鎖：一台一把，第一個等待之前就上，送完才放。拿不到就不做、不排隊，所以不會跟 claimBusy 互等。
+// 機台代號 → token。sending＝正在送（不可被接手）；abandoned＝已作廢，之後等到什麼都不可以送。
+const machtileWrongOrderLocks = new Map();
+const machtileWrongOrderPainted = new WeakMap();
+let machtileWrongOrderPressSeq = 0;
+let machtileWrongOrderObserver = null;
+const machtileWrongOrderMachineKey = (code) => String(code || "").trim().toUpperCase();
+// 使用者現在在哪個畫面：關窗、換機台、換頁、換人登入都會變
+function machtileWrongOrderScreen() {
+  const hmc = machtileHmcAllOrdersState;
+  return [document.getElementById("machtileCardSelection"), document.getElementById("machtileTakeoverSheet"), machtileStationCmd.sheet,
+    machtileReturnClaim.sheet, machtileReportSheetOpenToken, hmc.open ? `${hmc.view}|${hmc.action}|${hmc.machineCode}` : "",
+    document.querySelector(".nav-item.active[data-view]")?.dataset.view || "", machtileAuthState.userId || ""];
+}
+function machtileWrongOrderSameScreen(token) {
+  if (token.background) return true;
+  const now = machtileWrongOrderScreen();
+  return now.length === token.screen.length && now.every((value, index) => value === token.screen[index]);
+}
+// 只認嚴格的 true；丟例外也算不要做
+function machtileWrongOrderAsked(isStillWanted) {
+  try { return isStillWanted() === true; }
+  catch (error) { console.warn("wrong-order still-wanted check failed; not sending", error); return false; }
+}
+function machtileWrongOrderWanted(token) {
+  if (token.abandoned || !machtileWrongOrderSameScreen(token)) return false;
+  if (!token.background && token.seq !== machtileWrongOrderPressSeq) return false;   // 之後又去按了別台
+  return machtileWrongOrderAsked(token.isStillWanted);
+}
+function machtileWrongOrderHeld(machineCode) {
+  const token = machtileWrongOrderLocks.get(machtileWrongOrderMachineKey(machineCode));
+  return token && (token.sending || machtileWrongOrderWanted(token)) ? token : null;
+}
+// 按下去的當下就擋（在任何確認視窗之前）
+function machtileWrongOrderBlocked(machineCode) {
+  if (config.wrongOrderHintEnabled !== true || !machtileWrongOrderHeld(machineCode)) return false;
+  showToast(machtileTranslate("wrong_order_confirming"));
+  return true;
+}
+function machtileWrongOrderAcquire({ entry = "", machineCode, pressed = "", background = false, isStillWanted }) {
+  const key = machtileWrongOrderMachineKey(machineCode);
+  if (!key || machtileWrongOrderHeld(key)) return null;
+  const old = machtileWrongOrderLocks.get(key);
+  if (old) { old.abandoned = true; old.dialog?.remove(); }   // 使用者早就不要、又還沒送的那一次：永久作廢
+  const token = { key, entry, pressed, background, isStillWanted, screen: machtileWrongOrderScreen(), seq: background ? 0 : ++machtileWrongOrderPressSeq,
+    sending: false, abandoned: false, dialog: null };
+  // 這段等待視窗可以關：先標成沒有在送；回來要繼續送之前一定要 resume() 是 true
+  token.pause = () => { token.sending = false; machtileWrongOrderPaint(); };
+  token.resume = () => { if (!machtileWrongOrderWanted(token)) return false; token.sending = true; machtileWrongOrderPaint(); return true; };
+  machtileWrongOrderLocks.set(key, token);
+  machtileWrongOrderPaint();
+  return token;
+}
+function machtileWrongOrderRelease(token) {
+  token.abandoned = true;
+  if (machtileWrongOrderLocks.get(token.key) === token) machtileWrongOrderLocks.delete(token.key);
+  machtileWrongOrderPaint();
+}
+const MACHTILE_WRONG_ORDER_BUTTONS = ["[data-pool-claim]", "[data-pool-replace-stopped]", "[data-card-select-process]", "[data-takeover-candidate]",
+  '[data-station-cmd="start"]', "[data-standard-finish-claim]", "[data-standard-finish-claim-start]", "[data-standard-finish-start]",
+  "#machtileStationCmdSheet [data-station-cmd-confirm]", "#hmcAllOrdersSheet [data-hmcall-action-submit]", "#hmcAllOrdersSheet [data-hmcall-pool]",
+  '#hmcAllOrdersSheet [data-hmcall-pick]:not([data-hmcall-pick="stop"]):not([data-hmcall-pick="finish"])'].join(",");
+function machtileWrongOrderButtonMachine(button) {
+  const data = button.dataset;
+  if (button.hasAttribute("data-station-cmd-confirm")) return machtileStationCmd.sheet?.type === "start" ? machtileStationCmd.sheet.code : "";
+  if (button.closest("#hmcAllOrdersSheet")) return machtileHmcAllOrdersState.machineCode;
+  return data.poolMachine || data.cardSelectMachine || data.stationCmdMachine || data.standardFinishClaim || data.standardFinishClaimStart
+    || data.standardFinishStart || button.closest("[data-machine]")?.dataset.machine || "";
+}
+// 處理中：這台的送出按鈕變灰，按下的那顆寫「確認中」；放鎖就還原。清單重畫由 MutationObserver 補上，不用每個重畫的地方各寫一次。
+function machtileWrongOrderPaint() {
+  if (config.wrongOrderHintEnabled !== true) return;
+  const label = machtileTranslate("wrong_order_confirming"), held = new Map();
+  document.querySelectorAll(MACHTILE_WRONG_ORDER_BUTTONS).forEach((button) => {
+    const code = machtileWrongOrderMachineKey(machtileWrongOrderButtonMachine(button));
+    if (!held.has(code)) held.set(code, machtileWrongOrderHeld(code));
+    const token = held.get(code);
+    let base = machtileWrongOrderPainted.get(button);
+    if (!token) {
+      if (!base) return;
+      if (base.shown && button.textContent === label) button.textContent = base.text;
+      button.disabled = base.disabled;
+      machtileWrongOrderPainted.delete(button);
+      return;
+    }
+    if (!base) { base = { disabled: button.disabled, text: "", shown: false }; machtileWrongOrderPainted.set(button, base); }
+    if (!button.disabled) button.disabled = true;
+    // 自己就在灰掉、有自己進度字的（送出中、接單中）不蓋掉
+    const show = !base.disabled && Boolean(token.pressed) && button.matches(token.pressed);
+    if (show && button.textContent !== label) { base.text = button.textContent; button.textContent = label; }
+    else if (!show && base.shown && button.textContent === label) button.textContent = base.text;
+    base.shown = show;
+  });
+  if (machtileWrongOrderLocks.size && !machtileWrongOrderObserver) {
+    machtileWrongOrderObserver = new MutationObserver(machtileWrongOrderPaint);
+    machtileWrongOrderObserver.observe(document.body, { childList: true, subtree: true });
+  } else if (!machtileWrongOrderLocks.size && machtileWrongOrderObserver) {
+    machtileWrongOrderObserver.disconnect(); machtileWrongOrderObserver = null;
+  }
+}
+// 待做池一筆＋這台能不能接；不在清單＝空字串。前後不同＝狀態變了
+function machtileWrongOrderPoolState(sourceKey, machineCode) {
+  if (config.wrongOrderHintEnabled !== true) return "";
+  const item = machtileDispatchPoolState.items.find((row) => String(row?.source_key || "") === String(sourceKey));
+  if (!item) return "";
+  return JSON.stringify([item.work_order_no, item.process_order, item.source_status ?? null, item.eligible_machine_codes ?? null,
+    machtileHmcPoolClaimState(machtileWrongOrderMachineKey(machineCode), item)?.enabled === true]);
+}
+// 已掛在這台的一張；不在＝空字串
+function machtileWrongOrderHmcState(code, key) {
+  const order = machtileHmcAllOrderCandidates(code).find((row) => machtileHmcAllOrderKey(row) === key);
+  return order ? JSON.stringify([key, String(order.processStatus || ""), machtileHmcOrderPhase(order)]) : "";
+}
 function machtileWrongOrderFindOrder(candidate) {
   if (!candidate) return null;
   const orders = [...(state.workOrders || []), ...(state.assignedCardOrders || [])];
@@ -14595,11 +14727,6 @@ function machtileWrongOrderFindOrder(candidate) {
   const orderNo = String(candidate.id || candidate.orderNo || candidate.work_order_no || "");
   const step = Number(candidate.stationStep ?? candidate.indexSn ?? candidate.process_order ?? candidate.nextIndexSn);
   return orders.find(order => String(order?.id || "") === orderNo && Number(order?.stationStep) === step) || null;
-}
-function machtileWrongOrderPreflightKey(candidate, machineCode) {
-  const source = candidate?.source_key || candidate?.sourceKey || candidate?.processId || candidate?.process_id
-    || `${candidate?.id || candidate?.orderNo || candidate?.work_order_no || ""}:${candidate?.stationStep ?? candidate?.indexSn ?? candidate?.process_order ?? candidate?.nextIndexSn ?? ""}`;
-  return `${String(machineCode || "").trim().toUpperCase()}|${String(source || "")}`;
 }
 async function machtileWrongOrderHydrate(orders) {
   const knownQty = value => value !== null && value !== "" && Number.isFinite(Number(value));
@@ -14641,10 +14768,12 @@ async function machtileWrongOrderHydrate(orders) {
     if (activity.lastReportAt || activity.legacyUpdatedAt || activity.actualStartAt) machtileCardPickState.activityByKey.set(machtileCardActiveCore.orderKey(order), activity);
   });
 }
-function machtileWrongOrderAsk(order, machineCode, decision) {
+function machtileWrongOrderAsk(order, machineCode, decision, token = null) {
   return new Promise((resolve) => {
     const holder = document.createElement("div"); holder.className = "card-selection-overlay"; holder.dataset.wrongOrderPreflight = "true";
     holder.innerHTML = '<section class="card-selection-panel"><div></div></section>'; document.body.appendChild(holder);
+    if (token) token.dialog = holder;
+    holder.addEventListener("click", event => event.stopPropagation());   // 點到旁邊：不可以把下面的選單關掉
     machtileShowWrongOrderHint(holder, machineCode, order.processId || "", order, decision);
     // 這裡只能取消、不會自動換單：按鈕寫「回去重選」，並寫出新單號讓人自己選
     const switchButton = holder.querySelector("[data-wrong-order-switch]"), suggestedId = decision.candidates?.[0]?.source?.id;
@@ -14664,21 +14793,57 @@ function machtileWrongOrderAsk(order, machineCode, decision) {
     document.addEventListener("keydown", onKeydown, true); observer.observe(document.body, { childList: true, subtree: true });
   });
 }
-async function machtileConfirmWrongOrderBeforeAction(candidate, machineCode) {
-  if (config.wrongOrderHintEnabled !== true) return true;
-  const lockKey = machtileWrongOrderPreflightKey(candidate, machineCode);
-  if (machtileWrongOrderPreflightLocks.has(lockKey)) return false;
-  machtileWrongOrderPreflightLocks.add(lockKey);
+// 所有會等「讀數量＋問使用者」的入口都走這一支。先鎖這台 → 讀、問 → 每次等完都問 isStillWanted() → send(token) → finally 放鎖。
+// 必傳 isStillWanted：沒傳、丟例外、回傳不是 true，一律不送。candidate 有給才會提醒；lock＝沿用外層已經拿到的鎖（整批逐張），不另外上、也不放。
+// 回 { ok, reason, value }。開關關＝直接做 send，跟原本一樣。
+async function machtileConfirmWrongOrderBeforeAction(options, send = null) {
+  if (config.wrongOrderHintEnabled !== true) return { ok: true, reason: "", value: send ? await send(null) : undefined };
+  const { lock = null, isStillWanted, candidate = null, prepare = null, machineCode } = options;
+  if (typeof isStillWanted !== "function") {
+    console.warn("wrong-order entry without isStillWanted; not sending", options.entry);
+    return { ok: false, reason: "no_check" };
+  }
+  const token = lock || machtileWrongOrderAcquire(options);
+  if (!token) { showToast(machtileTranslate("wrong_order_confirming")); return { ok: false, reason: "busy" }; }
+  const wanted = () => (lock ? !token.abandoned && machtileWrongOrderAsked(isStillWanted) : machtileWrongOrderWanted(token));
+  const refuse = () => {
+    // 不是他自己取消的（畫面還在、沒去按別台）＝清單變了：講一聲
+    if (!lock && !token.abandoned && !token.background && token.seq === machtileWrongOrderPressSeq && machtileWrongOrderSameScreen(token)) showToast(machtileTranslate("wrong_order_changed_not_sent"), "error");
+    return { ok: false, reason: "not_wanted" };
+  };
   try {
-    const order = machtileWrongOrderFindOrder(candidate);
-    if (!order) { console.warn("wrong-order preflight unavailable; continuing", new Error("order not found")); return true; }
-    await machtileWrongOrderHydrate([order]);
-    const done = order?.progressSource?.cardStepTotal?.done;
+    if (!wanted()) return refuse();
+    if (prepare) {
+      try { await prepare(); } catch (error) { console.warn("wrong-order batch preflight failed; continuing", error); }
+      if (!wanted()) return refuse();
+    }
+    if (candidate) {
+      const keep = await machtileWrongOrderPreflight(candidate, machineCode, token, wanted);
+      if (!wanted()) return refuse();
+      if (keep !== true) return { ok: false, reason: "reselect" };
+    }
+    if (!send) return { ok: true, reason: "" };
+    token.sending = true;
+    return { ok: true, reason: "", value: await send(token) };
+  } finally { if (!lock) machtileWrongOrderRelease(token); }
+}
+// 讀數量失敗或逾時＝不擋現場（回 true），但呼叫端還是要通過 wanted() 才會送
+async function machtileWrongOrderPreflight(candidate, machineCode, token, wanted) {
+  if (config.wrongOrderHintEnabled !== true) return true;
+  try {
+    const pressedOrder = machtileWrongOrderFindOrder(candidate);
+    if (!pressedOrder) { console.warn("wrong-order preflight unavailable; continuing", new Error("order not found")); return true; }
+    await machtileWrongOrderHydrate([pressedOrder]);
+    if (!wanted()) return false;   // 已經不要了：不再跳提醒
+    // 等待中清單重讀過：用新的那一份判斷，剛讀到的數量帶過去
+    const order = machtileWrongOrderFindOrder(candidate) || pressedOrder;
+    const read = pressedOrder.progressSource?.cardStepTotal;
+    if (order !== pressedOrder && read && !order.progressSource?.cardStepTotal) (order.progressSource ||= {}).cardStepTotal = read;
+    const done = order.progressSource?.cardStepTotal?.done;
     if (done === null || done === "" || !Number.isFinite(Number(done))) { console.warn("wrong-order preflight unavailable; continuing", new Error("quantity unavailable")); return true; }
     const decision = machtileWrongOrderDecision(order, machineCode);
-    return decision.show ? await machtileWrongOrderAsk(order, machineCode, decision) : true;
+    return decision.show ? await machtileWrongOrderAsk(order, machineCode, decision, token) : true;
   } catch (error) { console.warn("wrong-order preflight failed; continuing", error); return true; }
-  finally { machtileWrongOrderPreflightLocks.delete(lockKey); }
 }
 function machtileShowWrongOrderHint(holder, machineCode, processId, order, decision) {
   holder.querySelector("[data-wrong-order-hint]")?.remove();
@@ -14748,7 +14913,7 @@ function machtileOpenCardSelection(machineCode, { poolOnly = false, refreshPool 
 
 async function machtileCommitCardSelection(machineCode, processId, { wrongOrderConfirmed = false, requireLatestEligibility = false } = {}) {
   const holder = document.getElementById("machtileCardSelection");
-  if (!holder || holder.dataset.pending === "true") return;
+  if (!holder || holder.dataset.pending === "true" || machtileWrongOrderBlocked(machineCode)) return;
   if (holder.dataset.pickOrder === "true") {
     const pickMachine = machtileScheduleMachine(machineCode);
     const { assigned: pickAssigned, unassigned: pickUnassigned } = pickMachine ? machtileCardSelectionCandidates(pickMachine) : { assigned: [], unassigned: [] };
@@ -17491,11 +17656,20 @@ function machtilePickOrderSelectTab(holder, tab) {
 }
 async function machtileTakeoverSubmitCandidate(holder, candidate) {
   const machineCode = holder.dataset.machine, pending = machtileStationCmd.pending[machineCode];
-  if (pending && !machtileStationCmdUnlocked(pending)) return;
+  if ((pending && !machtileStationCmdUnlocked(pending)) || machtileWrongOrderBlocked(machineCode)) return;
   if (!candidate || !window.confirm(machtileTranslate("takeover_confirm_message", { source: candidate.sourceMachine, order: candidate.orderNo,
     step: candidate.indexSn, done: candidate.doneQty, target: holder.dataset.machine, remaining: candidate.remainingQty }))) return;
-  if (config.wrongOrderHintEnabled === true && !await machtileConfirmWrongOrderBeforeAction(candidate, machineCode)) return;
-  if (config.wrongOrderHintEnabled === true && holder?._candidates?.get(candidate.stopNoteId) !== candidate) return;
+  const pressedState = JSON.stringify(candidate);
+  await machtileConfirmWrongOrderBeforeAction({
+    entry: "takeover", machineCode, candidate, pressed: `[data-takeover-candidate="${CSS.escape(String(candidate.stopNoteId))}"]`,
+    isStillWanted: () => {
+      const latest = holder.isConnected && holder.dataset.machine === machineCode ? holder._candidates?.get(candidate.stopNoteId) : null;
+      const inFlight = machtileStationCmd.pending[machineCode];
+      return Boolean(latest) && JSON.stringify(latest) === pressedState && !(inFlight && !machtileStationCmdUnlocked(inFlight));
+    },
+  }, () => machtileTakeoverSendCandidate(holder, candidate, machineCode));
+}
+async function machtileTakeoverSendCandidate(holder, candidate, machineCode) {
   const commandUuid = crypto.randomUUID();
   const result = await machtileStationCmdRunSubmission({
     commandUuid, commandType: "takeover", machineCode,
@@ -18092,11 +18266,22 @@ async function machtileStandardFinishClaim(code, intent = "claim-only") {
   if (!machtileStandardFinishEnabled(code) || next?.case !== "same_class_here" || !next.canClaimHere || !next.poolItemId || ["pending", "applied"].includes(flow.close.claim?.phase)) return;
   const identity = flow.close?.identity;
   if (!identity?.orderNo || !identity?.partNo) return;
-  if (config.wrongOrderHintEnabled === true && !await machtileConfirmWrongOrderBeforeAction({ orderNo: identity.orderNo, nextIndexSn: next.nextIndexSn }, code)) return;
-  if (config.wrongOrderHintEnabled === true) {
-    const latest = machtileStationReportState(machtileBatchRow(code))?.close;
-    if (!latest || latest !== flow.close || latest.nextStep !== next || !latest.nextStep.canClaimHere || !latest.nextStep.poolItemId) return;
-  }
+  const close = flow.close, pressedPool = machtileWrongOrderPoolState(next.poolItemId, code);
+  // 剛完工、清單還沒重讀完：這台還顯示忙（掛著剛完工那張，或單已離開只剩狀態）。只有這種忙→閒不算變；單號、道次、狀態、可做機台照樣要完全相同
+  const machine = machtileStationCmdMachineByCode(code), current = machine?.order;
+  const ownFinish = String(machine?.status || "").toLowerCase() === "running"
+    && (!current || (String(current.id) === String(identity.orderNo) && Number(current.stationStep) === Number(identity.indexSn)));
+  const finishedPool = ownFinish ? pressedPool.replace(/,false\]$/, ",true]") : pressedPool;
+  await machtileConfirmWrongOrderBeforeAction({
+    entry: "finish_next", machineCode: code, pressed: intent === "claim-start" ? "[data-standard-finish-claim-start]" : "[data-standard-finish-claim]",
+    candidate: { orderNo: identity.orderNo, nextIndexSn: next.nextIndexSn },
+    isStillWanted: () => flow.close === close && machtileStationReportState(machtileBatchRow(code)).close === close && close.nextStep === next
+      && Boolean(next.canClaimHere && next.poolItemId) && !["pending", "applied"].includes(close.claim?.phase)
+      && (pressedPool === "" || [pressedPool, finishedPool].includes(machtileWrongOrderPoolState(next.poolItemId, code))),   // 按下時待做池看得到這一筆，後來不見或變了＝不接
+  }, () => machtileStandardFinishClaimSend(code, intent, flow, next, identity));
+}
+
+async function machtileStandardFinishClaimSend(code, intent, flow, next, identity) {
   let uuid = flow.close.claim?.retry ? flow.close.claim.commandUuid : "";
   try { uuid ||= machtileStationCmdCore.newUuid(window.crypto); } catch { return; }
   flow.close.claim = { phase: "pending", message: machtileTranslate("standard_finish_claiming"), commandUuid: uuid };
@@ -18488,18 +18673,34 @@ async function machtileStationCmdOpen(type, code, returnFocus, boundOrder = null
     ? machtileHmcCommandBlock(code) || (gate.ok ? "" : machtileDisplayText(gate.text || "") || machtileHmcText("cmd_unavailable")) || (type === "start" && machtilePoolClaimContext(code, order).pending ? machtileHmcText("claim_waiting") : "") : "";
   if (hmcBlock) { showToast(hmcBlock, "error"); return; }
   if (!gate.ok || (pending && !machtileStationCmdUnlocked(pending)) || machtileReturnClaimLocks(code) || (type === "start" && machtilePoolClaimContext(code, order).pending)) return;
-  if (type === "start" && config.wrongOrderHintEnabled === true && !await machtileConfirmWrongOrderBeforeAction(order, code)) return;
-  if (type === "start" && config.wrongOrderHintEnabled === true) {
-    const latestMachine = machtileStationCmdMachineByCode(code);
-    const latestOrder = boundOrder || latestMachine?.order || null;
-    const latestGate = core.eligibility({ flag: machtileStationCmdFlag(), role: machtileUiRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
-      availability: machtileStationCmd.availability, machineCode: code, order: latestOrder, isUnassignedBucket: latestMachine?.isUnassignedBucket });
-    const latestPending = machtileStationCmd.pending[code];
-    const latestBlock = machtileHmcAllOrdersEnabled(code)
-      ? machtileHmcCommandBlock(code) || (latestGate.ok ? "" : machtileDisplayText(latestGate.text || "") || machtileHmcText("cmd_unavailable")) || (machtilePoolClaimContext(code, latestOrder).pending ? machtileHmcText("claim_waiting") : "") : "";
-    if (latestBlock) { showToast(latestBlock, "error"); return; }
-    if (!latestGate.ok || (latestPending && !machtileStationCmdUnlocked(latestPending)) || machtileReturnClaimLocks(code) || machtilePoolClaimContext(code, latestOrder).pending) return;
-  }
+  if (type !== "start" || config.wrongOrderHintEnabled !== true) return machtileStationCmdOpenSheet(type, code, returnFocus, machine, order);
+  const pressedState = machtileWrongOrderStartState(code, boundOrder).state;
+  const result = await machtileConfirmWrongOrderBeforeAction({
+    entry: "start_card", machineCode: code, candidate: order,
+    pressed: `[data-station-cmd="start"], [data-standard-finish-start], [data-hmcall-pick][data-hmcall-key="${CSS.escape(machtileHmcAllOrderKey(order))}"]`,
+    isStillWanted: () => pressedState !== "" && machtileWrongOrderStartState(code, boundOrder).state === pressedState,
+  }, () => {
+    // 開出確認卡就放鎖（卡片自己是全螢幕對話框）；按「確認開工」時 machtileStationCmdSubmit 會再鎖一次、持有到送完
+    const latest = machtileWrongOrderStartState(code, boundOrder);
+    return { opened: machtileStationCmdOpenSheet(type, code, returnFocus, latest.machine, latest.order) };
+  });
+  await result.value?.opened;
+}
+
+// 這台現在按「開工」會開哪一張、開不開得成；開不成＝state 空字串
+function machtileWrongOrderStartState(code, boundOrder) {
+  const core = machtileStationCmdCore, machine = machtileStationCmdMachineByCode(code);
+  const order = boundOrder ? machtileHmcAllOrderCandidates(code).find((row) => machtileHmcAllOrderKey(row) === machtileHmcAllOrderKey(boundOrder)) || null : machine?.order || null;
+  const pending = machtileStationCmd.pending[code];
+  const gate = order ? core.eligibility({ flag: machtileStationCmdFlag(), role: machtileUiRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
+    availability: machtileStationCmd.availability, machineCode: code, order, isUnassignedBucket: machine?.isUnassignedBucket }) : null;
+  const blocked = !gate?.ok || machtileStickyPickMissing(code) || (pending && !machtileStationCmdUnlocked(pending)) || machtileReturnClaimLocks(code)
+    || machtilePoolClaimContext(code, order).pending || (machtileHmcAllOrdersEnabled(code) && machtileHmcCommandBlock(code));
+  return { machine, order, state: blocked ? "" : JSON.stringify([machtileHmcAllOrderKey(order), String(order.processStatus || "")]) };
+}
+
+async function machtileStationCmdOpenSheet(type, code, returnFocus, machine, order) {
+  const core = machtileStationCmdCore;
   let uuid;
   try { uuid = core.newUuid(window.crypto); } catch (error) { showToast(machtileTranslate("station_cmd_old_tablet")); return; }
   const others = Number(machine?.cardOtherCount || 0);
@@ -19060,9 +19261,10 @@ function machtileStationCmdCarriedStartBackfill(sheet, existing) {
 // 伺服器「接受」這筆開工指令（machtile_submit_station_command 回了「同一個 command_uuid」的指令列，新建或冪等重送都算）才寫今日開工。
 // 送出被拒／送出時網路斷（沒收到回覆）／按鈕鎖住／回應不是這筆 → 不寫今日開工（2026-10-08 L3 P1／P3）。
 // 之後工廠套用舊 MES 的結果（applied／rejected／expired）不影響已寫的今日開工：計數器數字是事實。
-function machtileStationCmdConfirm() {
+function machtileStationCmdConfirm(lock = null) {
   const core = machtileStationCmdCore;
   const sheet = machtileStationCmd.sheet;
+  if (!lock && sheet?.type === "start" && machtileWrongOrderBlocked(sheet.code)) return;   // 還在處理上一下：不可以動到那一筆的數量狀態
   if (sheet?.hmcClaim && !sheet.hmcClaim.ready) { void machtileHmcClaimThenStart(sheet); return; }
   const ds = sheet && sheet.dailyStart;
   if (core && ds && ds.state === "ask") {
@@ -19093,7 +19295,7 @@ function machtileStationCmdConfirm() {
       : null;
     ds.state = "awaitAck";   // 等開工指令被接受；送出被拒會改回 ask（數量還在）
   }
-  machtileStationCmdSubmit();
+  return machtileStationCmdSubmit(lock);
 }
 
 // 伺服器回的是不是「這一筆」指令列（L3 P3：沒有 command_uuid 或不同 → 不算）
@@ -19361,9 +19563,16 @@ function machtileStationCmdAttachRejectMessage(view, row, commandType) {
   view.rejectMessage = String(row.reject_message).slice(0, 120);
 }
 
-async function machtileStationCmdSubmit() {
+async function machtileStationCmdSubmit(lock = null) {
   const sheet = machtileStationCmd.sheet;
   if (!machtileStationCmdCanSubmit(sheet)) return;
+  // 開工：同一台的鎖要持有到送完。提醒在開卡前（或接單前）已經問過，這裡不再問。lock＝接單＋開工那條路已經拿著的鎖
+  if (sheet.type === "start" && config.wrongOrderHintEnabled === true && !lock) {
+    await machtileConfirmWrongOrderBeforeAction({
+      entry: "start_submit", machineCode: sheet.code, pressed: "[data-station-cmd-confirm]", isStillWanted: () => machtileStationCmd.sheet === sheet,
+    }, (own) => machtileStationCmdSubmit(own));
+    return;
+  }
   // 視窗開著時別台動了別張、或已改選別張 → 不送；重送（同一個編號）照舊送原本那張
   if (!sheet.attempts && !sheet.isRetry && machtileStickyPickEnabled(sheet.code)) {
     const changed = machtileStickyPickBlockMessage(sheet.code)
@@ -19374,7 +19583,9 @@ async function machtileStationCmdSubmit() {
   if (!sheet.attempts && !sheet.isRetry && machtileHmcAllOrdersEnabled(sheet.code)) {
     if (sheet.hmcChecking) return;
     sheet.hmcChecking = true;
+    lock?.pause();   // 還沒送、卡片可以取消
     const left = await machtileHmcCommandLeft(sheet).finally(() => { sheet.hmcChecking = false; });
+    if (lock && !lock.resume()) return;
     if (machtileStationCmd.sheet !== sheet || !machtileStationCmdCanSubmit(sheet)) return;
     if (left) {
       if (sheet.dailyStart?.state === "awaitAck") sheet.dailyStart.state = "ask";
@@ -22897,8 +23108,8 @@ function machtileHmcActionMarkup() {
     body = `${blockNote}<div class="hmcall-rows">${orders.map((order) => row(order, st.action)).join("") || none("no_running")}</div>`;
   }
   const selected = st.actionSelected.size;
-  const progressText = st.submitting && st.batch ? machtileHmcText("starting_n", { i: st.batch.index || 1, n: st.batch.items.length }) : "";
-  const batch = machtileHmcBatchDailyStartEnabled(code) && ["start", "workstart"].includes(st.action) ? `<button type="button" class="hmcall-btn is-primary" data-hmcall-action-submit${!selected || st.submitting || block ? " disabled" : ""}>${escapeHtml(st.submitting ? progressText || machtileHmcText("sending") : machtileHmcText("start_n", { n: selected }))}</button>` : "";
+  const progressText = st.submitting && st.batch && !st.batch.done ? machtileHmcText("starting_n", { i: st.batch.index || 1, n: st.batch.items.length }) : "";
+  const batch = machtileHmcBatchDailyStartEnabled(code) && ["start", "workstart"].includes(st.action) ? `<button type="button" class="hmcall-btn is-primary" data-hmcall-action-submit${!selected || st.submitting || block ? " disabled" : ""}>${escapeHtml(st.submitting ? progressText || (config.wrongOrderHintEnabled === true ? machtileTranslate("wrong_order_confirming") : machtileHmcText("sending")) : machtileHmcText("start_n", { n: selected }))}</button>` : "";
   if (st.action === "start" && machtileHmcBatchDailyStartEnabled(code) && st.batch) body = `${machtileHmcBatchProgressMarkup()}${body}`;
   const actionKey = st.action === "start" && machtileHmcBatchDailyStartEnabled(code) ? "start_batch" : st.action;
   return machtileHmcSheetMarkup({ title: machtileHmcText(`${actionKey}_title`, { code }), sub: `<p>${escapeHtml(machtileHmcText(`${actionKey}_hint`))}</p>`, body,
@@ -22917,7 +23128,7 @@ function machtileHmcBatchProgressMarkup() {
   const st = machtileHmcAllOrdersState, batch = st.batch;
   if (!batch) return "";
   const count = (tone) => batch.items.filter((item) => st.actionResults.get(item.key)?.tone === tone).length;
-  const head = st.submitting ? machtileHmcText("starting_n", { i: batch.index || 1, n: batch.items.length })
+  const head = st.submitting && !batch.done ? machtileHmcText("starting_n", { i: batch.index || 1, n: batch.items.length })
     : `${machtileHmcText("batch_done", { ok: count("ok"), bad: count("bad"), wait: count("wait") })}${count("cancel") ? machtileHmcText("batch_done_cancel", { n: count("cancel") }) : ""}`;
   const items = batch.items.map((item) => { const result = st.actionResults.get(item.key) || {}; const tone = result.tone === "queued" || result.tone === "cancel" ? "wait" : result.tone || "wait";
     return `<li class="is-${escapeHtml(tone)}" data-hmcall-batch-item="${escapeHtml(item.key)}" data-tone="${escapeHtml(result.tone || "")}"><b>${escapeHtml(item.label)}</b> ${escapeHtml(result.text || "")}</li>`; }).join("");
@@ -22951,14 +23162,21 @@ async function machtileHmcWaitCommand(code, uuid) {
   }
 }
 // 一張的結果：{ tone: ok／bad／wait, text }。tone＝wait＝待確認，不再送、也不算成功
-async function machtileHmcBatchStartOne(key, mark) {
+async function machtileHmcBatchStartOne(key, mark, lock = null) {
   const st = machtileHmcAllOrdersState, code = st.batch?.code || st.machineCode;
   let order = null;
+  // 提醒選「回去重選」、關窗／前一張沒回應、單不見了：各自照實顯示
+  const refused = (result, goneText) => (st.batch?.stop ? { tone: "cancel", text: machtileHmcText(st.batch.stop === "closed" ? "batch_cancelled" : "batch_cancelled_noreply") }
+    : result.reason === "reselect" ? { tone: "cancel", text: machtileTranslate("wrong_order_hint_reselect") } : { tone: "bad", text: machtileHmcText(goneText) });
   if (key.startsWith("pool:")) {
     const sourceKey = key.slice(5), item = machtileDispatchPoolState.items.find((row) => String(row.source_key) === sourceKey);
     if (!item) return { tone: "bad", text: machtileHmcText("pool_gone") };
-    if (config.wrongOrderHintEnabled === true && !await machtileConfirmWrongOrderBeforeAction(item, code)) return { tone: "cancel", text: machtileTranslate("wrong_order_hint_reselect") };
-    if (config.wrongOrderHintEnabled === true && !machtileDispatchPoolState.items.some(row => String(row.source_key) === sourceKey)) return { tone: "bad", text: machtileHmcText("pool_gone") };
+    if (lock) {
+      const itemState = machtileWrongOrderPoolState(sourceKey, code);
+      const result = await machtileConfirmWrongOrderBeforeAction({ entry: "hmc_batch_pool", lock, machineCode: code, candidate: item,
+        isStillWanted: () => !st.batch?.stop && machtileWrongOrderPoolState(sourceKey, code) === itemState });
+      if (!result.ok) return refused(result, "pool_gone");
+    }
     const findClaimed = () => machtileHmcAllOrderCandidates(code).find((row) => String(row.id) === String(item.work_order_no) && Number(row.stationStep) === Number(item.process_order)) || null;
     if (machtileDispatchPoolState.claimBusy) return { tone: "bad", text: machtileTranslate("claim_processing") };
     mark({ tone: "wait", text: machtileHmcText("batch_claiming") });
@@ -23004,8 +23222,13 @@ async function machtileHmcBatchStartOne(key, mark) {
     order = machtileHmcAllOrderCandidates(code).find((row) => machtileHmcAllOrderKey(row) === key.slice(6)) || null;
     if (!order) return { tone: "bad", text: machtileHmcText("left") };
   }
-  if (config.wrongOrderHintEnabled === true && !await machtileConfirmWrongOrderBeforeAction(order, code)) return { tone: "cancel", text: machtileTranslate("wrong_order_hint_reselect") };
-  if (config.wrongOrderHintEnabled === true && !machtileHmcAllOrderCandidates(code).some(row => machtileHmcAllOrderKey(row) === machtileHmcAllOrderKey(order))) return { tone: "bad", text: machtileHmcText("left") };
+  const orderKey = machtileHmcAllOrderKey(order), orderState = lock ? machtileWrongOrderHmcState(code, orderKey) : "";
+  const orderWanted = () => !st.batch?.stop && orderState !== "" && machtileWrongOrderHmcState(code, orderKey) === orderState;
+  if (lock) {
+    // 待做池來的單在接單前已經問過；接了才問就太晚，這裡只重查
+    const result = await machtileConfirmWrongOrderBeforeAction({ entry: "hmc_batch_order", lock, machineCode: code, candidate: key.startsWith("pool:") ? null : order, isStillWanted: orderWanted });
+    if (!result.ok) return refused(result, "left");
+  }
   const resumed = machtileHmcOrderPhase(order) === "stopped";
   const rows = await supabaseFetch(`work_order_processes?select=id,process_order,process_name,status,off_station_at,qty_completed,manufacture_ii_id,work_orders!inner(work_order_no,part_no,part_name,status),machines!work_order_processes_machine_id_fkey(machine_code)&id=eq.${encodeURIComponent(order.processId)}`);
   const fresh = machtileStationCmdCore.freshCheck({ order, machineCode: code, row: Array.isArray(rows) ? rows[0] : null, ...(machtileAllowPausedFor(code) ? { allowPaused: true } : {}) });
@@ -23024,8 +23247,9 @@ async function machtileHmcBatchStartOne(key, mark) {
     if (prior.handoff && !st.batch?.stop) st.batch.stop = "noreply";
   }
   if (st.batch?.stop) return { tone: "cancel", text: machtileHmcText(st.batch.stop === "closed" ? "batch_cancelled" : "batch_cancelled_noreply") };
-  const lock = machtileReturnClaimBlockMessage(code);
-  if (lock) return { tone: "bad", text: machtileHmcPlainReason(machtileDisplayText(lock)) };
+  if (lock && !orderWanted()) return refused({ reason: "not_wanted" }, "state_changed");
+  const returnBlock = machtileReturnClaimBlockMessage(code);
+  if (returnBlock) return { tone: "bad", text: machtileHmcPlainReason(machtileDisplayText(returnBlock)) };
   const uuid = machtileStationCmdCore.newUuid(window.crypto);
   mark({ tone: "wait", text: machtileHmcText("batch_wait_factory") });
   const result = await machtileStationCmdRunSubmission({ commandUuid: uuid, commandType: "start", machineCode: code,
@@ -23050,29 +23274,31 @@ async function machtileHmcBatchStartOne(key, mark) {
 async function machtileHmcSubmitBatchStart() {
   const st = machtileHmcAllOrdersState;
   if (st.submitting || st.action !== "start") return;
-  // Lock before any await: hydration may take three seconds and a second click must not start another batch.
-  const submitSeq = ++st.submitSeq;
-  st.submitting = true;
-  machtileRenderHmcAllOrders();
-  const machineCode = st.machineCode;
   const keys = [...st.actionSelected];
-  let batchStarted = false;
-  try {
   if (!keys.length) return;
-  if (config.wrongOrderHintEnabled === true) {
-    const candidates = keys.map((key) => key.startsWith("pool:")
-      ? machtileDispatchPoolState.items.find((row) => `pool:${row.source_key}` === key)
-      : machtileHmcAllOrderCandidates(machineCode).find((row) => `order:${machtileHmcAllOrderKey(row)}` === key));
-    const orders = [...new Set(candidates.map(machtileWrongOrderFindOrder).filter(Boolean))];
-    try { await machtileWrongOrderHydrate(orders); } catch (error) { console.warn("wrong-order batch preflight failed; continuing", error); }
+  const machineCode = st.machineCode, submitSeq = ++st.submitSeq;
+  const rowState = (key) => (key.startsWith("pool:") ? machtileWrongOrderPoolState(key.slice(5), machineCode) : machtileWrongOrderHmcState(machineCode, key.slice(6)));
+  const pressedStates = config.wrongOrderHintEnabled === true ? keys.map(rowState) : [];
+  try {
+    // 整批持有一把鎖跑完；逐張的提醒與重查在 machtileHmcBatchStartOne 用同一把
+    await machtileConfirmWrongOrderBeforeAction({
+      entry: "hmc_batch", machineCode, pressed: "[data-hmcall-action-submit]",
+      isStillWanted: () => submitSeq === st.submitSeq && st.open && st.view === "action" && st.action === "start" && st.machineCode === machineCode
+        && st.actionSelected.size === keys.length && keys.every((key, index) => st.actionSelected.has(key) && rowState(key) === pressedStates[index]),
+      prepare: async () => {
+        st.submitting = true; machtileRenderHmcAllOrders();   // 讀數量時勾選先鎖住；關窗會把 submitSeq 往前推並放開
+        const candidates = keys.map((key) => (key.startsWith("pool:") ? machtileDispatchPoolState.items.find((row) => `pool:${row.source_key}` === key)
+          : machtileHmcAllOrderCandidates(machineCode).find((row) => `order:${machtileHmcAllOrderKey(row)}` === key)));
+        await machtileWrongOrderHydrate([...new Set(candidates.map(machtileWrongOrderFindOrder).filter(Boolean))]);
+      },
+    }, (lock) => machtileHmcRunBatchStart(machineCode, keys, lock));
+  } finally {
+    // 讀完沒有開始送（清單變了、被擋）：放開畫面，可以再按
+    if (submitSeq === st.submitSeq && st.submitting && (!st.batch || st.batch.done)) { st.submitting = false; machtileRenderHmcAllOrders(); }
   }
-  if (submitSeq !== st.submitSeq) return;
-  // The screen can close or reload while hydration waits. Only the original machine, action, selection, and candidates may proceed.
-  const selectionUnchanged = st.actionSelected.size === keys.length && keys.every((key) => st.actionSelected.has(key));
-  const candidatesUnchanged = keys.every((key) => key.startsWith("pool:")
-    ? machtileDispatchPoolState.items.some((row) => `pool:${row.source_key}` === key)
-    : machtileHmcAllOrderCandidates(machineCode).some((row) => `order:${machtileHmcAllOrderKey(row)}` === key));
-  if (!st.open || st.view !== "action" || st.action !== "start" || st.machineCode !== machineCode || !selectionUnchanged || !candidatesUnchanged) return;
+}
+async function machtileHmcRunBatchStart(machineCode, keys, lock) {
+  const st = machtileHmcAllOrdersState;
   // Genspark #3：被擋（上一筆在等工廠、退回／換道鎖著、站別指令不可用）時，預選的單不可以照樣送出（跟 r21 單張開工同一個判斷）
   const block = machtileHmcCommandBlock(machineCode);
   if (block) { showToast(machtileHmcPlainReason(machtileDisplayText(block)), "error"); machtileRenderHmcAllOrders(); return; }
@@ -23091,8 +23317,9 @@ async function machtileHmcSubmitBatchStart() {
   };
   st.batch = { code: machineCode, items: keys.map((key) => ({ key, label: labelOf(key), alias: "", uuid: "" })), index: 0, stop: "", closed: false, done: false };
   keys.forEach((key) => { st.actionResults.set(key, { tone: "queued", text: machtileHmcText("batch_queued") }); });
-  batchStarted = true; machtileRenderHmcAllOrders();
+  st.submitting = true; machtileRenderHmcAllOrders();
   // Genspark #5：中途任何例外都不可讓 submitting 卡在 true（會連 B01／B02 的視窗都打不開）
+  try {
   for (let i = 0; i < keys.length; i += 1) {
     const key = keys[i], entry = st.batch.items[i];
     st.batch.index = i + 1;
@@ -23105,7 +23332,7 @@ async function machtileHmcSubmitBatchStart() {
     let result;
     // r5（H1）：視窗關了，或前一張工廠沒回應 → 還沒送的一律不送，留著勾、標未送
     if (st.batch.stop) { mark({ tone: "cancel", text: machtileHmcText(st.batch.stop === "closed" ? "batch_cancelled" : "batch_cancelled_noreply") }); continue; }
-    try { result = await machtileHmcBatchStartOne(key, mark); }
+    try { result = await machtileHmcBatchStartOne(key, mark, lock); }
     catch (error) { result = { tone: "bad", text: machtileHmcText("start_failed_reason", { reason: machtileHmcPlainReason(machtileDisplayText(error?.message || "")) || machtileHmcText("start_failed") }) }; }
     if (result.uuid) entry.uuid = result.uuid;
     if (result.stopRest && !st.batch.stop) st.batch.stop = "noreply";
@@ -23117,12 +23344,10 @@ async function machtileHmcSubmitBatchStart() {
   } catch (error) {
     console.warn("hmc batch start stopped", error);
   } finally {
-    if (submitSeq !== st.submitSeq) return;
-    st.submitting = false;
-    if (batchStarted) { st.sentAny = true; st.batch.index = keys.length; st.batch.done = true; }
-    machtileRenderHmcAllOrders();
-    if (!st.open && batchStarted) { st.sentAny = false; machtileStationCmdRerender(); void machtileLightRefreshCards(); }
+    st.submitting = false; st.sentAny = true; st.batch.index = keys.length; st.batch.done = true;
   }
+  machtileRenderHmcAllOrders();
+  if (!st.open) { st.sentAny = false; machtileStationCmdRerender(); void machtileLightRefreshCards(); }
 }
 // r5（H1）：批次的最終結果。交回 r21 追蹤的那張，工廠之後給了結果（machtileStationCmdFinish 記在 FinishedViews）就跟著改
 function machtileHmcBatchTone(item) {
@@ -23205,15 +23430,29 @@ async function machtileHmcReloadOrders() {
 async function machtileHmcClaimThenStart(sheet) {
   const claim = sheet.hmcClaim;
   if (!claim || claim.running) return;
-  if (config.wrongOrderHintEnabled === true && !await machtileConfirmWrongOrderBeforeAction(sheet.order, sheet.code)) return;
-  if (config.wrongOrderHintEnabled === true && (!sheet.hmcClaim || sheet.hmcClaim !== claim || claim.running)) return;
+  if (!machtileHmcClaimQtyOk(sheet)) return;
+  // 接過、或上次接單沒收到回覆：接單前已經提醒過，不可接了才提醒；單也可能已經不在待做池
+  const maybeClaimed = claim.claimed || claim.uncertain;
+  const poolState = maybeClaimed ? "" : machtileWrongOrderPoolState(claim.sourceKey, sheet.code);
+  await machtileConfirmWrongOrderBeforeAction({
+    entry: "hmc_single", machineCode: sheet.code, pressed: "[data-station-cmd-confirm]", candidate: maybeClaimed ? null : sheet.order,
+    isStillWanted: () => machtileStationCmd.sheet === sheet && sheet.hmcClaim === claim
+      && (maybeClaimed || claim.claimed || (poolState !== "" && machtileWrongOrderPoolState(claim.sourceKey, sheet.code) === poolState)),
+  }, (lock) => machtileHmcClaimThenStartSend(sheet, lock));
+}
+// 今日機台數：不合格就在卡片上提示，不送
+function machtileHmcClaimQtyOk(sheet) {
   const ds = sheet.dailyStart;
-  if (ds?.state === "ask") {
-    const raw = document.querySelector("#machtileStationCmdSheet [data-station-cmd-daily-qty]")?.value ?? ds.value;
-    const check = machtileStationCmdCore.dailyStartQtyCheck(raw);
-    Object.assign(ds, { value: raw, error: check.ok ? "" : check.text });
-    if (!check.ok) { machtileStationCmdRenderSheet(); return; }
-  }
+  if (ds?.state !== "ask") return true;
+  const raw = document.querySelector("#machtileStationCmdSheet [data-station-cmd-daily-qty]")?.value ?? ds.value;
+  const check = machtileStationCmdCore.dailyStartQtyCheck(raw);
+  Object.assign(ds, { value: raw, error: check.ok ? "" : check.text });
+  if (!check.ok) machtileStationCmdRenderSheet();
+  return check.ok;
+}
+async function machtileHmcClaimThenStartSend(sheet, lock) {
+  const claim = sheet.hmcClaim, ds = sheet.dailyStart;
+  if (lock && !machtileHmcClaimQtyOk(sheet)) return;   // 等待中可能改過數字
   const mine = () => machtileStationCmd.sheet === sheet;
   const fail = (text, canRetry = true) => {
     Object.assign(claim, { running: false, waiting: false });
@@ -23249,6 +23488,7 @@ async function machtileHmcClaimThenStart(sheet) {
     }
     // 接到了：等畫面讀到這張單、等工廠確認接單，再開工。這段可以先關掉，單會留在「已掛上」清單等他按開工
     claim.waiting = true;
+    lock?.pause();
     sheet.hmcProgress = machtileHmcText("claim_waiting");
     if (mine()) machtileStationCmdRenderSheet();
     const deadline = Date.now() + MACHTILE_PENDING_CLAIM_MAX_MS + 10000;
@@ -23272,6 +23512,7 @@ async function machtileHmcClaimThenStart(sheet) {
     }
     claim.waiting = false;
     if (!mine()) { claim.running = false; return; }   // 卡片已關：不可以在背後自己開工
+    if (lock && !lock.resume()) { fail(machtileHmcText("claimed_not_started")); return; }   // 卡片還在但登入失效／換人：不開工，也不可停在「送出中」關不掉
     if (!order) { fail(machtileHmcText("claimed_not_started")); return; }
     sheet.order = order;
     sheet.fields = { orderNo: order.id, step: order.stationStep, manufactureIiId: order.manufactureIiId || null, partNo: sheet.fields.partNo };
@@ -23288,7 +23529,8 @@ async function machtileHmcClaimThenStart(sheet) {
     machtileStationCmdRenderSheet();
     // 已報數讀不到＝不知道要不要補報：停在卡片上給他看到提醒再按一次，不自己往下送
     if (sheet.dailyStart && sheet.dailyStart.reportedVerified !== true) return;
-    machtileStationCmdConfirm();
+    const sent = machtileStationCmdConfirm(lock);
+    if (lock) await sent;   // 同一把鎖持有到開工送完
   } catch (error) {
     console.warn("hmc claim then start failed", error);
     if (!claim.claimed) claim.uncertain = true;
