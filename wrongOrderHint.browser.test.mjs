@@ -7,10 +7,11 @@ import path from "node:path";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json" };
-const gitShow = name => execFileSync("git", ["show", `5926b30:${name}`], { cwd: root, maxBuffer: 4 * 1024 * 1024 });
+const gitShow = name => execFileSync("git", ["show", `7cdcc7c0f660dbb533b1f4ea5173a256b69b6a88:${name}`], { cwd: root, maxBuffer: 4 * 1024 * 1024 });
 const baseline = new Map([
-  ["index.html", Buffer.from(gitShow("index.html").toString().replaceAll("20261222-app-d106-r1", "20261224-app-d107-r1"))],
+  ["index.html", gitShow("index.html")],
   ["app.js", gitShow("app.js")],
+  ["version.json", gitShow("version.json")],   // 舊頁面要配舊版本檔，否則會跳「有新版」橫幅，不是功能差異
 ]);
 const server = createServer(async (req, res) => {
   let pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
@@ -105,13 +106,15 @@ async function strictFixture() {
   return { api, context, page, errors };
 }
 
+// 只把網址上的發版字串（?v=20261227-app-xxx）換成同一個記號；有沒有帶 ?v=、檔名、順序、其他參數照原樣逐筆比
+const sameVersion = (url) => url.replace(/([?&]v=)\d{8}-app-[\w-]+(?=&|$)/g, "$1<version>");
 async function flagOffSnapshot(prefix) {
   const context = await browser.newContext({ serviceWorkers: "block" }), requests = [];
   await context.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.origin === base) {
       if (u.pathname.endsWith("/version.json")) u.searchParams.set("ts", "<cache-buster>");
-      requests.push(`${route.request().method()} ${u.pathname.replace(/^\/(?:baseline|current)/, "")}${u.search}`);
+      requests.push(`${route.request().method()} ${u.pathname.replace(/^\/(?:baseline|current)/, "")}${sameVersion(u.search)}`);
       if (u.pathname.endsWith("/config.js")) return route.fulfill({ status: 200, contentType: "text/javascript", body: config(false, false) });
       return route.continue();
     }
@@ -126,7 +129,7 @@ async function flagOffSnapshot(prefix) {
   }).sort()]));
   const coreLoaded = await page.evaluate(() => typeof globalThis.MachTileWrongOrderHintCore !== "undefined");
   await context.close();
-  return { requests, dom, coreLoaded };
+  return { requests, dom: dom.map(([tag, id, name, attrs]) => [tag, id, name, attrs.map((a) => (/^(?:href|src)=/.test(a) ? sameVersion(a) : a))]), coreLoaded };
 }
 
 let passed = 0;
@@ -196,8 +199,8 @@ try {
 
   const [currentOff, baselineOff] = await Promise.all([flagOffSnapshot("current"), flagOffSnapshot("baseline")]);
   assert.equal(currentOff.coreLoaded, false, "旗標關不得載入 wrongOrderHintCore script");
-  assert.deepEqual(currentOff.requests, baselineOff.requests, "旗標關請求清單須與 5926b30 相同");
-  assert.deepEqual(currentOff.dom, baselineOff.dom, "旗標關 body DOM 須與 5926b30 相同");
+  assert.deepEqual(currentOff.requests, baselineOff.requests, "旗標關請求清單須與本工作分支改版前 HEAD 相同");
+  assert.deepEqual(currentOff.dom, baselineOff.dom, "旗標關 body DOM 須與本工作分支改版前 HEAD 相同");
   passed += 3;
-  console.log(`wrongOrderHint.browser: ${passed}/17 PASS; real-load eligibility=2; queue writes=1; revoked eligibility queue writes=0; failed eligibility read queue writes=0; chosen process verified; start/report RPC=0; flag-off baseline=5926b30`);
+  console.log(`wrongOrderHint.browser: ${passed}/17 PASS; real-load eligibility=2; queue writes=1; revoked eligibility queue writes=0; failed eligibility read queue writes=0; chosen process verified; start/report RPC=0; flag-off baseline=7cdcc7c`);
 } finally { await browser.close(); server.close(); }
