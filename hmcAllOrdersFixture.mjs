@@ -220,7 +220,7 @@ export async function open(be, { cfg = {}, flag = ["B01", "B02"], dailyStartFlag
   const openB12 = liveConfig ? "" : `for(const k of ["stationCommandMachines","finishCloseMachines","shortCompletionMachines","closeShortGuardMachines","standardFinishFlowMachines","pausedResumeMachines","stickyCardPickMachines","stationReportMachines"])window.MACHTILE_CONFIG[k]=[...new Set([...window.MACHTILE_CONFIG[k],"B01","B02"])];`;
   await context.route("**/*", (route) => {
     const u = new URL(route.request().url());
-    if (u.origin === FAKE) return be.handle(route);
+    if (u.origin === new URL(over.supabaseUrl).origin) return be.handle(route);   // 情境可換假網址（登入流程會檢查網址格式），一樣全部進假後端
     const name = u.pathname === "/" || u.pathname.startsWith("/m/") ? "index.html" : u.pathname.replace(/^\/(m\/)?/, ""), f = path.resolve(appDir, name);
     if (u.origin !== ORIGIN || !f.startsWith(appDir)) { if (!/fonts\.|cdn\./.test(u.hostname)) problems.push(`外連 ${u.origin}`); return route.abort(); }
     if (!fs.existsSync(f)) return route.fulfill({ status: 404, body: "" });
