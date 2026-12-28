@@ -560,6 +560,19 @@ console.log("\n== 開工被擋：卡片提示（2026-11-13 A03 STATION_NOT_SET�
 eq("pendingRecord 保留完工畫面代號", c.pendingRecord({ ...rec, commandType: "close", finishCloseReportCommandUuid: UUID, finishCloseSheetToken: "abc-3" }).finishCloseSheetToken, "abc-3");
 eq("pendingRecord 沒有代號 → null（不自動關）", c.pendingRecord(rec).finishCloseSheetToken, null);
 
+// L-170：B03–B07 卡片底部要用的「這台機台今天第一次開工」
+{
+  const now = new Date("2026-12-28T10:00:00+08:00");
+  const r = (machine_code, at, extra = {}) => ({ machine_code, command_type: "start", status: "applied", applied_at: at, operator_app_user_id: "u1", ...extra });
+  const first = (rows, over = {}) => { const v = c.firstStartToday(rows, { machineCode: "b03", now, ...over }); return v && [v.hm, v.operatorId]; };
+  eq("今天第一次：不靠排序、不看哪一張單", first([r("B03", "2026-12-28T05:00:00Z", { operator_app_user_id: "u2" }), r("B03", "2026-12-28T00:36:55Z")]), ["08:36", "u1"]);
+  eq("昨天／明天（台灣日期）的不算", first([r("B03", "2026-12-27T15:59:59Z"), r("B03", "2026-12-28T16:00:00Z")]), null);
+  eq("台灣 00:00 起算今天", first([r("B03", "2026-12-27T16:00:00Z")]), ["00:00", "u1"]);
+  eq("別台、停工、沒套用、沒有套用時間都不算", first([r("B04", "2026-12-28T00:00:00Z"), r("B03", "2026-12-28T00:00:00Z", { command_type: "stop" }), r("B03", "2026-12-28T00:00:00Z", { status: "rejected" }), r("B03", null)]), null);
+  eq("沒有人員代號 → 空字串", first([r("B03", "2026-12-28T00:36:55Z", { operator_app_user_id: null })]), ["08:36", ""]);
+  eq("資料不是陣列 → null", first(null), null);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
 

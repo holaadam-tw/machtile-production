@@ -932,6 +932,18 @@
     return startAppliedToday(commandRows, { machineCode, orderNo, step, now })
       || dailyStartRecordedToday(reportRows, processId);
   }
+  // B03–B07 卡片底部：這台機台今天（台灣日期）第一次開工；以機台為單位，不看是哪一張單
+  function firstStartToday(rows, { machineCode, now = new Date() } = {}) {
+    const machine = normCode(machineCode), today = taiwanParts(now)?.day;
+    if (!machine || !today || !Array.isArray(rows)) return null;
+    return rows.reduce((first, row) => {
+      if (String(row?.command_type || "").toLowerCase() !== "start" || normCode(row?.machine_code) !== machine) return first;
+      const appliedAt = overtimeAppliedAt(row), tw = taiwanParts(appliedAt);
+      if (!appliedAt || tw?.day !== today) return first;
+      const at = Date.parse(appliedAt);
+      return !first || at < first.at ? { at, hm: tw.hm, operatorId: text(row.operator_app_user_id) } : first;
+    }, null);
+  }
   function startAppliedInWindow(rows, { machineCode, orderNo, step, now = new Date(), afterMinutes = null } = {}) {
     const machine = normCode(machineCode), order = text(orderNo), today = taiwanParts(now)?.day;
     if (!machine || !order || !today || !Array.isArray(rows)) return false;
@@ -1023,7 +1035,7 @@
     statusView, pauseAware, closePreviousStepOpenConfirmation, pollDelay, lockReleased, ageForHint, pendingRecord, restorePending, unconfirmedNotSent, releasedNote, UNCONFIRMED_MIN_MS,
     DAILY_START_EMPTY_TEXT, DAILY_START_INVALID_TEXT, DAILY_START_FAILED_TEXT, DAILY_START_FIELD_LABEL,
     dailyStartQtyCheck, startQtyGap, startBackfillDelta, startBackfillPayload, startBackfillReportUuid, timeMinutes, overtimePromptDue, overtimeNote, overtimeAppliedAt, overtimeStartSegments, OVERTIME_START_MINUTES, OVERTIME_END_TYPES, dailyStartRecordedToday, askDailyStart, pendingDailyStart, delayedDailyStartAction,
-    DAILY_START_QUEUED_TEXT, DAILY_START_EXISTS_TEXT, dailyStartBlockedText, startAppliedToday, startAppliedInWindow, startButtonState, startedToday,
+    DAILY_START_QUEUED_TEXT, DAILY_START_EXISTS_TEXT, dailyStartBlockedText, startAppliedToday, firstStartToday, startAppliedInWindow, startButtonState, startedToday,
     DAILY_START_UNCONFIRMED_TEXT, DAILY_START_ABSENT_TEXT, DAILY_START_ALREADY_TEXT, DAILY_START_RETRY_TEXT, DAILY_START_UNREADABLE_TEXT, taiwanDay, dailyStartReportUuid,
     START_REJECT_STATION_NOT_SET_TEXT, startRejectRecord, startRejectNotice,
   };

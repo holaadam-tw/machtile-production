@@ -1371,6 +1371,7 @@ const state = {
   inspectionStatus: { loadState: "idle", latestByTuple: new Map() },
   overtimeStartSegments: new Map(),
   dailyStationStartRows: [],
+  dailyStationStartDay: "",   // 上面那份最近一次讀成功的台灣日期；讀失敗＝清空（不知道今天有沒有開工）
   localStationStartRows: [],
 };
 
@@ -13050,11 +13051,13 @@ async function machtileRefreshStickyStationStarts(now = new Date()) {
   const day = machtileFactoryDateIso(now.toISOString());
   const start = new Date(`${day}T00:00:00+08:00`).toISOString();
   try {
-    const rows = await supabaseFetch(`station_commands?select=machine_code,command_type,status,expected_order_no,expected_index_sn,applied_at&command_type=in.(start)&status=eq.applied&applied_at=gte.${encodeURIComponent(start)}&order=applied_at.asc`);
+    const rows = await supabaseFetch(`station_commands?select=machine_code,command_type,status,expected_order_no,expected_index_sn,applied_at${machtileHmcDailyStartConfigured() ? ",operator_app_user_id" : ""}&command_type=in.(start)&status=eq.applied&applied_at=gte.${encodeURIComponent(start)}&order=applied_at.asc`);
     if (!Array.isArray(rows)) throw new Error("station_commands start response invalid");
     const priorNonStarts = (Array.isArray(state.dailyStationStartRows) ? state.dailyStationStartRows : []).filter((row) => row?.command_type !== "start");
     state.dailyStationStartRows = [...priorNonStarts, ...rows];
+    state.dailyStationStartDay = day;
   } catch (error) {
+    state.dailyStationStartDay = "";
     console.warn("sticky start refresh unavailable; keeping previous rows", error);
   }
 }
@@ -23754,11 +23757,34 @@ function machtileHmcSingleFlowMarkup(order, options) {
   return order && machtileHmcOrderState(order) === "unknown"
     ? markup.replace(/(aria-current="step"[^>]*>(?:(?!<\/li>)[\s\S])*?<span class="process-flow-status"><i[^>]*><\/i>)[^<]*(?=<\/span>)/, (all, head) => `${head}${escapeHtml(machtileHmcText("machine_unknown"))}`) : markup;
 }
-// 卡片最底下那一句。只有一張時，APP 今天有開工／完工紀錄就照原本寫，沒有才改寫這張的狀態（不可寫「今日尚未開工」）
+// 卡片最底下那一句。只有一張時，APP 今天有開工／完工紀錄就照原本寫，沒有才改寫這張的狀態；今天有沒有開工由 machtileHmcDailyStartLabel 接在前面
 function machtileHmcFooterStatus(order, machine, count) {
+  const daily = machtileHmcDailyStartLabel(machine);
+  const current = machtileHmcFooterCurrent(order, machine, count, Boolean(daily));
+  if (!daily) return current;
+  return `<span class="card-today-status hmcall-daily-status is-${daily.tone}" data-hmcall-daily-start="${daily.tone}"><span>${escapeHtml(machtileDisplayText(daily.text))}｜</span>${current}</span>`;
+}
+// B03–B07「今日已開工 08:36・姓名／今日尚未開工」（L-170）。null＝不是這種機台、或現在說不準 → 底部照原本。
+// 以機台為單位取今天第一次；伺服器的列優先（本機剛按的只有這台平板的時鐘、也不知道雲端記誰，所以只顯示時間）。
+function machtileHmcDailyStartLabel(machine) {
+  const core = machtileStationCmdCore, code = String(machine?.code || machine?.name || "").trim().toUpperCase();
+  if (typeof core?.firstStartToday !== "function" || !machtileHmcNoPalletOrders(code) || !machtileHmcDailyStartEnabled(code)) return null;
+  const now = new Date(), loaded = state.dailyStationStartDay === machtileFactoryDateIso(now);
+  const first = core.firstStartToday(state.dailyStationStartRows, { machineCode: code, now })
+    || (loaded ? core.firstStartToday(state.localStationStartRows, { machineCode: code, now }) : null);
+  if (first) {
+    const name = first.operatorId ? String(machtileCardState.userNames.get(first.operatorId) || "").trim() : "";
+    return { tone: "started", text: `今日已開工 ${first.hm}${name ? `・${name}` : ""}` };
+  }
+  const orders = machtileHmcAllOrderCandidates(code);
+  // 沒讀到今天的指令、沒掛單、或 APP 另有今日開工紀錄（dailyStart）→ 不說「尚未開工」
+  if (!loaded || !orders.length || orders.some((order) => machtilePickStartedToday(code, order))) return null;
+  return { tone: "none", text: "今日尚未開工" };
+}
+function machtileHmcFooterCurrent(order, machine, count, dailyShown) {
   const original = machtileCardFooterStatus(order, machine);
   const blindStarted = original.includes('data-today-status="started"') && machtileHmcOrderState(order) === "unknown";   // 今天開過工，但看不到現在還在不在做
-  if (!count || (count === 1 && !original.includes('data-today-status="none"') && !blindStarted)) return original;
+  if (!count || (count === 1 && !original.includes('data-today-status="none"') && !blindStarted && !(dailyShown && original.includes('data-today-status="started"')))) return original;
   const code = machine.code || machine.name;
   return `<span class="card-today-status is-${machtileHmcOrderStateCounts(code).running ? "started" : "none"}" data-hmcall-state-summary>${escapeHtml(machtileHmcStateSummary(code))}</span>`;
 }
@@ -30497,9 +30523,16 @@ async function machtileLoadOvertimeStartSegments(now = new Date()) {
   const day = machtileFactoryDateIso(now.toISOString());
   const start = new Date(`${day}T00:00:00+08:00`).toISOString();
   const types = (overtimeEnabled || dailyStartEnabled) ? "start,stop,stop_report,report,close" : "start"; // L3 #152：開工鈕要看得到停工（別台平板／重新整理後）
-  const rows = await supabaseFetch(`station_commands?select=machine_code,command_type,status,expected_order_no,expected_index_sn,applied_at&command_type=in.(${types})&status=eq.applied&applied_at=gte.${encodeURIComponent(start)}&order=applied_at.asc`);
+  let rows;
+  try {
+    rows = await supabaseFetch(`station_commands?select=machine_code,command_type,status,expected_order_no,expected_index_sn,applied_at${machtileHmcDailyStartConfigured() ? ",operator_app_user_id" : ""}&command_type=in.(${types})&status=eq.applied&applied_at=gte.${encodeURIComponent(start)}&order=applied_at.asc`);
+  } catch (error) {
+    state.dailyStationStartDay = "";
+    throw error;
+  }
   if (dailyStartEnabled) {
     state.dailyStationStartRows = rows;
+    state.dailyStationStartDay = Array.isArray(rows) ? day : "";
     const serverKeys = new Set(rows.map((row) => `${String(row.machine_code || "").toUpperCase()}|${row.command_type}|${row.expected_order_no}|${Number(row.expected_index_sn)}`));
     state.localStationStartRows = state.localStationStartRows.filter((row) => !serverKeys.has(`${String(row.machine_code || "").toUpperCase()}|${row.command_type}|${row.expected_order_no}|${Number(row.expected_index_sn)}`));
   }
