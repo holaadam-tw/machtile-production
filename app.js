@@ -33462,7 +33462,7 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
     ${simple ? "" : previewWaitHtml}
     ${recoveryHtml}
     <button type="button" class="secondary-action station-report-action" data-station-report-preview="${escapeHtml(code)}"${!formAllowed || previewWaiting || flow.phase === "preview-timeout" ? " disabled" : ""}>${escapeHtml(machtileTranslate(machtileHmcNoPalletOrders(code) ? "station_report_preview_button_app" : "station_report_preview_button"))}</button>
-    ${resultHtml}
+    ${resultHtml}${machtileZeroFinishPreviewHtml(code, order, flow, context)}
   </section>`;
 }
 
@@ -33543,6 +33543,46 @@ const machtileStationReportFinalEntering = new Set();
 
 function machtileStationReportPreviewLockKey(code) {
   return String(code ?? "").trim().toUpperCase();
+}
+
+// ---- L-181：完工、這次新增 0 件時的預覽（唯讀；owner 2026-12-29）----
+function machtileZeroFinishSignature(flow, order) {
+  const single = flow.singleReport || {};
+  return JSON.stringify([order?.id, order?.processId, single.previewReported, single.previewFailReported ?? null, single.overlayTotal,
+    single.shortCompletion || null, (single.operators || []).slice().sort(), single.reportNote || ""]);
+}
+function machtileZeroFinishShowPreview(code, order, flow, counterResult, signature) {
+  const planned = Number(order?.total || order?.quantity || 0);
+  const good = Number(flow.singleReport.previewReported);
+  flow.zeroPreview = { signature, good, fail: flow.singleReport.previewFailReported ?? null,
+    gap: planned > 0 && Number.isFinite(good) ? Math.max(0, planned - good - machtileFinishOtherMachinesDone(order)) : 0,
+    shortCompletion: flow.singleReport.shortCompletion || null, operators: flow.singleReport.operators || [] };
+  flow.phase = "zero-preview"; flow.error = ""; flow.result = null; flow.preview = null; flow.args = null;
+  machtileClearReportSubmitError();
+  machtileRenderStationReportSurfaces();
+  [...document.querySelectorAll("[data-zero-finish-preview]")].find((el) => el.offsetParent)?.scrollIntoView({ block: "center" });
+}
+function machtileZeroFinishPreviewHtml(code, order, flow, context) {
+  const view = flow.phase === "zero-preview" ? flow.zeroPreview : null;
+  if (!view) return "";
+  const t = (key, params) => escapeHtml(machtileTranslate(key, params));
+  const names = view.operators.map((id) => machtileBatchState.users.find((user) => String(user.id) === String(id))?.name || id).join("、");
+  const reasonKey = { MATERIAL_SHORT: "short_completion_material", SCRAP: "short_completion_scrap", OTHER: "short_completion_other" }[view.shortCompletion?.reason_code];
+  const reason = reasonKey ? `${machtileTranslate(reasonKey)}${view.shortCompletion.note ? `（${view.shortCompletion.note}）` : ""}` : "";
+  return `<div data-zero-finish-preview="${escapeHtml(code)}"><div class="station-report-result is-warning" role="status"><strong>${t("zero_finish_preview_title")}</strong><p>${t("zero_finish_preview_body")}</p></div>
+    <div class="station-report-confirm-card" role="group" aria-label="${t("station_report_confirmation_info")}">
+      <strong>${escapeHtml(machtileBatchMachineLabel(code))}・${escapeHtml(names)}</strong>
+      <div>${escapeHtml(order?.id || "")}<br>${escapeHtml(order?.partNo || context?.expectedPartNo || "")} ${escapeHtml(order?.partName || "")}</div>
+      <div>${t("station_report_step", { step: context?.expectedIndexSn || "?", process: order?.process || "" })}</div>
+      <div>${t("zero_finish_preview_total", { good: view.good, fail: view.fail ?? "—" })}</div>
+      ${view.gap > 0 ? `<div>${t("zero_finish_preview_gap", { quantity: view.gap })}${reason ? `<br>${t("zero_finish_preview_reason", { reason })}` : ""}</div>` : ""}</div>
+    <div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-zero-finish-confirm="${escapeHtml(code)}"><span>${t("zero_finish_hold_confirm")}</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${t("zero_finish_back")}</button></div></div>`;
+}
+function machtileZeroFinishConfirm(code) {
+  const flow = machtileStationReportState(machtileBatchRow(code));
+  if (flow.phase !== "zero-preview" || !flow.zeroPreview) return;
+  const signature = flow.zeroPreview.signature;
+  void machtileStationReportSubmitPreview(code, { zeroConfirmed: signature });
 }
 
 async function machtileStationReportSubmitPreview(code, options = {}) {
@@ -33647,7 +33687,14 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
       // 已報已等於總完成數：不捏造 1 件給智慧報工（其合約要求合計至少 1）。
       // 仍建立 completed_qty=0 的正式 finish 紀錄，再沿用既有 close command 收尾。
       if (reportType === "finish" && Number(row.good) === 0 && Number(row.bad) === 0) {
-        if (!backgroundStillOwns()) return;
+        if (!backgroundStillOwns() || options.background) return;
+        // L-181：這次新增 0 件的完工也要先預覽。這裡不寫任何東西；長按確認、而且內容沒變，才往下送。
+        const zeroSignature = machtileZeroFinishSignature(flow, order);
+        if (options.zeroConfirmed !== zeroSignature) {
+          machtileZeroFinishShowPreview(code, order, flow, counterResult, zeroSignature);
+          return;
+        }
+        flow.zeroPreview = null;
         const zeroCommandUuid = crypto.randomUUID();
         flow.phase = "submitting-report";
         flow.error = "";
@@ -35450,7 +35497,7 @@ function machtileCancelStationReportHold() {
   machtileStationReportHoldButton = null;
 }
 document.addEventListener("pointerdown", (event) => {
-  const button = event.target.closest?.("[data-station-report-confirm],[data-station-report-preview-ack]");
+  const button = event.target.closest?.("[data-station-report-confirm],[data-station-report-preview-ack],[data-zero-finish-confirm]");
   if (!button || button.disabled) return;
   machtileCancelStationReportHold();
   machtileStationReportHoldButton = button;
@@ -35458,7 +35505,8 @@ document.addEventListener("pointerdown", (event) => {
   machtileStationReportHoldTimer = setTimeout(() => {
     machtileStationReportHoldTimer = null;
     if (!button.isConnected || button.disabled) return;
-    if (button.dataset.stationReportConfirm) machtileStationReportSubmitFinal(button.dataset.stationReportConfirm, button.closest("[data-batch-root]") ? { batch: true } : {});
+    if (button.dataset.zeroFinishConfirm) machtileZeroFinishConfirm(button.dataset.zeroFinishConfirm);
+    else if (button.dataset.stationReportConfirm) machtileStationReportSubmitFinal(button.dataset.stationReportConfirm, button.closest("[data-batch-root]") ? { batch: true } : {});
     else machtileStationReportRetryPreviewAck(button.dataset.stationReportPreviewAck);
   }, MACHTILE_STATION_REPORT_HOLD_MS);
 });
@@ -35468,7 +35516,7 @@ for (const eventName of ["pointerup", "pointercancel"]) {
 window.addEventListener("blur", machtileCancelStationReportHold);
 document.addEventListener("keydown", (event) => {
   if (event.repeat || !["Enter", " "].includes(event.key)) return;
-  const button = event.target.closest?.("[data-station-report-confirm],[data-station-report-preview-ack]");
+  const button = event.target.closest?.("[data-station-report-confirm],[data-station-report-preview-ack],[data-zero-finish-confirm]");
   if (!button || button.disabled) return;
   event.preventDefault();
   machtileCancelStationReportHold();
@@ -35477,7 +35525,8 @@ document.addEventListener("keydown", (event) => {
   machtileStationReportHoldTimer = setTimeout(() => {
     machtileStationReportHoldTimer = null;
     if (!button.isConnected || button.disabled) return;
-    if (button.dataset.stationReportConfirm) machtileStationReportSubmitFinal(button.dataset.stationReportConfirm, button.closest("[data-batch-root]") ? { batch: true } : {});
+    if (button.dataset.zeroFinishConfirm) machtileZeroFinishConfirm(button.dataset.zeroFinishConfirm);
+    else if (button.dataset.stationReportConfirm) machtileStationReportSubmitFinal(button.dataset.stationReportConfirm, button.closest("[data-batch-root]") ? { batch: true } : {});
     else machtileStationReportRetryPreviewAck(button.dataset.stationReportPreviewAck);
   }, MACHTILE_STATION_REPORT_HOLD_MS);
 });
