@@ -9684,7 +9684,9 @@ function machtileFailReasonOptionsHtml(reasons, selected, placeholder, machineCo
 
 // 有工廠同步的清單就用那台的；還沒讀到才用內建六個
 function machtileReportFailReasons(machineCode = "") {
-  const synced = machtileBatchState.stationReportSettings?.failReasonCodesByMachine?.[String(machineCode || "").toUpperCase()];
+  const code = String(machineCode || "").toUpperCase();
+  const shared = machtileBatchState.stationReportSettings?.failReasonCodesByMachine?.[code];
+  const synced = shared?.length ? shared : machtileStopFailReasons.get(code);
   return Array.from(synced?.length ? synced : machtileStationReportCore()?.FAIL_REASON_DEFAULTS || []);
 }
 
@@ -17129,6 +17131,19 @@ function machtileTakeoverStopQuantityError(viewState, validation) {
   if (validation.errors.fail_qty === "total_less_than_done") return machtileTranslate("takeover_stop_fail_total_less_than_done", { done: viewState.totals.failDone });
   return "";
 }
+// 停工表單可能在還沒開過報工頁時就打開：自己讀這台的原因清單（不動報工頁共用的設定）。讀不到＝用內建六個，不擋停工。
+const machtileStopFailReasons = new Map();
+async function machtileTakeoverLoadFailReasons(holder, code) {
+  if (holder._failReasonsFor === code || !machtileStationReportEnabled() || state.source !== "supabase") return;
+  holder._failReasonsFor = code;
+  try {
+    const row = await machtileStationReportCreateClient().getGuardConfig(code);
+    if (!machtileStationReportCore().isGuardConfig(row, code)) return;
+    machtileStopFailReasons.set(code, row.fail_reason_codes);
+  } catch { return; }
+  const select = holder.isConnected ? holder.querySelector("[data-takeover-fail-reason]") : null;
+  if (select) select.innerHTML = machtileFailReasonOptionsHtml(machtileReportFailReasons(code), holder._state?.form?.fail_reason_code, machtileTranslate("report_fail_reason_placeholder"), code);
+}
 function machtileTakeoverStopRender(holder, viewState) {
   const validation = machtileTakeoverStopValidation(viewState);
   const dupConfirm = Array.isArray(viewState.confirmAcks) && viewState.confirmAcks.length > 0;
@@ -17153,6 +17168,7 @@ function machtileTakeoverStopRender(holder, viewState) {
     <footer class="station-cmd-actions">${dupConfirm
       ? `<button type="button" class="station-cmd-confirm is-stop" data-takeover-dup-confirm ${validation.ok && !viewState.sending && viewState.order.simulationId ? "" : "disabled"}>${escapeHtml(machtileTranslate(duplicateOnly ? "takeover_stop_dup_confirm" : "takeover_stop_ack_confirm"))}</button><button type="button" class="station-cmd-secondary" data-takeover-dup-edit ${viewState.sending ? "disabled" : ""}>${escapeHtml(machtileTranslate(duplicateOnly ? "takeover_stop_dup_edit" : "takeover_stop_ack_edit"))}</button>`
       : `<button type="button" class="station-cmd-confirm is-stop" data-takeover-stop-confirm aria-disabled="${validation.ok && !viewState.sending && viewState.order.simulationId ? "false" : "true"}">${escapeHtml(machtileTranslate(stopPause ? "takeover_confirm_stop_pause" : "takeover_confirm_stop"))}</button>`}${!viewState.order.simulationId || viewState.offerLegacyStop ? `<button type="button" class="station-cmd-secondary" data-takeover-legacy-stop>${escapeHtml(machtileTranslate(stopPause ? "takeover_use_plain_pause" : "takeover_use_plain_stop"))}</button>` : ""}<button type="button" class="station-cmd-secondary" data-takeover-close>${escapeHtml(machtileTranslate("cancel"))}</button></footer></section>`;
+  void machtileTakeoverLoadFailReasons(holder, stopCode);
 }
 function machtileTakeoverShowMissing(holder) {
   const validation = machtileTakeoverStopValidation(holder._state);

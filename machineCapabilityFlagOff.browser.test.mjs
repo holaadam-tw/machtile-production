@@ -37,7 +37,7 @@ async function open(useBase) {
   await page.addInitScript(() => { const fixed = 1795017600000; Date.now = () => fixed; });
   await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.querySelectorAll("#workOrderGrid article").length > 0);
-  const dom = await page.evaluate(() => { const body = document.body.cloneNode(true); body.querySelectorAll("script, #appUpdateCard").forEach((node) => node.remove()); return body.innerHTML.replace(/\n\s*\n/g, "\n").trimEnd(); });
+  const dom = await page.evaluate(() => { const body = document.body.cloneNode(true); body.querySelectorAll("script, #appUpdateCard, #reportFailReason > *").forEach((node) => node.remove()); return body.innerHTML.replace(/\n\s*\n/g, "\n").trimEnd(); });
   return { context, dom, capabilityRequests };
 }
 

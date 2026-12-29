@@ -301,6 +301,7 @@ t("j2 名單加了 B03–B07：B01／B02、A01 仍跟 main 逐字相同；B 機�
 });
 t("r 停工有不良：原因分已加工／未加工；選「其他」沒寫原因不送，寫了才送", async () => {
   const be = backend(); be.reasons = ["尺寸不良", "外觀", "刀具崩", "試刀", "材料不良", "前一站做壞", "漏油", "異音", "其他"]; const { page } = await start(be); await openStop(page, W(302)); await fillStop(page, { total: 25, bad: 1 });
+  await page.waitForFunction(() => /前一站做壞/.test(document.querySelector("[data-takeover-fail-reason]")?.innerHTML || ""), null, { timeout: 5000 });
   const f = form(page), groups = await f.locator("[data-takeover-fail-reason]").evaluate((s) => [...s.children].map((c) => c.tagName === "OPTGROUP" ? [...c.children].map((o) => o.value) : c.value));
   assert.deepEqual(groups, ["", ["尺寸不良", "外觀", "刀具崩", "試刀"], ["材料不良", "前一站做壞"], "其他"]);
   assert.equal(await f.locator("[data-takeover-other-note]").isVisible(), false); await f.locator("[data-takeover-fail-reason]").selectOption("其他"); assert.equal(await f.locator("[data-takeover-other-note]").isVisible(), true);
