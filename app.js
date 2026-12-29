@@ -33356,7 +33356,7 @@ function machtileZeroFinishShowPreview(code, order, flow, counterResult, signatu
   flow.phase = "zero-preview"; flow.error = ""; flow.result = null; flow.preview = null; flow.args = null;
   machtileClearReportSubmitError();
   machtileRenderStationReportSurfaces();
-  document.querySelector("[data-zero-finish-preview]")?.scrollIntoView({ block: "center" });
+  [...document.querySelectorAll("[data-zero-finish-preview]")].find((el) => el.offsetParent)?.scrollIntoView({ block: "center" });
 }
 function machtileZeroFinishPreviewHtml(code, order, flow, context) {
   const view = flow.phase === "zero-preview" ? flow.zeroPreview : null;
