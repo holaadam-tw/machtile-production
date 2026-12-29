@@ -275,7 +275,8 @@ t("n 停工送出時斷線：雲端有收到就接上結果、沒收到就不會
     assert.deepEqual([be.of(W(301)).status, be.of(W(301)).reported], ["running", 10]);
   }
 });
-const clean = (html) => html.replace(/\s+/g, " ");
+// L-183 起不良原因選單改成分組、多一行「其他要寫原因」：這兩處不比（defectReasons 測試另外驗），其餘照樣逐字比
+const clean = (html) => html.replace(/(<select data-takeover-fail-reason="">)[\s\S]*?(<\/select>)/g, "$1$2").replace(/<span data-takeover-other-note[\s\S]*?<\/span>/g, "").replace(/\s+/g, " ");
 const pages = async (options) => {
   const be = backend({ at: "2026-12-17T16:50:00+08:00" }); be.stopNote(W(302)); const { page } = await start(be, options); const out = {};
   for (const code of ["A01", ...ALL_HMC]) out[`卡片 ${code}`] = clean(await cardOf(page, code).evaluate((e) => e.outerHTML));
@@ -297,6 +298,15 @@ t("j2 名單加了 B03–B07：B01／B02、A01 仍跟 main 逐字相同；B 機�
   const before = await pages({ cfg: { takeoverMachines: A }, base: BASE, patch: null }), now = await pages({});
   for (const key of Object.keys(before).filter((x) => /A01|B01|B02/.test(x))) assert.equal(now[key] === before[key], true, `${key} 要跟 main 一樣`);
   assert.match(now["開工 B06"], /別台停工、可以接手的單/); assert.match(now["停工 B03"], /takeover-panel/);
+});
+t("r 停工有不良：原因分已加工／未加工；選「其他」沒寫原因不送，寫了才送", async () => {
+  const be = backend(); be.reasons = ["尺寸不良", "外觀", "刀具崩", "試刀", "材料不良", "前一站做壞", "漏油", "異音", "其他"]; const { page } = await start(be); await openStop(page, W(302)); await fillStop(page, { total: 25, bad: 1 });
+  const f = form(page), groups = await f.locator("[data-takeover-fail-reason]").evaluate((s) => [...s.children].map((c) => c.tagName === "OPTGROUP" ? [...c.children].map((o) => o.value) : c.value));
+  assert.deepEqual(groups, ["", ["尺寸不良", "外觀", "刀具崩", "試刀"], ["材料不良", "前一站做壞"], "其他"]);
+  assert.equal(await f.locator("[data-takeover-other-note]").isVisible(), false); await f.locator("[data-takeover-fail-reason]").selectOption("其他"); assert.equal(await f.locator("[data-takeover-other-note]").isVisible(), true);
+  const button = f.locator("[data-takeover-stop-confirm]"); if (await button.isEnabled()) await button.click(); await page.waitForTimeout(700); assert.equal(be.stops.length, 0, "沒寫原因不送");
+  await f.locator("[data-takeover-note]").fill("夾具壓傷"); await send(page); await until(() => be.stops.length === 1, "寫了就送");
+  assert.deepEqual([be.stops[0].p_good_qty, be.stops[0].p_fail_qty, be.stops[0].p_fail_reason_code, be.stops[0].p_stop_note], [4, 1, "其他", "夾具壓傷"]);
 });
 t("o 停工表單開著時別台平板剛報過這張：不送、換成新的已報數請人重看；再按才送，新增件數照新的算", async () => {
   const be = backend(); const { page } = await start(be); await openStop(page, W(302)); await fillStop(page, { total: 25 });

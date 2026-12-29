@@ -5053,7 +5053,7 @@ function hmcPalletReportPanel() {
   const finishAll=machtileTranslate("hmc_pallet_report_finish_all_draft");
   const finishPartial=machtileTranslate("hmc_pallet_report_finish_partial_draft");
   const hasDefects=hmcSelectedItems().some(({key})=>Number(hmcDefects()[key]||0)>0);
-  const reasonOptions=[`<option value="">${escapeHtml(machtileTranslate("report_fail_reason_placeholder"))}</option>`,...machtileReportFailReasons().map((reason)=>`<option value="${escapeHtml(reason)}"${hmcPalletReportState.failReasonCode===reason?" selected":""}>${escapeHtml(reason)}</option>`)].join("");
+  const reasonOptions=machtileFailReasonOptionsHtml(machtileReportFailReasons(),hmcPalletReportState.failReasonCode,machtileTranslate("report_fail_reason_placeholder"));
   return `<section class="hmc-submit-panel hmc-pallet-report-submit"><strong>${escapeHtml(title)}</strong><p>${escapeHtml(hint)}</p><label class="hmc-field"><span>${escapeHtml(machtileTranslate("hmc_pallet_report_action_label"))}</span><select id="hmcPalletReportAction"><option value="noon">${escapeHtml(noon)}</option><option value="finish-all">${escapeHtml(finishAll)}</option><option value="finish-partial">${escapeHtml(finishPartial)}</option></select></label><label class="hmc-field" data-hmc-pallet-fail-reason-field${hasDefects?"":" hidden"}><span>${escapeHtml(machtileTranslate("report_fail_reason_label"))}</span><select data-hmc-pallet-fail-reason>${reasonOptions}</select></label><p class="hmc-field-help">${escapeHtml(machtileTranslate("hmc_pallet_report_action_help"))}</p>${hmcPalletReportState.message?`<p role="status">${escapeHtml(hmcPalletReportState.message)}</p>`:""}<button type="button" data-hmc-submit-pallet-report ${busy?"disabled":""}>${escapeHtml(busy?`${submit}…`:submit)}</button></section>`;
 }
 function buildHmcPalletReportPayload(){const reason=String(hmcPalletReportState.failReasonCode||"").trim();const items=hmcSelectedItems().flatMap(({pallet,work,key})=>{const current=Number(hmcQuantities()[key]??work.dbTodayCompletedQty??0),baseline=Number(work.dbTodayCompletedQty||0),completedQty=current-baseline,defectQty=Number(hmcDefects()[key]||0);return completedQty<=0&&defectQty<=0?[]:[{worklist_item_id:work.dbRowId,report_uuid:crypto.randomUUID(),completed_qty:completedQty,defect_qty:defectQty,fail_reason_code:defectQty>0?reason:null,counter_current_qty:current,counter_baseline_qty:baseline,pallet_no:pallet.palletNo}]});const action=$("#hmcPalletReportAction")?.value||"noon",finish=action.startsWith("finish-");return{p_worklist_id:hmcCurrentWorklistReadState().worklist?.id||null,p_work_date:hmcDailyQuantityWorkDate(),p_report_type:finish?"finish":"noon",p_items:items,p_remark:$("#hmcHandoverNote")?.value.trim()||null,p_finish_scope:finish?action.slice(7):null};}
@@ -9670,8 +9670,9 @@ function setReportType(type) {
 const MACHTILE_FAIL_REASON_PROCESSED = ["尺寸不良", "外觀", "刀具崩", "試刀"];
 const MACHTILE_FAIL_REASON_UNPROCESSED = ["材料不良", "前一站做壞"];
 const MACHTILE_FAIL_REASON_ASSEMBLY_ONLY = ["漏油", "壓力不足／保壓不良", "作動不順／卡住", "異音", "組裝錯誤（漏裝、裝反）"];
-function machtileFailReasonOptionsHtml(reasons, selected, placeholder) {
-  const list = reasons.filter((reason) => !MACHTILE_FAIL_REASON_ASSEMBLY_ONLY.includes(reason));
+function machtileFailReasonOptionsHtml(reasons, selected, placeholder, machineCode = "") {
+  const assembly = /^[EFGH]\d/i.test(String(machineCode || ""));
+  const list = reasons.filter((reason) => assembly || !MACHTILE_FAIL_REASON_ASSEMBLY_ONLY.includes(reason));
   const option = (reason) => `<option value="${escapeHtml(reason)}"${reason === selected ? " selected" : ""}>${escapeHtml(machtileDisplayText(reason))}</option>`;
   const group = (key, names) => {
     const items = names.filter((reason) => list.includes(reason));
@@ -9681,8 +9682,10 @@ function machtileFailReasonOptionsHtml(reasons, selected, placeholder) {
   return `<option value="">${escapeHtml(placeholder)}</option>${group("fail_reason_group_processed", MACHTILE_FAIL_REASON_PROCESSED)}${group("fail_reason_group_unprocessed", MACHTILE_FAIL_REASON_UNPROCESSED)}${list.filter((reason) => !known.includes(reason)).map(option).join("")}`;
 }
 
-function machtileReportFailReasons() {
-  return Array.from(machtileStationReportCore()?.FAIL_REASON_DEFAULTS || []);
+// 有工廠同步的清單就用那台的；還沒讀到才用內建六個
+function machtileReportFailReasons(machineCode = "") {
+  const synced = machtileBatchState.stationReportSettings?.failReasonCodesByMachine?.[String(machineCode || "").toUpperCase()];
+  return Array.from(synced?.length ? synced : machtileStationReportCore()?.FAIL_REASON_DEFAULTS || []);
 }
 
 function machtileGeneralFailReasonApplies() {
@@ -9695,8 +9698,7 @@ function machtileUpdateReportFailReason() {
   if (!field || !select) return;
   const reasons = machtileReportFailReasons();
   if (!select.options.length) {
-    select.innerHTML = [`<option value="">${escapeHtml(machtileTranslate("report_fail_reason_placeholder"))}</option>`, ...reasons.map((reason) =>
-      `<option value="${escapeHtml(reason)}">${escapeHtml(reason)}</option>`)].join("");
+    select.innerHTML = machtileFailReasonOptionsHtml(reasons, "", machtileTranslate("report_fail_reason_placeholder"));
   }
   const visible = Number($("#defectQty")?.value || 0) > 0 && machtileGeneralFailReasonApplies();
   field.hidden = !visible;
@@ -17132,8 +17134,8 @@ function machtileTakeoverStopRender(holder, viewState) {
   const dupConfirm = Array.isArray(viewState.confirmAcks) && viewState.confirmAcks.length > 0;
   const duplicateOnly = dupConfirm && viewState.confirmAcks.length === 1 && viewState.confirmAcks[0] === "DUPLICATE_SUSPECTED";
   const selected = viewState.policies.find((p) => p.code === viewState.form.reason_code);
-  const failReasons = machtileReportFailReasons();
-  const failReasonOptions = [`<option value="">${escapeHtml(machtileTranslate("report_fail_reason_placeholder"))}</option>`, ...failReasons.map((reason) => `<option value="${escapeHtml(reason)}"${viewState.form.fail_reason_code === reason ? " selected" : ""}>${escapeHtml(reason)}</option>`)].join("");
+  const stopCode = machtileStationCmdMachineCode(viewState.machine);
+  const failReasonOptions = machtileFailReasonOptionsHtml(machtileReportFailReasons(stopCode), viewState.form.fail_reason_code, machtileTranslate("report_fail_reason_placeholder"), stopCode);
   const delta = validation.ok ? machtileTakeoverCore.stopDeltas(viewState.form, viewState.totals) : null;
   const quantityError = machtileTakeoverStopQuantityError(viewState, validation);
   const stopPause = machtileStopIsPause(machtileStationCmdMachineCode(viewState.machine));
@@ -17146,7 +17148,7 @@ function machtileTakeoverStopRender(holder, viewState) {
     <label data-takeover-fail-reason-field data-takeover-field="fail_reason_code"${delta?.fail > 0 ? "" : " hidden"}>${escapeHtml(machtileTranslate("report_fail_reason_label"))}<select data-takeover-fail-reason>${failReasonOptions}</select></label>
     <fieldset data-takeover-field="reason_code"><legend>${escapeHtml(machtileTranslate("takeover_reason"))}</legend><div class="takeover-choice-grid">${viewState.policies.map((p) => `<button type="button" data-takeover-reason="${escapeHtml(p.code)}" class="${p.code === viewState.form.reason_code ? "is-selected" : ""}">${escapeHtml(machtileTakeoverLabel(p))}</button>`).join("")}</div></fieldset>
     <fieldset data-takeover-field="allow_takeover" class="${viewState.form.allow_takeover_touched ? "" : "is-untouched"}"><legend>${escapeHtml(machtileTranslate("takeover_allow_question"))}</legend><div class="takeover-choice-grid"><button type="button" data-takeover-allow="yes" class="${viewState.form.allow_takeover_touched && viewState.form.allow_takeover ? "is-selected" : ""}">${escapeHtml(machtileTranslate("yes"))}</button><button type="button" data-takeover-allow="no" class="${viewState.form.allow_takeover_touched && !viewState.form.allow_takeover ? "is-selected" : ""}">${escapeHtml(machtileTranslate("no"))}</button></div>${!viewState.form.allow_takeover_touched ? `<small role="status">${escapeHtml(machtileTranslate("takeover_must_tap"))}</small>` : ""}</fieldset>
-    <label data-takeover-field="note">${escapeHtml(machtileTranslate("takeover_note"))}${selected?.note_required ? " *" : ""}<textarea data-takeover-note>${escapeHtml(viewState.form.note)}</textarea></label>
+    <label data-takeover-field="note">${escapeHtml(machtileTranslate("takeover_note"))}${selected?.note_required ? " *" : ""}<span data-takeover-other-note${Number(viewState.form.fail_qty) > 0 && viewState.form.fail_reason_code === "其他" ? "" : " hidden"}>${escapeHtml(machtileTranslate("fail_reason_stop_note"))}</span><textarea data-takeover-note>${escapeHtml(viewState.form.note)}</textarea></label>
     <p class="station-cmd-notice is-bad" data-takeover-error ${viewState.error || quantityError ? "" : "hidden"}>${escapeHtml(viewState.error || quantityError || "")}</p>
     <footer class="station-cmd-actions">${dupConfirm
       ? `<button type="button" class="station-cmd-confirm is-stop" data-takeover-dup-confirm ${validation.ok && !viewState.sending && viewState.order.simulationId ? "" : "disabled"}>${escapeHtml(machtileTranslate(duplicateOnly ? "takeover_stop_dup_confirm" : "takeover_stop_ack_confirm"))}</button><button type="button" class="station-cmd-secondary" data-takeover-dup-edit ${viewState.sending ? "disabled" : ""}>${escapeHtml(machtileTranslate(duplicateOnly ? "takeover_stop_dup_edit" : "takeover_stop_ack_edit"))}</button>`
@@ -17169,6 +17171,7 @@ function machtileTakeoverStopUpdateQuantityUi(holder, viewState) {
   const add = holder.querySelector("[data-takeover-add-qty]");
   if (add) add.textContent = delta ? machtileTranslate("takeover_stop_add_qty", { good: delta.good, fail: delta.fail }) : machtileTranslate("takeover_stop_add_qty_waiting");
   holder.querySelector("[data-takeover-fail-reason-field]")?.toggleAttribute("hidden", !(delta?.fail > 0));
+  holder.querySelector("[data-takeover-other-note]")?.toggleAttribute("hidden", !(Number(viewState.form.fail_qty) > 0 && viewState.form.fail_reason_code === "其他"));
   const quantityError = machtileTakeoverStopQuantityError(viewState, validation);
   const error = holder.querySelector("[data-takeover-error]");
   if (error && !viewState.error) { error.textContent = quantityError; error.toggleAttribute("hidden", !quantityError); }
@@ -22903,7 +22906,7 @@ function machtileHmcRowMarkup(row, pallets) {
   const error = !row.sent && !row.uncertain && row.error ? `<p class="hmcall-error" role="alert" data-hmcall-row-error>${escapeHtml(machtileDisplayText(row.error))}</p>` : "";
   const ack = row.ack && !row.sent ? `<button type="button" class="hmcall-ack" data-hmcall-ack${st.submitting ? " disabled" : ""}>${escapeHtml(row.ack.label)}</button>` : "";
   const resolve = row.uncertain ? `<button type="button" class="hmcall-ack" data-hmcall-resolve${st.submitting ? " disabled" : ""}>${escapeHtml(machtileHmcText("check_again"))}</button>` : "";
-  const defect = row.defectOpen ? `<div class="hmcall-defect"><label><span>${escapeHtml(machtileHmcText("bad"))}</span><input type="number" inputmode="numeric" min="0" step="1" data-report-quantity data-hmcall-bad value="${escapeHtml(row.bad)}"${off}></label><label><span>${escapeHtml(machtileHmcText("reason"))}</span><select data-hmcall-reason${off}>${machtileFailReasonOptionsHtml(reasons, row.failReasonCode, machtileHmcText("choose_reason"))}</select></label>${row.failReasonCode === "其他" ? `<label class="hmcall-reason-note"><span>${escapeHtml(machtileTranslate("report_fail_reason_note_label"))}</span><textarea rows="2" maxlength="500" data-hmcall-reason-note${off}>${escapeHtml(row.reportNote || "")}</textarea></label>` : ""}</div>` : "";
+  const defect = row.defectOpen ? `<div class="hmcall-defect"><label><span>${escapeHtml(machtileHmcText("bad"))}</span><input type="number" inputmode="numeric" min="0" step="1" data-report-quantity data-hmcall-bad value="${escapeHtml(row.bad)}"${off}></label><label><span>${escapeHtml(machtileHmcText("reason"))}</span><select data-hmcall-reason${off}>${machtileFailReasonOptionsHtml(reasons, row.failReasonCode, machtileHmcText("choose_reason"), st.machineCode)}</select></label>${row.failReasonCode === "其他" ? `<label class="hmcall-reason-note"><span>${escapeHtml(machtileTranslate("report_fail_reason_note_label"))}</span><textarea rows="2" maxlength="500" data-hmcall-reason-note${off}>${escapeHtml(row.reportNote || "")}</textarea></label>` : ""}</div>` : "";
   return `<article class="hmcall-row is-${status.kind}" data-hmcall-row="${escapeHtml(row.key)}" data-hmcall-order="${escapeHtml(row.order.id)}">
     <div class="hmcall-rowtop">${machtileHmcOrderInfo(machtileHmcOrderFields(row.order, pallets, row.baselineState === "ready" ? row.done : null))}${machtileHmcDayCellMarkup(st.machineCode, row)}</div>
     <div class="hmcall-entry"><label><span>${escapeHtml(machtileHmcText(machtileHmcShift().morning ? "total_night" : "total_now"))}</span><input type="number" inputmode="numeric" min="0" step="1" data-report-quantity data-hmcall-total value="${escapeHtml(row.current)}" autocomplete="off"${off}></label><button type="button" class="hmcall-bad-toggle" data-hmcall-bad-toggle aria-expanded="${row.defectOpen}"${off}>${escapeHtml(machtileHmcText("bad_toggle"))}</button><b class="hmcall-status" data-hmcall-status role="status">${escapeHtml(status.text)}</b></div>
@@ -23822,6 +23825,7 @@ function machtileHandleHmcAllOrdersInput(event) {
   }
   if (row.sent || row.uncertain || row.left) return true;
   const field = target.hasAttribute("data-hmcall-total") ? "current" : target.hasAttribute("data-hmcall-bad") ? "bad" : target.hasAttribute("data-hmcall-reason") ? "failReasonCode" : target.hasAttribute("data-hmcall-reason-note") ? "reportNote" : "";
+  if (field === "reportNote" && row.failReasonCode !== "其他") return true;   // 填寫欄收掉時瀏覽器會再補一次 change：不可以把字寫回去
   if (!field || String(row[field]) === target.value) return true;   // 同一次輸入的 input＋change 只算一次
   const noteToggled = field === "failReasonCode" && (row.failReasonCode === "其他") !== (target.value === "其他");
   row[field] = target.value;
@@ -32951,7 +32955,7 @@ function machtileApplySimpleReportChromeRun() {
   defectStepper?.classList.toggle("simple-hidden", !defectOpen);
   const reasons = machtileBatchState.stationReportSettings.failReasonCodesByMachine[code] || [];
   const disabled = busy ? " disabled" : "";
-  const reasonHtml = defectOpen ? `<label class="station-report-reason simple-report-reason"><span>${escapeHtml(machtileTranslate("simple_report_reason"))}</span><select data-station-report-reason="${escapeHtml(code)}"${disabled}>${machtileFailReasonOptionsHtml(reasons, row.failReasonCode, machtileTranslate("report_fail_reason_placeholder"))}</select></label>` : "";
+  const reasonHtml = defectOpen ? `<label class="station-report-reason simple-report-reason"><span>${escapeHtml(machtileTranslate("simple_report_reason"))}</span><select data-station-report-reason="${escapeHtml(code)}"${disabled}>${machtileFailReasonOptionsHtml(reasons, row.failReasonCode, machtileTranslate("report_fail_reason_placeholder"), code)}</select></label>` : "";
   const noteHtml = machtileSimpleReportNeedsNote(row, card) ? `<label class="station-report-note simple-report-note"><span>${escapeHtml(machtileTranslate((card?.guardCode || card?.code) === "OLD_ORDER_NEWER_OPEN" ? "simple_report_old_order_note" : "report_fail_reason_note_label"))}</span><textarea rows="2" maxlength="500" data-station-report-note="${escapeHtml(code)}"${disabled}>${escapeHtml(row.reportNote || "")}</textarea></label>` : "";
   machtileSimpleReportSetHtml("simpleReportReason", reasonHtml + noteHtml);
   // 4. 這次良品 N 件、不良 M 件（只讀既有計算結果；欄位若改名用防禦式讀法）
@@ -33367,8 +33371,7 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
     : "";
   const missingContext = machtileStationReportMissingContext(order, code);
   const reasons = settings.failReasonCodesByMachine[code] || [];
-  const reasonOptions = [`<option value="">${escapeHtml(machtileTranslate("station_report_select_defect_reason"))}</option>`, ...reasons.map((reason) =>
-    `<option value="${escapeHtml(reason)}"${reason === row.failReasonCode ? " selected" : ""}>${escapeHtml(reason)}</option>`)].join("");
+  const reasonOptions = machtileFailReasonOptionsHtml(reasons, row.failReasonCode, machtileTranslate("station_report_select_defect_reason"), code);
   const result = flow.result ? core.resultCard(flow.result, machtileStationReportOptions()) : null;
   const orderQtyAck = result && ["preview-soft", "soft"].includes(result.kind)
     ? core.orderQtyAckPrompt?.(flow.result) : null;
@@ -34818,6 +34821,7 @@ function machtileBatchRowModel(code, endedAtIso) {
     good: counter.valid ? counter.delta : "",
     bad: row.bad,
     failReasonCode: row.failReasonCode,
+    failReasonCodes: machtileReportFailReasons(code),
     reportNote: row.reportNote,
     baseline: baseline?.qty ?? null,
     baselineSource: baseline?.source || "report",
@@ -34935,8 +34939,7 @@ function machtileRenderBatchReport() {
       reported: machtileBatchPreviewReported(order),
       defectOpen: row.defectOpen, selectedOperatorId: model.operatorId,
       starterOperatorId: machtileBatchState.starterByProcess.get(String(order?.processId || "")) });
-    const failReasonOptions = [`<option value="">${escapeHtml(machtileTranslate("report_fail_reason_placeholder"))}</option>`, ...machtileReportFailReasons().map((reason) =>
-      `<option value="${escapeHtml(reason)}"${row.failReasonCode === reason ? " selected" : ""}>${escapeHtml(reason)}</option>`)].join("");
+    const failReasonOptions = machtileFailReasonOptionsHtml(machtileReportFailReasons(code), row.failReasonCode, machtileTranslate("report_fail_reason_placeholder"), code);
     const hasBatchDefect = row.defectOpen === true;
     const inputsHtml = isDailyStart ? `
         <div class="batch-inputs">

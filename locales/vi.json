@@ -799,6 +799,22 @@
     "value": "Báo cáo máy tiện chỉ được chọn một người vận hành. Vui lòng bỏ chọn những người khác rồi gửi lại.",
     "_draft": true
   },
+  "fail_reason_group_processed": {
+    "value": "Lỗi sau khi gia công (máy này làm hỏng)",
+    "_draft": true
+  },
+  "fail_reason_group_unprocessed": {
+    "value": "Lỗi chưa gia công (hỏng từ trước)",
+    "_draft": true
+  },
+  "fail_reason_note_first": {
+    "value": "Hãy ghi lý do",
+    "_draft": true
+  },
+  "fail_reason_stop_note": {
+    "value": "(Đã chọn lý do lỗi \"Khác\", hãy ghi lý do ở đây)",
+    "_draft": true
+  },
   "report_fail_reason_label": {
     "value": "Lý do lỗi (bắt buộc khi có sản phẩm lỗi)",
     "_draft": true
