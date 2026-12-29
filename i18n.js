@@ -535,6 +535,9 @@
       hmcall_continue_orders: "繼續做的單",
       hmcall_continue_none: "沒有可繼續做的單",
       hmcall_add_orders: "加新單",
+      hmcall_takeover_orders: "別台停工、可以接手的單",
+      hmcall_takeover_from: "{{machine}} 停工",
+      hmcall_takeover_error: "讀不到可接手的單，請關掉再開一次",
       hmcall_doing: "做中",
       hmcall_not_started_today: "今天還沒開工",
       hmcall_started_today: "今天已開工",
@@ -2093,6 +2096,9 @@
       hmcall_continue_orders: "Đơn tiếp tục làm", // _draft
       hmcall_continue_none: "Không có đơn để tiếp tục", // _draft
       hmcall_add_orders: "Thêm đơn mới", // _draft
+      hmcall_takeover_orders: "Đơn máy khác đã dừng, có thể tiếp nhận", // _draft
+      hmcall_takeover_from: "{{machine}} đã dừng", // _draft
+      hmcall_takeover_error: "Không đọc được đơn tiếp nhận, hãy đóng rồi mở lại", // _draft
       hmcall_doing: "Đang làm", // _draft
       hmcall_not_started_today: "Hôm nay chưa bắt đầu", // _draft
       hmcall_started_today: "Hôm nay đã bắt đầu", // _draft

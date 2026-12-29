@@ -17288,8 +17288,9 @@ function machtileReportedFailChanged(totals, previewFail) {
   const before = previewFail === null || !Number.isFinite(Number(previewFail)) ? null : Number(previewFail);
   return machtileReportedFailOrNull(totals) !== before;
 }
-async function machtileTakeoverOpenStop(code, returnFocus) {
-  const machine = machtileStationCmdMachineByCode(code), order = machine?.order; if (!order) return;
+// L-180：B03–B07 一台掛多張，停的是使用者點的那一張（boundOrder），不是卡片代表單
+async function machtileTakeoverOpenStop(code, returnFocus, boundOrder = null) {
+  const machine = machtileStationCmdMachineByCode(code), order = boundOrder || machine?.order; if (!order) return;
   const policies = machtileTakeover.policies.length ? machtileTakeover.policies : machtileTakeoverCore.normalizePolicies([]);
   const holder = machtileTakeoverOverlay(code, "stop", returnFocus);
   holder.innerHTML = `<section class="station-cmd-panel takeover-panel"><p>${escapeHtml(machtileTranslate("loading"))}</p></section>`;
@@ -17680,7 +17681,7 @@ async function machtileTakeoverSendCandidate(holder, candidate, machineCode) {
     rpcName: "machtile_submit_takeover",
     payloadOverride: machtileTakeoverCore.takeoverPayload({ commandUuid, machineCode, stopNoteId: candidate.stopNoteId }),
   });
-  const closeHolder = () => { if (holder.id === "machtileCardSelection") machtileCloseCardSelection(); else machtileTakeoverClose(); };
+  const closeHolder = () => { if (holder.id === "machtileCardSelection") machtileCloseCardSelection(); else if (holder.id === "hmcAllOrdersSheet") machtileHmcAllOrdersClose(); else machtileTakeoverClose(); };
   if (result.ok) {
     closeHolder(); showToast(machtileTranslate("takeover_sent"));
   } else if (machtileStationCmd.pending[machineCode]?.commandUuid === commandUuid) {
@@ -17691,6 +17692,7 @@ async function machtileTakeoverSendCandidate(holder, candidate, machineCode) {
 // 重載後卡片還看不到「單號＋道次」→ 提示同步中，10 秒後再重載，延後重載最多 3 次就停。
 const machtileTakeoverSync = { retryMs: 10000, maxRetries: 3, timers: {}, retries: {}, reloads: {} };
 function machtileTakeoverSyncVisible(code, orderNo, step) {
+  if (machtileHmcNoPalletOrders(code)) return machtileHmcAllOrderCandidates(code).some((order) => String(order.id || "") === String(orderNo || "") && Number(order.stationStep) === Number(step));
   const current = machtileCardOrderForMachine(code);
   return Boolean(current) && String(current.id || "") === String(orderNo || "") && Number(current.stationStep) === Number(step);
 }
@@ -18664,7 +18666,7 @@ function machtileStationCmdNewSheet(fields) {
 
 async function machtileStationCmdOpen(type, code, returnFocus, boundOrder = null) {
   if (machtileStickyPickMissing(code)) { showToast(machtileStickyPickBlockMessage(code), "error"); return; }
-  if (machtileTakeoverActive(code) && type === "stop" && !(boundOrder && machtileHmcNoPalletOrders(code))) { await machtileTakeoverOpenStop(code, returnFocus); return; }
+  if (machtileTakeoverActive(code) && type === "stop") { await machtileTakeoverOpenStop(code, returnFocus, boundOrder); return; }
   const core = machtileStationCmdCore;
   if (!core || !core.COMMAND_TYPES.includes(type)) return;
   const machine = machtileStationCmdMachineByCode(code);
@@ -23044,6 +23046,7 @@ function machtileOpenHmcOrderAction(code, action) {
   Object.assign(st, { open: true, view: "action", action, confirm: null, query: "", actionSelected: new Set(), actionQty: new Map(), actionResults: new Map(), notice: "", batch: null });
   if (action === "start" && machtileHmcNoPalletOrders(key)) machtileHmcOrdersByPhase(key).stopped.forEach((order) => st.actionSelected.add(`order:${machtileHmcAllOrderKey(order)}`));
   machtileRenderHmcAllOrders();
+  if (action === "start") void machtileHmcTakeoverLoad(key).then(() => { if (st.open && st.view === "action" && st.action === "start") machtileRenderHmcAllOrders(); });
   if (action === "start") void machtileLoadDispatchPool({ preserveItemsOnFailure: true }).catch(() => {}).then(() => { if (st.open && st.view === "action" && st.action === "start") machtileRenderHmcAllOrders(); });
 }
 function machtileHmcPoolGroups(code) {
@@ -23070,6 +23073,31 @@ function machtileHmcPoolListMarkup(code, block) {
     const pickKey = `pool:${main.source_key}`, checked = st.actionSelected.has(pickKey);
     return `<article class="hmcall-row is-pick" data-hmcall-pool-row="${escapeHtml(main.work_order_no)}"><div class="hmcall-rowtop"><label class="hmcall-select"><input type="checkbox" data-hmcall-action-check="${escapeHtml(pickKey)}"${checked ? " checked" : ""}${block || reason || st.submitting ? " disabled" : ""}><span></span></label>${info}</div>${notes.map((text) => `<small class="hmcall-later">${escapeHtml(text)}</small>`).join("")}${machtileHmcResultMarkup(pickKey)}</article>`;
   }).join("") || `<p class="hmcall-note" data-hmcall-pool-empty>${escapeHtml(machtileHmcText(st.query ? "search_none" : "pool_empty"))}</p>`;
+}
+// L-180：別台停工、允許接手、而且這台在可做機台名單內的單（雲端 takeover_candidates 決定，前端不自己放寬）
+const machtileHmcTakeoverState = { code: "", status: "idle", candidates: new Map() };
+async function machtileHmcTakeoverLoad(code) {
+  if (!machtileTakeoverActive(code)) return;
+  Object.assign(machtileHmcTakeoverState, { code, status: "loading", candidates: new Map() });
+  try {
+    const rows = await supabaseFetch("rpc/takeover_candidates", { method: "POST", body: JSON.stringify({ p_machine_code: code }) });
+    if (machtileHmcTakeoverState.code !== code) return;
+    // 自己這台停的單在上面「繼續做的單」接回，這裡只放別台的
+    const others = (Array.isArray(rows) ? rows : []).filter((row) => String(row.source_machine || "").toUpperCase() !== code);
+    Object.assign(machtileHmcTakeoverState, { status: "ready", candidates: machtileTakeoverCore.candidateMap(others.map(machtileTakeoverCandidateModel)) });
+  } catch (error) {
+    if (machtileHmcTakeoverState.code !== code) return;
+    console.warn("takeover candidates unavailable", error);
+    machtileHmcTakeoverState.status = "error";
+  }
+}
+function machtileHmcTakeoverMarkup(code, block) {
+  if (!machtileTakeoverActive(code)) return "";
+  const view = machtileHmcTakeoverState, own = view.code === code;
+  const rows = own && view.status === "ready" ? [...view.candidates.values()].map((row) => `<article class="hmcall-row is-pick" data-hmcall-takeover-row="${escapeHtml(row.orderNo || "")}"><div class="hmcall-rowtop">${machtileHmcOrderInfo({ part: row.partName, partNo: row.partNo, step: row.indexSn, process: row.processName, orderNo: row.orderNo, total: Number(row.doneQty || 0) + Number(row.remainingQty || 0), done: row.doneQty, tag: `<span class="hmcall-tag is-stopped">${escapeHtml(machtileHmcText("takeover_from", { machine: row.sourceMachine || "—" }))}</span>` })}<button type="button" class="hmcall-pick is-start" data-hmcall-takeover="${escapeHtml(row.stopNoteId)}"${block || machtileHmcAllOrdersState.submitting ? " disabled" : ""}>${escapeHtml(machtileTranslate("takeover_take"))}</button></div><small class="hmcall-later">${escapeHtml(machtileTranslate("takeover_done_remaining", { done: row.doneQty, remaining: row.remainingQty }))} · ${escapeHtml(row.reasonLabel || row.reasonCode || "—")} · ${escapeHtml(row.stoppedBy || "—")} ${escapeHtml(formatDateTime(row.stoppedAt))}</small></article>`).join("") : "";
+  const note = own && view.status === "error" ? machtileHmcText("takeover_error") : own && view.status === "ready" ? machtileTranslate("takeover_none") : machtileTranslate("loading");
+  return `<h3>${escapeHtml(machtileHmcText("takeover_orders"))}</h3><div class="hmcall-rows" data-hmcall-takeover-list>${rows || `<p class="hmcall-note">${escapeHtml(note)}</p>`}</div>
+      `;
 }
 function machtileHmcActionMarkup() {
   const st = machtileHmcAllOrdersState;
@@ -23099,7 +23127,7 @@ function machtileHmcActionMarkup() {
   if (st.action === "start") {
     const placeholder = escapeHtml(machtileTranslate("pick_order_search_placeholder"));
     body = machtileHmcNoPalletOrders(code) ? `${blockNote}<h3>${escapeHtml(machtileHmcText("continue_orders"))}</h3><div class="hmcall-rows" data-hmcall-continue>${[...phases.stopped.map((order) => row(order, "workstart")), ...phases.running.map((order) => row(order, "running"))].join("") || none("continue_none")}</div>
-      <h3>${escapeHtml(machtileHmcText("add_orders"))}</h3><div class="hmcall-rows" data-hmcall-attached>${phases.unstarted.map((order) => row(order, "start")).join("") || none("attached_none")}</div>
+      ${machtileHmcTakeoverMarkup(code, block)}<h3>${escapeHtml(machtileHmcText("add_orders"))}</h3><div class="hmcall-rows" data-hmcall-attached>${phases.unstarted.map((order) => row(order, "start")).join("") || none("attached_none")}</div>
       <h3>${escapeHtml(machtileHmcText("pool"))}</h3><input type="search" class="hmcall-search" data-hmcall-search value="${escapeHtml(st.query)}" placeholder="${placeholder}" aria-label="${placeholder}"><div class="hmcall-rows" data-hmcall-pool-list>${machtileHmcPoolListMarkup(code, block)}</div>`
       : `${blockNote}${machtileHmcDailyStartEnabled(code) ? `<h3>${escapeHtml(machtileHmcText("continue_orders"))}</h3><div class="hmcall-rows" data-hmcall-continue>${phases.running.map((order) => row(order, "running")).join("") || none("continue_none")}</div>` : ""}<h3>${escapeHtml(machtileHmcText("attached"))}</h3><div class="hmcall-rows" data-hmcall-attached>${machtileHmcStartable(phases).map((order) => row(order, "start")).join("") || none("attached_none")}</div>
       <h3>${escapeHtml(machtileHmcText("pool"))}</h3><input type="search" class="hmcall-search" data-hmcall-search value="${escapeHtml(st.query)}" placeholder="${placeholder}" aria-label="${placeholder}"><div class="hmcall-rows" data-hmcall-pool-list>${machtileHmcPoolListMarkup(code, block)}</div>`;
@@ -23652,6 +23680,10 @@ function machtileHandleHmcAllOrdersClick(event) {
     const run = hit("data-hmcall-ack") ? machtileHmcAckRow : machtileHmcResolveRow;
     if (row) void machtileHmcExclusive(async () => { await machtileHmcPrepareReport(st.machineCode); await run(st.machineCode, row); st.notice = ""; });
   } else if (hit("data-hmcall-pick")) { const button = hit("data-hmcall-pick"); void machtileHmcPick(button.dataset.hmcallPick, button.dataset.hmcallKey, button); }
+  else if (hit("data-hmcall-takeover")) {
+    const sheet = document.getElementById("hmcAllOrdersSheet"), candidate = machtileHmcTakeoverState.candidates.get(hit("data-hmcall-takeover").dataset.hmcallTakeover);
+    if (sheet && candidate) { sheet.dataset.machine = st.machineCode; sheet._candidates = machtileHmcTakeoverState.candidates; void machtileTakeoverSubmitCandidate(sheet, candidate); }
+  }
   else if (hit("data-hmcall-pool")) { const button = hit("data-hmcall-pool"); machtileHmcOpenPoolStart(button.dataset.hmcallPool, button); }
   else return false;
   return true;
