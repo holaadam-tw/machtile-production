@@ -69,7 +69,7 @@ const pageErrors = [];
 async function open(prepare, cfg = {}) {
   const be = makeBackend(); for (const o of be.live()) { o.status = "running"; o.started = "2026-12-01T00:00:00Z"; } prepare?.(be); const context = await browser.newContext({ serviceWorkers: "block", viewport: { width: 900, height: 1200 }, timezoneId: "Asia/Taipei", locale: "zh-TW" }); context.setDefaultTimeout(20000);
   await context.addInitScript((t) => { if (location.hostname === "app.machtile.com") sessionStorage.setItem("machtileAuthSession", JSON.stringify({ version: 1, accessToken: t, refreshToken: "", mode: "session", createdAt: Date.now(), expiresAt: Date.now() + 7200000 })); }, token);
-  const over = { supabaseUrl: FAKE, supabaseAnonKey: "test", tenantId: T, disableServiceWorker: true, hmcAllOrdersMachines: [], ...cfg };
+  const over = { supabaseUrl: FAKE, supabaseAnonKey: "test", tenantId: T, disableServiceWorker: true, hmcAllOrdersMachines: [], takeoverMachines: ["A01", "A02", "A03", "A04", "A05"], ...cfg };
   await context.route("**/*", (route) => {
     const u = new URL(route.request().url()); if (u.origin === FAKE) return be.handle(route);
     const name = u.pathname === "/" ? "index.html" : u.pathname.slice(1), f = path.resolve(appDir, name);

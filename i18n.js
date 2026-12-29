@@ -538,6 +538,16 @@
       hmcall_takeover_orders: "別台停工、可以接手的單",
       hmcall_takeover_from: "{{machine}} 停工",
       hmcall_takeover_error: "讀不到可接手的單，請關掉再開一次",
+      hmcall_takeover_lost: "這張剛被別台接走、或已經不是停工中，沒有送出；清單已重新讀取。",
+      hmcall_takeover_busy: "這張已經有人在接手，或這台還有一筆在等工廠，沒有送出；清單已重新讀取。",
+      hmcall_takeover_not_eligible: "這台不在這張單的可做機台名單，不能接手；要改請找生管。",
+      hmcall_takeover_not_allowed: "這張停工時選了「不允許別台接手」，不能接手。",
+      hmcall_takeover_not_applied: "原機台的停工還在等工廠確認，請稍後再按一次接手。",
+      hmcall_takeover_disabled: "接手功能目前沒有開放，請找生管。",
+      hmcall_takeover_no_right: "你的帳號不能操作這台機台，請找生管。",
+      hmcall_takeover_done: "已接手 {{order}}",
+      hmcall_takeover_done_hint: "還沒開工；要做請按「開工」，在「加新單」勾這張。",
+      hmcall_takeover_failed: "沒有接手 {{order}}",
       hmcall_doing: "做中",
       hmcall_not_started_today: "今天還沒開工",
       hmcall_started_today: "今天已開工",
@@ -2099,6 +2109,16 @@
       hmcall_takeover_orders: "Đơn máy khác đã dừng, có thể tiếp nhận", // _draft
       hmcall_takeover_from: "{{machine}} đã dừng", // _draft
       hmcall_takeover_error: "Không đọc được đơn tiếp nhận, hãy đóng rồi mở lại", // _draft
+      hmcall_takeover_lost: "Đơn này vừa được máy khác tiếp nhận hoặc không còn ở trạng thái dừng, chưa gửi; danh sách đã được tải lại.", // _draft
+      hmcall_takeover_busy: "Đơn này đang có người tiếp nhận, hoặc máy này còn một lệnh đang chờ nhà máy, chưa gửi; danh sách đã được tải lại.", // _draft
+      hmcall_takeover_not_eligible: "Máy này không nằm trong danh sách máy được làm đơn này, không thể tiếp nhận; cần đổi hãy báo bộ phận kế hoạch.", // _draft
+      hmcall_takeover_not_allowed: "Khi dừng, đơn này đã chọn không cho máy khác tiếp nhận.", // _draft
+      hmcall_takeover_not_applied: "Lệnh dừng của máy ban đầu còn đang chờ nhà máy xác nhận, vui lòng bấm tiếp nhận lại sau.", // _draft
+      hmcall_takeover_disabled: "Chức năng tiếp nhận hiện chưa mở, hãy báo bộ phận kế hoạch.", // _draft
+      hmcall_takeover_no_right: "Tài khoản của bạn không được thao tác máy này, hãy báo bộ phận kế hoạch.", // _draft
+      hmcall_takeover_done: "Đã tiếp nhận {{order}}", // _draft
+      hmcall_takeover_done_hint: "Chưa bắt đầu; muốn làm hãy bấm “Bắt đầu” và chọn đơn này trong “Thêm đơn mới”.", // _draft
+      hmcall_takeover_failed: "Chưa tiếp nhận {{order}}", // _draft
       hmcall_doing: "Đang làm", // _draft
       hmcall_not_started_today: "Hôm nay chưa bắt đầu", // _draft
       hmcall_started_today: "Hôm nay đã bắt đầu", // _draft
