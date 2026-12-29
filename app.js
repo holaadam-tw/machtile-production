@@ -17347,6 +17347,17 @@ async function machtileTakeoverSubmitStop(holder, { acks = [] } = {}) {
     if (!holder.isConnected) return;   // 查的時候按了取消＝不送
     const stopped = left ? (left === "changed" ? machtileHmcText("state_changed") : machtileTranslate("report_order_left_machine")) : machtileHmcStopBlock(code, viewState.order);
     if (stopped) { Object.assign(viewState, { sending: false, offerLegacyStop: false, error: stopped }); machtileTakeoverStopRender(holder, viewState); return; }
+    // 表單開著的時候別台平板可能剛報過這張：已報數重讀一次。變了或讀不到＝新增件數可能不對，不送；換成新的已報數，請人看過再按
+    let fresh = null, notice = "";
+    try { fresh = machtileTakeoverStopTotals(await machtileTakeoverStopFreshTotals(code, viewState.order)); }
+    catch (error) { notice = error?.message || machtileTranslate("takeover_stop_progress_unavailable"); }
+    if (!holder.isConnected) return;
+    const counted = (totals) => Number(totals.goodDone || 0) + Number(totals.failDone || 0);
+    if (fresh && (fresh.goodDone !== viewState.totals.goodDone || fresh.failDone !== viewState.totals.failDone)) {
+      notice = machtileHmcText("stop_reported_changed", { from: counted(viewState.totals), to: counted(fresh) });
+      Object.assign(viewState, { totals: fresh, confirmAcks: [], confirmText: "" });   // 之前的「再次確認」是對舊數字按的，不沿用
+    }
+    if (notice) { Object.assign(viewState, { sending: false, offerLegacyStop: false, error: notice }); machtileTakeoverStopRender(holder, viewState); return; }
   }
   // 再次確認照報工慣例（stationReportCore.retryWithAck）：新的 command_uuid＋p_acks；同一筆 uuid 重送只會拿回原本被拒的那列。
   const commandUuid = crypto.randomUUID(), startedAt = Date.now();

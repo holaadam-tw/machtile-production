@@ -548,6 +548,7 @@
       hmcall_takeover_done: "已接手 {{order}}",
       hmcall_takeover_done_hint: "還沒開工；要做請按「開工」，在「加新單」勾這張。",
       hmcall_takeover_failed: "沒有接手 {{order}}",
+      hmcall_stop_reported_changed: "這張單的已報數剛剛變了（{{from}} → {{to}} 件），還沒有送出；請核對機台總數和這次不良，再按一次確認。",
       hmcall_doing: "做中",
       hmcall_not_started_today: "今天還沒開工",
       hmcall_started_today: "今天已開工",
@@ -2119,6 +2120,7 @@
       hmcall_takeover_done: "Đã tiếp nhận {{order}}", // _draft
       hmcall_takeover_done_hint: "Chưa bắt đầu; muốn làm hãy bấm “Bắt đầu” và chọn đơn này trong “Thêm đơn mới”.", // _draft
       hmcall_takeover_failed: "Chưa tiếp nhận {{order}}", // _draft
+      hmcall_stop_reported_changed: "Số đã báo của đơn này vừa thay đổi ({{from}} → {{to}} cái), chưa gửi; hãy kiểm tra lại tổng số trên máy và số hàng lỗi lần này rồi bấm xác nhận lại.", // _draft
       hmcall_doing: "Đang làm", // _draft
       hmcall_not_started_today: "Hôm nay chưa bắt đầu", // _draft
       hmcall_started_today: "Hôm nay đã bắt đầu", // _draft

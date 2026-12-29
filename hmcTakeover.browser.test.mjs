@@ -298,6 +298,49 @@ t("j2 名單加了 B03–B07：B01／B02、A01 仍跟 main 逐字相同；B 機�
   for (const key of Object.keys(before).filter((x) => /A01|B01|B02/.test(x))) assert.equal(now[key] === before[key], true, `${key} 要跟 main 一樣`);
   assert.match(now["開工 B06"], /別台停工、可以接手的單/); assert.match(now["停工 B03"], /takeover-panel/);
 });
+t("o 停工表單開著時別台平板剛報過這張：不送、換成新的已報數請人重看；再按才送，新增件數照新的算", async () => {
+  const be = backend(); const { page } = await start(be); await openStop(page, W(302)); await fillStop(page, { total: 25 });
+  const other = be.of(W(302)); other.reported += 3; await send(page); await until(async () => /已報數剛剛變了/.test(await form(page).innerText()), "提示已報數變了");
+  const text = squash(await form(page).innerText()); assert.match(text, /20 → 23 件/); assert.match(text, /系統已報 23 件/); assert.match(text, /DEMO-2612-0302/); assert.equal(be.stops.length, 0, "還沒送");
+  assert.equal(await form(page).locator("[data-takeover-good]").inputValue(), "25", "填的總數留著"); assert.equal(await form(page).locator("[data-takeover-legacy-stop]").count(), 0, "不引導一般暫停");
+  const want = orderArgs(be, W(302), 2, 0); await send(page); await until(() => be.stops.length === 1, "看過再按"); assert.deepEqual(stopArgs(be.stops[0]), want);
+});
+t("o2 只有已報不良變了也不送；重讀不到、別台報工還在等工廠也不送", async () => {
+  const be = backend(); const { page } = await start(be); await openStop(page, W(302)); await fillStop(page, { total: 25 });
+  be.of(W(302)).fail += 1; await send(page); await until(async () => /20 → 21 件/.test(await form(page).innerText()), "不良變了"); assert.equal(be.stops.length, 0);
+  be.blind = [W(302)]; await send(page); await page.waitForTimeout(900); assert.equal(be.stops.length, 0, "讀不到已報數"); assert.equal(await form(page).locator("[data-takeover-error]").isVisible(), true);
+  be.blind = []; const base = be.hooks.any; be.hooks.any = (p, body, q) => (p === "/station_commands" && q.includes("command_type=eq.report") ? { body: [{ command_uuid: id(7777), status: "pending" }] } : base(p, body, q));
+  await send(page); await page.waitForTimeout(900); assert.equal(be.stops.length, 0, "別台報工在途"); assert.equal(await form(page).locator("[data-takeover-error]").isVisible(), true);
+  be.hooks.any = base; await send(page); await until(() => be.stops.length === 1, "恢復後可以送"); assert.deepEqual(stopArgs(be.stops[0]), orderArgs(be, W(302), 4, 0));
+});
+t("o3 正在問「不良偏高再確認」時已報數變了：不沿用那次確認，回到可以改數量；再送不帶確認碼", async () => {
+  const be = backend(); be.stopResult = (row) => (row.l180.p_acks ? null : "HIGH_FAIL_RATIO"); const { page } = await start(be); await openStop(page, W(302)); await fillStop(page, { total: 23, bad: 1 });
+  await form(page).locator("[data-takeover-fail-reason]").selectOption("尺寸不良"); await send(page); const again = form(page).locator("[data-takeover-dup-confirm]"); await again.waitFor();
+  be.of(W(302)).reported += 1; await again.click(); await until(async () => /20 → 21 件/.test(await form(page).innerText()), "提示"); assert.equal(be.stops.length, 1); assert.equal(await again.count(), 0);
+  assert.equal(await form(page).locator("[data-takeover-good]").getAttribute("readonly"), null); await send(page); await until(() => be.stops.length === 2, "重送"); assert.equal(be.stops[1].p_acks, undefined); assert.deepEqual([be.stops[1].p_good_qty, be.stops[1].p_fail_qty], [1, 1]);
+  await again.waitFor(); await again.click(); await until(() => be.stops.length === 3, "確認"); assert.deepEqual(be.stops[2].p_acks, ["HIGH_FAIL_RATIO"]); await until(() => be.of(W(302)).status === "paused", "套用");
+});
+t("o4 重讀已報數時按取消：不送", async () => {
+  const be = backend(); const { page } = await start(be); await openStop(page, W(302)); await fillStop(page, { total: 25 }); let reading = 0, release; const wait = new Promise((r) => { release = r; }), base = be.hooks.any;
+  be.hooks.any = async (p, body, q) => { if (p === "/rpc/batch_report_progress" && body.p_process_ids.length === 1) { reading += 1; await wait; } return base(p, body, q); };
+  await send(page); await until(() => reading === 1, "重讀中"); await page.evaluate(() => machtileTakeoverClose()); release(); await page.waitForTimeout(900); assert.equal(be.stops.length, 0);
+});
+t("o5 A 機停工照舊：送出前不多讀、照開表單時的已報數送", async () => {
+  const be = backend(); const { page } = await start(be); await page.evaluate(() => machtileTakeoverOpenStop("A01", null)); await form(page).locator("[data-takeover-stop-order]").waitFor(); await fillStop(page, { total: 155 });
+  be.of(W(901)).reported += 3; const reads = be.requests.filter((r) => /batch_report_progress/.test(r)).length; await send(page); await until(() => be.stops.length === 1, "A01 停工"); assert.equal(be.stops[0].p_good_qty, 5); assert.equal(be.requests.filter((r) => /batch_report_progress/.test(r)).length, reads);
+});
+t("p 剛接手、這台還沒有自己的已報列（正式的工序數量欄一律 0）：已報數是 0 或先擋住，不會是原機台的整道數量", async () => {
+  const be = backend(), base = be.hooks.any, o = be.of(W(302)), mine = pid(o), moved = () => o.machine === "B06";
+  be.hooks.any = async (p, body, q) => {   // 照正式：每張都回一列；剛換到 B06 的那張舊 MES 欄位是空的
+    if (moved() && p === "/rpc/batch_report_progress") return { body: be.orders.filter((x) => body.p_process_ids.includes(pid(x))).map((x) => ({ process_id: pid(x), work_order_no: x.wo, machine_code: x.machine, process_order: x.sn, legacy_output: x === o ? null : x.reported, legacy_fail: x === o ? null : x.fail,
+      pending_output: 0, pending_fail: 0, pending_count: 0, last_report_at: null, actual_start_at: x.started, legacy_updated_at: null, legacy_snapshot_at: x === o ? null : be.now(), legacy_synced_at: x === o ? null : be.now() })) };
+    if (moved() && p === "/work_order_processes" && q.includes("select=id,qty_completed,qty_defect") && q.includes(mine)) return { body: [{ id: mine, qty_completed: 0, qty_defect: 0 }] };
+    return base(p, body, q); };
+  const { page } = await start(be); await openStop(page, W(302)); await fillStop(page, { total: 25 }); await send(page); await until(() => be.notes.length === 1, "停工套用"); await page.waitForTimeout(1200);
+  await openStart(page); await cand(page, W(302)).click(); await onMachine(page, "B06", W(302)); await closeList(page);
+  const read = () => page.evaluate(async (wo) => { const order = machtileHmcAllOrderCandidates("B06").find((x) => x.id === wo); try { return (await machtileFreshReportedTotals(order)).goodDone; } catch (error) { return "擋住"; } }, W(302));
+  const now = await read(); assert.ok(now === 0 || now === "擋住", `剛接手：${now}`); await reload(page); assert.equal(await read(), 0, "重新整理後");
+});
 t("l 越南文：開工清單、錯誤提示都有越南文，沒有漏出中文或代號", async () => {
   const be = backend(); be.stopNote(W(302)); const { page } = await start(be, { lang: "vi" }); await openStart(page); const zone = await sheet(page).locator("[data-hmcall-takeover-list]").innerText();
   assert.match(squash(await sheet(page).innerText()), /Đơn máy khác đã dừng/i); assert.match(zone, /Tiếp nhận/); assert.doesNotMatch(zone, /停工|接手|剩下|hmcall_/);
@@ -312,11 +355,16 @@ t("z 正式 config.js：名單有的 B 機才開；B01／B02 永遠不出新區�
 
 const swap = (from, to) => (src) => { assert.equal(src.split(from).length, 2, `找不到要拿掉的防護：${from.slice(0, 60)}`); return src.replace(from, () => to); };
 const MUTATIONS = [
+  ["停工送出前不重讀已報數", "o ", swap("    try { fresh = machtileTakeoverStopTotals(await machtileTakeoverStopFreshTotals(code, viewState.order)); }", "    try { fresh = viewState.totals; }")],
+  ["只比良品、不比不良", "o2", swap("viewState.totals.goodDone || fresh.failDone !== viewState.totals.failDone)) {", "viewState.totals.goodDone)) {")],
+  ["重讀失敗照送", "o2", swap('catch (error) { notice = error?.message || machtileTranslate("takeover_stop_progress_unavailable"); }', "catch (error) { notice = \"\"; }")],
+  ["數字變了還沿用舊確認", "o3", swap('Object.assign(viewState, { totals: fresh, confirmAcks: [], confirmText: "" });', "Object.assign(viewState, { totals: fresh });")],
+  ["重讀時取消仍送", "o4", swap("    if (!holder.isConnected) return;\n    const counted", "    const counted")],
   ["停工改回卡片代表單", "a ", swap("  const order = boundOrder || machine?.order; if (!order) return;\n  const block = hmc", "  const order = machine?.order; if (!order) return;\n  const block = hmc")],
   ["重讀那幾秒掉回一般暫停", "a2", swap('(availability === "probing" && readyBefore && machtileHmcNoPalletOrders(code))', "false")],
   ["停工送出前不查還在不在", "b ", swap("const left = await machtileHmcCommandLeft({ code, order: viewState.order, hmcOpenState: viewState.hmcOpenState });", "const left = false;")],
   ["停工送出前不比狀態", "b2", swap("hmcOpenState: viewState.hmcOpenState });\n    if (!holder", "hmcOpenState: null });\n    if (!holder")],
-  ["核對時取消仍送", "b3", swap("    if (!holder.isConnected) return;   // 查的時候按了取消＝不送\n", "")],
+  ["核對時取消仍送（兩道都拿掉）", "b3", (src) => swap("    if (!holder.isConnected) return;\n    const counted", "    const counted")(swap("    if (!holder.isConnected) return;   // 查的時候按了取消＝不送\n", "")(src))],
   ["重新整理後重開代表單", "c2", swap("  await machtileTakeoverOpenStop(code, null, order);\n", "  await machtileTakeoverOpenStop(code, null, machtileCardOrderForMachine(code));\n")],
   ["一般暫停停錯張", "d ", swap('machtileStationCmdOpen("stop", code, returnFocus, boundOrder, { legacyStop: true })', 'machtileStationCmdOpen("stop", code, returnFocus, null, { legacyStop: true })')],
   ["接手後當成做中", "e ", swap('  if (machtileHmcTakenNotStarted(order)) return "unstarted";\n', "")],
