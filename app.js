@@ -9665,6 +9665,22 @@ function setReportType(type) {
   machtileRenderSingleStationReport();
 }
 
+// L-183：加工機台的不良原因分「已加工／未加工」兩組；漏油那幾個是組裝、測試用的，加工機台不列。
+// 工廠同步來的清單照用（工廠沒開放的原因不會自己長出來）；不認得的新原因放最後，不藏。
+const MACHTILE_FAIL_REASON_PROCESSED = ["尺寸不良", "外觀", "刀具崩", "試刀"];
+const MACHTILE_FAIL_REASON_UNPROCESSED = ["材料不良", "前一站做壞"];
+const MACHTILE_FAIL_REASON_ASSEMBLY_ONLY = ["漏油", "壓力不足／保壓不良", "作動不順／卡住", "異音", "組裝錯誤（漏裝、裝反）"];
+function machtileFailReasonOptionsHtml(reasons, selected, placeholder) {
+  const list = reasons.filter((reason) => !MACHTILE_FAIL_REASON_ASSEMBLY_ONLY.includes(reason));
+  const option = (reason) => `<option value="${escapeHtml(reason)}"${reason === selected ? " selected" : ""}>${escapeHtml(machtileDisplayText(reason))}</option>`;
+  const group = (key, names) => {
+    const items = names.filter((reason) => list.includes(reason));
+    return items.length ? `<optgroup label="${escapeHtml(machtileTranslate(key))}">${items.map(option).join("")}</optgroup>` : "";
+  };
+  const known = [...MACHTILE_FAIL_REASON_PROCESSED, ...MACHTILE_FAIL_REASON_UNPROCESSED];
+  return `<option value="">${escapeHtml(placeholder)}</option>${group("fail_reason_group_processed", MACHTILE_FAIL_REASON_PROCESSED)}${group("fail_reason_group_unprocessed", MACHTILE_FAIL_REASON_UNPROCESSED)}${list.filter((reason) => !known.includes(reason)).map(option).join("")}`;
+}
+
 function machtileReportFailReasons() {
   return Array.from(machtileStationReportCore()?.FAIL_REASON_DEFAULTS || []);
 }
@@ -22753,6 +22769,7 @@ function machtileHmcRowStatus(row) {
   if (!counter.valid) return error(machtileDisplayText(counter.message));
   if (counter.added === 0) return { kind: "zero", text: machtileHmcText("zero"), send: false };
   if (counter.fail > 0 && !row.failReasonCode) return error(machtileHmcText("reason_first"));
+  if (counter.fail > 0 && row.failReasonCode === "其他" && !String(row.reportNote || "").trim()) return error(machtileTranslate("fail_reason_note_first"));
   return { kind: "ready", send: true, added: counter.added, good: counter.good, bad: counter.fail, total: counter.total,
     text: counter.fail > 0 ? machtileHmcText("added_bad", { n: counter.added, good: counter.good, bad: counter.fail }) : machtileHmcText("added", { n: counter.added }) };
 }
@@ -22886,7 +22903,7 @@ function machtileHmcRowMarkup(row, pallets) {
   const error = !row.sent && !row.uncertain && row.error ? `<p class="hmcall-error" role="alert" data-hmcall-row-error>${escapeHtml(machtileDisplayText(row.error))}</p>` : "";
   const ack = row.ack && !row.sent ? `<button type="button" class="hmcall-ack" data-hmcall-ack${st.submitting ? " disabled" : ""}>${escapeHtml(row.ack.label)}</button>` : "";
   const resolve = row.uncertain ? `<button type="button" class="hmcall-ack" data-hmcall-resolve${st.submitting ? " disabled" : ""}>${escapeHtml(machtileHmcText("check_again"))}</button>` : "";
-  const defect = row.defectOpen ? `<div class="hmcall-defect"><label><span>${escapeHtml(machtileHmcText("bad"))}</span><input type="number" inputmode="numeric" min="0" step="1" data-report-quantity data-hmcall-bad value="${escapeHtml(row.bad)}"${off}></label><label><span>${escapeHtml(machtileHmcText("reason"))}</span><select data-hmcall-reason${off}><option value="">${escapeHtml(machtileHmcText("choose_reason"))}</option>${reasons.map((item) => `<option value="${escapeHtml(item)}"${item === row.failReasonCode ? " selected" : ""}>${escapeHtml(machtileDisplayText(item))}</option>`).join("")}</select></label></div>` : "";
+  const defect = row.defectOpen ? `<div class="hmcall-defect"><label><span>${escapeHtml(machtileHmcText("bad"))}</span><input type="number" inputmode="numeric" min="0" step="1" data-report-quantity data-hmcall-bad value="${escapeHtml(row.bad)}"${off}></label><label><span>${escapeHtml(machtileHmcText("reason"))}</span><select data-hmcall-reason${off}>${machtileFailReasonOptionsHtml(reasons, row.failReasonCode, machtileHmcText("choose_reason"))}</select></label>${row.failReasonCode === "其他" ? `<label class="hmcall-reason-note"><span>${escapeHtml(machtileTranslate("report_fail_reason_note_label"))}</span><textarea rows="2" maxlength="500" data-hmcall-reason-note${off}>${escapeHtml(row.reportNote || "")}</textarea></label>` : ""}</div>` : "";
   return `<article class="hmcall-row is-${status.kind}" data-hmcall-row="${escapeHtml(row.key)}" data-hmcall-order="${escapeHtml(row.order.id)}">
     <div class="hmcall-rowtop">${machtileHmcOrderInfo(machtileHmcOrderFields(row.order, pallets, row.baselineState === "ready" ? row.done : null))}${machtileHmcDayCellMarkup(st.machineCode, row)}</div>
     <div class="hmcall-entry"><label><span>${escapeHtml(machtileHmcText(machtileHmcShift().morning ? "total_night" : "total_now"))}</span><input type="number" inputmode="numeric" min="0" step="1" data-report-quantity data-hmcall-total value="${escapeHtml(row.current)}" autocomplete="off"${off}></label><button type="button" class="hmcall-bad-toggle" data-hmcall-bad-toggle aria-expanded="${row.defectOpen}"${off}>${escapeHtml(machtileHmcText("bad_toggle"))}</button><b class="hmcall-status" data-hmcall-status role="status">${escapeHtml(status.text)}</b></div>
@@ -23804,9 +23821,11 @@ function machtileHandleHmcAllOrdersInput(event) {
     return true;
   }
   if (row.sent || row.uncertain || row.left) return true;
-  const field = target.hasAttribute("data-hmcall-total") ? "current" : target.hasAttribute("data-hmcall-bad") ? "bad" : target.hasAttribute("data-hmcall-reason") ? "failReasonCode" : "";
+  const field = target.hasAttribute("data-hmcall-total") ? "current" : target.hasAttribute("data-hmcall-bad") ? "bad" : target.hasAttribute("data-hmcall-reason") ? "failReasonCode" : target.hasAttribute("data-hmcall-reason-note") ? "reportNote" : "";
   if (!field || String(row[field]) === target.value) return true;   // 同一次輸入的 input＋change 只算一次
+  const noteToggled = field === "failReasonCode" && (row.failReasonCode === "其他") !== (target.value === "其他");
   row[field] = target.value;
+  if (noteToggled) row.reportNote = "";   // 換成別的原因＝「其他」寫的說明不可以跟著送
   // 數字改了＝新的一筆：上一次的預覽、要確認的提示都作廢（結果不明的列鎖住，不會走到這裡）
   Object.assign(row, { error: "", ack: null, stationReport: null });
   article.querySelector("[data-hmcall-row-error]")?.remove();
@@ -23815,6 +23834,7 @@ function machtileHandleHmcAllOrdersInput(event) {
   article.className = `hmcall-row is-${status.kind}`;
   const text = article.querySelector("[data-hmcall-status]");
   if (text) text.textContent = status.text;
+  if (noteToggled) machtileRenderHmcAllOrders();   // 「其他」要多出（或收起）填寫欄
   machtileHmcRefreshSubmit();
   return true;
 }
@@ -23847,7 +23867,7 @@ function machtileHandleHmcAllOrdersClick(event) {
     const row = rowOf(hit("data-hmcall-bad-toggle"));
     if (row && !row.sent && !row.uncertain && !st.submitting) {
       row.defectOpen = !row.defectOpen;
-      if (!row.defectOpen) Object.assign(row, { bad: "", failReasonCode: "", stationReport: null, ack: null, error: "" });   // 收起來＝這次沒有不良，不可以偷偷帶著送
+      if (!row.defectOpen) Object.assign(row, { bad: "", failReasonCode: "", reportNote: "", stationReport: null, ack: null, error: "" });   // 收起來＝這次沒有不良，不可以偷偷帶著送
       machtileRenderHmcAllOrders();
     }
   } else if (hit("data-hmcall-ack") || hit("data-hmcall-resolve")) {
@@ -32931,7 +32951,7 @@ function machtileApplySimpleReportChromeRun() {
   defectStepper?.classList.toggle("simple-hidden", !defectOpen);
   const reasons = machtileBatchState.stationReportSettings.failReasonCodesByMachine[code] || [];
   const disabled = busy ? " disabled" : "";
-  const reasonHtml = defectOpen ? `<label class="station-report-reason simple-report-reason"><span>${escapeHtml(machtileTranslate("simple_report_reason"))}</span><select data-station-report-reason="${escapeHtml(code)}"${disabled}>${[`<option value="">${escapeHtml(machtileTranslate("report_fail_reason_placeholder"))}</option>`, ...reasons.map((reason) => `<option value="${escapeHtml(reason)}"${reason === row.failReasonCode ? " selected" : ""}>${escapeHtml(reason)}</option>`)].join("")}</select></label>` : "";
+  const reasonHtml = defectOpen ? `<label class="station-report-reason simple-report-reason"><span>${escapeHtml(machtileTranslate("simple_report_reason"))}</span><select data-station-report-reason="${escapeHtml(code)}"${disabled}>${machtileFailReasonOptionsHtml(reasons, row.failReasonCode, machtileTranslate("report_fail_reason_placeholder"))}</select></label>` : "";
   const noteHtml = machtileSimpleReportNeedsNote(row, card) ? `<label class="station-report-note simple-report-note"><span>${escapeHtml(machtileTranslate((card?.guardCode || card?.code) === "OLD_ORDER_NEWER_OPEN" ? "simple_report_old_order_note" : "report_fail_reason_note_label"))}</span><textarea rows="2" maxlength="500" data-station-report-note="${escapeHtml(code)}"${disabled}>${escapeHtml(row.reportNote || "")}</textarea></label>` : "";
   machtileSimpleReportSetHtml("simpleReportReason", reasonHtml + noteHtml);
   // 4. 這次良品 N 件、不良 M 件（只讀既有計算結果；欄位若改名用防禦式讀法）

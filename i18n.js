@@ -853,6 +853,9 @@
       home_overtime_empty: "目前沒有 17:30 以後有實際動作的機台。",
       overtime_start_active: "加班開工中 {{time}} 起",
       counter_manual_help: "今天找不到開工或報工基準。請先按開工；若現場已有紙本基準，可手填並隨本次報工記錄。",
+      fail_reason_group_processed: "已加工（這台做壞的）",
+      fail_reason_group_unprocessed: "未加工（來的時候就壞）",
+      fail_reason_note_first: "請寫原因",
       report_fail_reason_label: "不良原因（有不良時必選）",
       report_fail_reason_placeholder: "選擇不良原因",
       report_fail_reason_required: "有不良數時，需選擇不良原因",
@@ -2432,6 +2435,9 @@
       home_overtime_empty: "Hiện không có máy có thao tác thực tế sau 17:30.",
       overtime_start_active: "Đang làm tăng ca từ {{time}}",
       counter_manual_help: "Không tìm thấy mốc bắt đầu hoặc báo cáo hôm nay. Hãy bấm bắt đầu trước; nếu hiện trường có mốc trên giấy, có thể nhập tay và lưu cùng báo cáo này.",
+      fail_reason_group_processed: "Lỗi sau khi gia công (máy này làm hỏng)", // _draft
+      fail_reason_group_unprocessed: "Lỗi chưa gia công (hỏng từ trước)", // _draft
+      fail_reason_note_first: "Hãy ghi lý do", // _draft
       report_fail_reason_label: "Lý do lỗi (bắt buộc khi có sản phẩm lỗi)", // _draft
       report_fail_reason_placeholder: "Chọn lý do lỗi", // _draft
       report_fail_reason_required: "Khi có số lượng lỗi, phải chọn lý do lỗi.", // _draft
