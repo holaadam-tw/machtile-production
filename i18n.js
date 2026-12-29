@@ -699,6 +699,13 @@
       station_report_soft_preview_incomplete: "預覽資料不完整；已擋下，沒有送出，請重新預覽。",
       station_report_preview_invalid: "預覽資料不完整；已阻擋正式送出。",
       station_report_confirmation_blocked: "已阻擋確認送出；可修改數量後重新預覽。",
+      zero_finish_preview_title: "預覽：還沒送出",
+      zero_finish_preview_body: "這次沒有新增數量，確認後只會把這一道完工。",
+      zero_finish_preview_total: "完工後總數：良品 {{good}}、不良 {{fail}}",
+      zero_finish_preview_gap: "比計畫少 {{quantity}} 件",
+      zero_finish_preview_reason: "原因：{{reason}}",
+      zero_finish_hold_confirm: "長按 0.8 秒確認完工",
+      zero_finish_back: "返回修改",
       station_report_next_clear: "下一筆（清空數量）",
       station_report_context_incomplete: "這張單的舊 MES 資料不完整，暫時不能用智慧報工，請通知生管。",
       station_report_preview_hint: "送出前會先由套用端唯讀預覽；預覽完成以前不會建立正式報工。",
@@ -2257,6 +2264,13 @@
       station_report_soft_preview_incomplete: "Dữ liệu xem trước không đầy đủ; đã chặn, chưa gửi. Hãy xem trước lại.", // _draft
       station_report_preview_invalid: "Dữ liệu xem trước không đầy đủ; đã chặn gửi chính thức.", // _draft
       station_report_confirmation_blocked: "Đã chặn gửi xác nhận; có thể sửa số lượng rồi xem trước lại.", // _draft
+      zero_finish_preview_title: "Xem trước: chưa gửi", // _draft
+      zero_finish_preview_body: "Lần này không thêm số lượng; xác nhận sẽ chỉ hoàn tất công đoạn này.", // _draft
+      zero_finish_preview_total: "Tổng sau hoàn tất: đạt {{good}}, lỗi {{fail}}", // _draft
+      zero_finish_preview_gap: "Ít hơn kế hoạch {{quantity}} sản phẩm", // _draft
+      zero_finish_preview_reason: "Lý do: {{reason}}", // _draft
+      zero_finish_hold_confirm: "Nhấn giữ 0,8 giây để xác nhận hoàn tất", // _draft
+      zero_finish_back: "Quay lại sửa", // _draft
       station_report_next_clear: "Mục tiếp theo (xóa số lượng)", // _draft
       station_report_context_incomplete: "Dữ liệu MES cũ của lệnh này không đầy đủ nên tạm thời không thể báo công thông minh; vui lòng báo cho điều độ.", // _draft
       station_report_preview_hint: "Trước khi gửi, hệ thống áp dụng sẽ chỉ xem trước; chưa hoàn tất xem trước thì chưa tạo báo công chính thức.", // _draft
