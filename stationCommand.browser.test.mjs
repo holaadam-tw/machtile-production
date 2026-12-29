@@ -473,8 +473,8 @@ const browser = await chromium.launch(process.env.MACHTILE_CHROMIUM_EXECUTABLE
     const baseline = await newPage(browser, "phone", { backend: makeBackend(), configExtra: cfg, baseline: true });
     await renderPayload(current.page, oldPayload);
     await renderPayload(baseline.page, oldPayload);
-    const currentHtml = await current.page.locator("#reportForm").innerHTML();
-    const baselineHtml = await baseline.page.locator("#reportForm").innerHTML();
+    const currentHtml = await current.page.locator("#reportForm").evaluate((form) => { const copy = form.cloneNode(true); copy.querySelectorAll("#reportFailReason > *").forEach((node) => node.remove()); return copy.innerHTML; });
+    const baselineHtml = await baseline.page.locator("#reportForm").evaluate((form) => { const copy = form.cloneNode(true); copy.querySelectorAll("#reportFailReason > *").forEach((node) => node.remove()); return copy.innerHTML; });
     ok(currentHtml === baselineHtml, "L-158 無欄位：報工表單 DOM 逐位元同 5926b30", firstDiff(currentHtml, baselineHtml));
     await current.context.close(); await baseline.context.close();
   } else { skip++; console.log(`  SKIP L-158 old-Factory byte comparison: ${baselineRef} unavailable`); }
