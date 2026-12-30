@@ -420,7 +420,7 @@
       const done = Math.max(0, Number(o.done) || 0);
       const base = { key, workOrderNo: o.workOrderNo || "", machine: o.machine || "", part: o.part || "", process: o.process || "", total, done, doneLabel: o.doneLabel || "", dueDate: o.dueDate || "" };
       if (!(total > 0)) { insufficient.push({ ...base, reason: "訂單數量未填" }); return; }
-      const remaining = total - done;
+      const remaining = total - Math.max(done, Number(o.counted) || 0);   // L-193：不良也扣掉
       if (remaining <= 0) { excludedOver += 1; return; }
       const due = /^\d{4}-\d{2}-\d{2}/.test(String(o.dueDate || "")) ? String(o.dueDate).slice(0, 10) : "";
       if (!due) { insufficient.push({ ...base, remaining, reason: "沒有交期" }); return; }

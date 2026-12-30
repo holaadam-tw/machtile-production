@@ -857,6 +857,25 @@
       fail_reason_group_unprocessed: "未加工（來的時候就壞）",
       fail_reason_note_first: "請寫原因",
       fail_reason_stop_note: "（不良原因選「其他」，請在這裡寫原因）",
+      defect_kind_processed: "已加工不良（含在機台總數內）",
+      defect_kind_unprocessed: "未加工不良（不含在機台總數內）",
+      defect_kind_reason: "原因",
+      defect_kind_reason_pick: "選擇原因",
+      defect_kind_other: "其他（自己填）",
+      defect_kind_note: "自己填原因",
+      defect_kind_sum_good: "良品 {{good}} = 機台總數 {{total}} − 已報 {{done}}{{note}} − 已加工不良 {{processed}}",
+      defect_kind_sum_done_note: "（另有未加工不良 {{n}} 不在總數內）",
+      defect_kind_sum_bad: "不良共 {{bad}}：已加工 {{processed}}、未加工 {{unprocessed}}（未加工不扣良品）",
+      defect_kind_reported: "其中未加工不良 {{n}}",
+      defect_kind_total_label: "機台目前總數（這張單，含已加工不良）",
+      defect_kind_exceeds_added: "已加工不良比這次多出來的件數還多，請確認",
+      defect_kind_unknown: "讀不到已報的未加工不良件數，有不良時先不能送出，請找生管",
+      defect_kind_mismatch: "已報的未加工不良比已報不良還多，資料對不上，先不能報工，請找生管",
+      defect_kind_err_integer: "不良數要填整數",
+      defect_kind_err_reason_processed: "請選已加工不良的原因",
+      defect_kind_err_note_processed: "請寫已加工不良的原因",
+      defect_kind_err_reason_unprocessed: "請選未加工不良的原因",
+      defect_kind_err_note_unprocessed: "請寫未加工不良的原因",
       report_fail_reason_label: "不良原因（有不良時必選）",
       report_fail_reason_placeholder: "選擇不良原因",
       report_fail_reason_required: "有不良數時，需選擇不良原因",
@@ -2440,6 +2459,25 @@
       fail_reason_group_unprocessed: "Lỗi chưa gia công (hỏng từ trước)", // _draft
       fail_reason_note_first: "Hãy ghi lý do", // _draft
       fail_reason_stop_note: "(Đã chọn lý do lỗi \"Khác\", hãy ghi lý do ở đây)", // _draft
+      defect_kind_processed: "Lỗi đã gia công (ĐÃ tính trong tổng số máy)", // _draft
+      defect_kind_unprocessed: "Lỗi chưa gia công (KHÔNG tính trong tổng số máy)", // _draft
+      defect_kind_reason: "Lý do", // _draft
+      defect_kind_reason_pick: "Chọn lý do", // _draft
+      defect_kind_other: "Khác (tự ghi)", // _draft
+      defect_kind_note: "Tự ghi lý do", // _draft
+      defect_kind_sum_good: "Hàng đạt {{good}} = Tổng máy {{total}} − đã báo {{done}}{{note}} − lỗi đã gia công {{processed}}", // _draft
+      defect_kind_sum_done_note: " (ngoài ra {{n}} lỗi chưa gia công không tính trong tổng)", // _draft
+      defect_kind_sum_bad: "Tổng lỗi {{bad}}: đã gia công {{processed}}, chưa gia công {{unprocessed}} (lỗi chưa gia công không trừ vào hàng đạt)", // _draft
+      defect_kind_reported: "Trong đó lỗi chưa gia công {{n}}", // _draft
+      defect_kind_total_label: "Tổng số hiện tại trên máy (phiếu này, gồm lỗi đã gia công)", // _draft
+      defect_kind_exceeds_added: "Số lỗi đã gia công nhiều hơn số tăng thêm lần này, hãy kiểm tra", // _draft
+      defect_kind_unknown: "Không đọc được số lỗi chưa gia công đã báo; khi có hàng lỗi thì tạm thời chưa gửi được, hãy báo bộ phận kế hoạch", // _draft
+      defect_kind_mismatch: "Số lỗi chưa gia công đã báo nhiều hơn tổng lỗi đã báo, dữ liệu không khớp; tạm thời chưa báo được, hãy báo bộ phận kế hoạch", // _draft
+      defect_kind_err_integer: "Số lỗi phải là số nguyên", // _draft
+      defect_kind_err_reason_processed: "Hãy chọn lý do lỗi đã gia công", // _draft
+      defect_kind_err_note_processed: "Hãy ghi lý do lỗi đã gia công", // _draft
+      defect_kind_err_reason_unprocessed: "Hãy chọn lý do lỗi chưa gia công", // _draft
+      defect_kind_err_note_unprocessed: "Hãy ghi lý do lỗi chưa gia công", // _draft
       report_fail_reason_label: "Lý do lỗi (bắt buộc khi có sản phẩm lỗi)", // _draft
       report_fail_reason_placeholder: "Chọn lý do lỗi", // _draft
       report_fail_reason_required: "Khi có số lượng lỗi, phải chọn lý do lỗi.", // _draft

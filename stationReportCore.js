@@ -223,6 +223,15 @@
       p_acks: form.acks.length ? form.acks : null,
       p_client_guard_snapshot: form.clientGuardSnapshot,
     };
+    // L-194：不良分兩種。p_fail_qty 仍是合計；只有「有不良」才多帶這兩個參數（沒不良時跟以前一模一樣）。
+    if (x.defectKinds === true && form.failQty > 0) {
+      const unprocessed = Number(x.failUnprocessedQty ?? 0);
+      const reason = String(x.failUnprocessedReasonCode || "").trim();
+      const known = Array.isArray(failReasonCodes) && failReasonCodes.includes(reason);
+      if (!Number.isInteger(unprocessed) || unprocessed < 0 || unprocessed > form.failQty) throw new ContractError("INVALID_REPORT_QTY", "未加工不良件數不正確，請重新填寫。");
+      if (unprocessed > 0 && !known) throw new ContractError(reason ? "INVALID_FAIL_REASON" : "FAIL_REASON_REQUIRED", "請選擇有效的不良原因。");
+      if (unprocessed > 0) Object.assign(args, { p_fail_unprocessed_qty: unprocessed, p_fail_unprocessed_reason_code: reason });   // 0 件不帶：雲端舊版不認得這兩個參數
+    }
     // The rollout flag deliberately owns the RPC shape. With the flag off these
     // keys do not exist, preserving the old request byte-for-byte.
     if (x.outsourceReceiptDialogEnabled === true) {

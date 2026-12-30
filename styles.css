@@ -14203,3 +14203,15 @@ body.hide-admin-menu .mobile-tabs { grid-auto-flow: column; grid-auto-columns: 1
 .wrong-order-hint-card>strong { color:#9a3412; font-size:1.2rem; }
 .wrong-order-hint-card>div { display:grid; gap:10px; }
 .wrong-order-hint-card button { min-height:44px; }
+
+/* L-194：不良分兩種（旗標開才會出現） */
+.hmcall-kinds, #defectKindsField, .batch-kinds, .takeover-panel [data-defect-kinds] { margin-top: 8px; }
+.batch-kinds { grid-column: 1 / -1; }
+.defect-kinds { display: grid; gap: 10px; }
+.defect-kind { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; }
+.defect-kind label { display: grid; gap: 3px; min-width: 0; }
+.defect-kind label > span { color: #475467; font-size: 14px; font-weight: 700; }
+.defect-kind input, .defect-kind select, .defect-kind textarea { box-sizing: border-box; width: 100%; min-width: 0; min-height: 48px; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; color: #111; font: inherit; font-size: 18px; font-weight: 700; }
+.defect-kind-sum { display: grid; gap: 2px; margin: 0; color: #111; font-size: 17px; font-weight: 800; overflow-wrap: anywhere; }
+.defect-kinds [hidden], #defectKindsField[hidden], #defectQtyLabel[hidden], #defectQtyStepper[hidden] { display: none !important; }
+[data-simple-report-unprocessed] { color: #475467; font-weight: 700; }

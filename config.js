@@ -126,6 +126,8 @@ window.MACHTILE_CONFIG = {
   // 開工計數高於系統已報時，開工 applied 後沿用卡片報工路徑補報差額。
   startBackfillEnabled: true,
   reportTotalSemanticsEnabled: true,
+  // L-194 不良分「已加工／未加工」兩格：要等雲端 fail_unprocessed 那包上線後才能開；關＝畫面與送出內容照舊。
+  reportDefectKindsEnabled: false,
   reportBackgroundPreviewEnabled: true,
   reportCounterMetaRpcEnabled: false,
   reportQtyJumpWarnEnabled: true,
