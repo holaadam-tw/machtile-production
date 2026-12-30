@@ -174,7 +174,7 @@ test("uncertain report recovery runs through the real APP", async (t) => {
   const ackOrders = await page.evaluate(async ({ uuid }) => {
     const outcomes = {};
     for (const mode of ["retry", "preview"]) {
-      const args = { p_command_uuid: uuid, p_preview: false, p_machine_code: "A01", p_expected_order_no: "MO-1", p_good_qty: 3, p_fail_qty: 0 };
+      const args = { p_command_uuid: uuid, p_preview: false, p_machine_code: "A01", p_expected_order_no: "MO-1", p_expected_index_sn: 1, p_good_qty: 3, p_fail_qty: 0 };
       const result = mode === "retry" ? { reject_code: "OLD_ORDER_NEWER_OPEN" } : { reject_code: "OLD_ORDER_NEWER_OPEN", status: "previewed" };
       const flow = { args: structuredClone(args), result, preview: result, phase: "previewed" };
       const row = { stationReport: flow, reportNote: "confirmed" };
@@ -189,7 +189,8 @@ test("uncertain report recovery runs through the real APP", async (t) => {
         createClient: () => ({ submit: async (sent) => ({ ...sent, status: "applied" }) }),
       };
       machtileBatchRow = () => row;
-      machtileStationReportOrderForCode = () => ({ id: "MO-1" });
+      machtileStationReportOrderForCode = () => ({ id: "MO-1", processId: "P-1" });
+      machtileBatchState.stationReportIdentityByProcess = new Map([["P-1", { legacy_index_sn: 1 }]]);   // L-195：再確認要認得是同一張單、同一道
       machtileRenderStationReportSurfaces = () => {};
       machtileHandleOutsourceReceiptResult = async () => {};
       machtileRecordSingleStationProductionReport = async () => {};
