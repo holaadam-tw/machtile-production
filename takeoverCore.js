@@ -71,9 +71,11 @@
     const policy = normalizePolicies(policies).find((row) => row.code === text(form?.reason_code).toUpperCase());
     const integer = (value) => /^\d+$/.test(text(value)) && Number(value) >= 0;
     const errors = {};
+    const done = stopTotals(totals);
+    // 兩格不良都沒填＝0 件（打錯字時 splitDefects 給 -1，仍會擋）
+    if (done.kinds && text(form?.fail_qty) === "") form = { ...form, fail_qty: "0" };
     if (!integer(form?.good_qty)) errors.good_qty = "required_nonnegative_integer";
     if (!integer(form?.fail_qty)) errors.fail_qty = "required_nonnegative_integer";
-    const done = stopTotals(totals);
     if (done.machineTotal) {
       const fail = Number(form?.fail_qty);
       if (integer(form?.fail_qty) && fail > 0 && done.failDone == null) errors.fail_qty = "fail_done_unknown";
@@ -92,14 +94,19 @@
     if (policy?.note_required && !text(form?.note)) errors.note = "required";
     if (done.kinds) { if (delta.fail > 0 && form?.fail_kinds_error) errors.fail_reason_code = "fail_kinds_incomplete"; }
     else if (!errors.fail_reason_code && delta.fail > 0 && text(form?.fail_reason_code) === "其他" && !text(form?.note)) errors.note = "required";   // L-183：選「其他」要寫原因
+    // 雲端最多收 500 字；兩段「其他」說明會跟備註併成一句
+    if (!errors.note && stopNote(form, totals, delta).length > 500) errors.note = "note_too_long";
     return { ok: Object.keys(errors).length === 0, errors, policy };
+  }
+  function stopNote(form, totals, delta) {
+    return totals?.kinds === true && delta.fail > 0 ? [text(form?.fail_kinds_note), text(form?.note)].filter(Boolean).join("；") : text(form?.note);
   }
   function stopPayload(form, totals) {
     const delta = stopDeltas(form, totals);
     return { good_qty: delta.good, fail_qty: delta.fail, reason_code: text(form.reason_code).toUpperCase(),
       fail_reason_code: delta.fail > 0 ? text(form.fail_reason_code) || null : null,
       allow_takeover: form.allow_takeover === true,
-      note: totals?.kinds === true && delta.fail > 0 ? [text(form.fail_kinds_note), text(form.note)].filter(Boolean).join("；") : text(form.note),
+      note: stopNote(form, totals, delta),
       ...(totals?.kinds === true && delta.failUnprocessed > 0 ? { fail_unprocessed_qty: delta.failUnprocessed,
         fail_unprocessed_reason_code: text(form.fail_unprocessed_reason_code) || null } : {}) };
   }

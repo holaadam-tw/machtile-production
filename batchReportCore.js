@@ -429,7 +429,7 @@
       String(toInt(row?.legacyGood) ?? toInt(row?.current) ?? 0),
       qty ? String(toInt(row?.bad) ?? 0) : "0",
       qty ? String(row?.failReasonCode || "") : "",
-      ...(row?.defectKinds === true ? [String(toInt(row?.badUnprocessed) ?? 0), String(row?.failUnprocessedReasonCode || "")] : []),
+      ...(row?.defectKinds === true && toInt(row?.badUnprocessed) > 0 ? [String(toInt(row?.badUnprocessed)), String(row?.failUnprocessedReasonCode || "")] : []),
       qty ? String(row?.reportNote || "").trim() : "",
       String(row?.operatorId || ""),
       row?.finished === true ? "finish" : "report",

@@ -24,7 +24,7 @@ const base = `http://127.0.0.1:${server.address().port}/`;
 const fake = "https://finish-once.test";
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const tenantId = id(1), workOrderId = id(101), processId = id(301);
-const ORDER = "XX01202609290017";
+const ORDER = "XX01202609290017", ORDER2 = "XX01202612010002";
 const browser = await chromium.launch(process.env.MACHTILE_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MACHTILE_CHROMIUM_EXECUTABLE } : {});
 const only = process.env.L195_ONLY || "";
 const failures = [];
@@ -42,22 +42,24 @@ async function scenario(name, opts, run) {
     const req = route.request(); const url = new URL(req.url()); const p = url.pathname;
     const json = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (url.origin === base.slice(0, -1)) {
-      if (p === "/config.js") return route.fulfill({ contentType: "text/javascript", body: `window.MACHTILE_CONFIG=${JSON.stringify({ authMode: "dev-nologin", supabaseUrl: fake, supabaseAnonKey: "test", useSupabase: true, enableStationReport: true, stationReportMachines: ["A04"], reportTotalSemanticsEnabled: true, sendReportedBaseline: true, stationReportTerminalPollMs: 500, enableFinishButton: true, enableFinishClose: true, finishCloseMachines: ["A04"], enableShortCompletion: true, shortCompletionMachines: ["A04"], enableCloseShortGuard: true, closeShortGuardMachines: ["A04"], stationCommandMachines: ["A04"], enableOutboxSubmit: true, disableServiceWorker: true })};` });
+      if (p === "/config.js") return route.fulfill({ contentType: "text/javascript", body: `window.MACHTILE_CONFIG=${JSON.stringify({ authMode: "dev-nologin", supabaseUrl: fake, supabaseAnonKey: "test", useSupabase: true, enableStationReport: true, stationReportMachines: ["A04", "A05"], reportTotalSemanticsEnabled: true, sendReportedBaseline: true, stationReportTerminalPollMs: 500, enableFinishButton: true, enableFinishClose: true, finishCloseMachines: ["A04", "A05"], enableShortCompletion: true, shortCompletionMachines: ["A04", "A05"], enableCloseShortGuard: true, closeShortGuardMachines: ["A04"], stationCommandMachines: ["A04", "A05"], enableOutboxSubmit: true, disableServiceWorker: true })};` });
       return route.continue();
     }
     if (url.origin !== fake) return route.abort();
     const select = url.searchParams.get("select") || "";
     if (p.endsWith("/rpc/machtile_get_station_report_guard_config")) return json({ factory_synced: true, machine_code: "A04", report_enabled: true, report_enabled_machines: { A04: true }, fail_reason_codes: ["尺寸不良", "其他"] });
-    if (p.endsWith("/v_work_order_cards")) return json([{ id: workOrderId, tenant_id: tenantId, work_order_no: ORDER, part_no: "CRG-10-01", part_name: "測試件", quantity: s.order, due_date: "2026-12-31", priority: "normal", work_order_status: "in_progress", current_process_id: processId, current_process_name: "車床", current_process_status: "running", machine_name: "A04", qty_completed: db.good, qty_defect: db.fail, progress_percent: 10, current_process_off_station: false }]);
-    if (p.endsWith("/v_machine_management_cards")) return json([{ id: id(201), machine_code: "A04", machine_name: "A04", machine_type: "車床", status: "running", display_order: 1 }]);
-    if (p.endsWith("/work_order_processes") && select.includes("legacy_index_sn")) return json([{ id: processId, legacy_index_sn: 2, manufacture_ii_id: null, simulation_id: "Y011E721YVTU", work_orders: { part_no: "CRG-10-01" } }]);
-    if (p.endsWith("/work_order_processes") && select.includes("qty_completed") && !select.includes("machines!")) return json([{ id: processId, qty_completed: db.good, qty_defect: db.fail }]);
+    if (p.endsWith("/v_work_order_cards")) return json([{ id: workOrderId, tenant_id: tenantId, work_order_no: ORDER, part_no: "CRG-10-01", part_name: "測試件", quantity: s.order, due_date: "2026-12-31", priority: "normal", work_order_status: "in_progress", current_process_id: processId, current_process_name: "車床", current_process_status: "running", machine_name: "A04", qty_completed: db.good, qty_defect: db.fail, progress_percent: 10, current_process_off_station: false },
+      ...(s.second ? [{ id: id(102), tenant_id: tenantId, work_order_id: id(102), work_order_no: ORDER2, part_no: "CRG-20-01", part_name: "另一張", quantity: 40, due_date: "2026-12-31", priority: "normal", work_order_status: "in_progress", current_process_id: id(302), current_process_name: "車床", current_process_status: "running", machine_name: s.second, qty_completed: 5, qty_defect: 0, progress_percent: 10, current_process_off_station: false }] : [])]);
+    if (p.endsWith("/v_machine_management_cards")) return json([{ id: id(201), machine_code: "A04", machine_name: "A04", machine_type: "車床", status: "running", display_order: 1 }, ...(s.second === "A05" ? [{ id: id(202), machine_code: "A05", machine_name: "A05", machine_type: "車床", status: "running", display_order: 2 }] : [])]);
+    if (p.endsWith("/work_order_processes") && select.includes("legacy_index_sn")) return json([{ id: processId, legacy_index_sn: 2, manufacture_ii_id: null, simulation_id: "Y011E721YVTU", work_orders: { part_no: "CRG-10-01" } }, ...(s.second ? [{ id: id(302), legacy_index_sn: 2, manufacture_ii_id: null, simulation_id: "Y011E721ZZZZ", work_orders: { part_no: "CRG-20-01" } }] : [])]);
+    if (p.endsWith("/work_order_processes") && select.includes("qty_completed") && !select.includes("machines!")) return json([{ id: processId, qty_completed: db.good, qty_defect: db.fail }, ...(s.second ? [{ id: id(302), qty_completed: 5, qty_defect: 0 }] : [])]);
     if (p.endsWith("/app_users")) return json([{ id: id(901), name: "測試員", legacy_user_id: "TEST-001" }]);
-    if (p.endsWith("/rpc/batch_report_progress")) return json([{ process_id: processId, legacy_output: db.good, legacy_fail: db.fail, pending_output: 0, pending_fail: 0, pending_count: 0, last_report_at: "2026-12-30T03:00:00Z", actual_start_at: "2026-12-30T00:00:00Z" }]);
+    if (p.endsWith("/rpc/batch_report_progress")) return json([{ process_id: processId, legacy_output: db.good, legacy_fail: db.fail, pending_output: 0, pending_fail: 0, pending_count: 0, last_report_at: "2026-12-30T03:00:00Z", actual_start_at: "2026-12-30T00:00:00Z" }, ...(s.second ? [{ process_id: id(302), legacy_output: 5, legacy_fail: 0, pending_output: 0, pending_fail: 0, pending_count: 0, last_report_at: "2026-12-30T03:00:00Z", actual_start_at: "2026-12-30T00:00:00Z" }] : [])]);
     if (p.endsWith("/production_reports") && req.method() === "GET") return json(select === "report_type,report_payload,created_at" ? [{ report_type: "dailyStart", created_at: "2026-12-30T00:00:00Z", report_payload: { machine_qty: 0 } }] : []);
     if (p.endsWith("/rpc/field_report_upsert")) {
       const body = req.postDataJSON(); db.recordPosts += 1;
       const uuid = body.p_report_uuid; const inserted = !db.records.has(uuid);
+      if (s.recordFailOnce) { s.recordFailOnce = false; return json({ message: "temporary" }, 503); }
       if (inserted) db.records.set(uuid, body.p_payload);
       return json({ report_id: id(800 + db.records.size), inserted });
     }
@@ -253,6 +255,85 @@ await scenario("reply-lost-then-reload", { order: 62, planned: 62, good: 10, dro
   const again = await t.load();
   assert.equal(await t.until(() => t.db.records.size === 1, 20000), true, "record is written after reload");
   t.once(52, 0); await again.close();
+});
+
+// 等結果時換了畫面：紀錄一定寫在原本那張單（獨立審查 A1 的反例）
+const switching = then => async t => {
+  const page = await t.load(); await t.openFinish(page); await t.fill(page, 64);
+  await t.preview(page); await t.hold(page);
+  assert.equal(await t.until(() => t.db.finals.length === 1), true, "report sent");
+  await page.evaluate(() => closeReport());
+  if (then) {
+    await page.evaluate(orderNo => {
+      const order = state.workOrders.find(o => o.id === orderNo); const machine = state.machines.find(m => (m.code || m.id || m.name) === order.machine) || state.machines[0];
+      machine.order = order; state.assignedCardOrders = [order];
+      document.querySelector("#workOrderGrid").innerHTML = renderMachineCard(machine);
+    }, ORDER2);
+    // 開另一張的完工畫面（跟卡片按鈕走同一支函式）
+    const opened = await page.evaluate(([orderNo, processId]) => { const order = state.workOrders.find(o => o.id === orderNo);
+      openFinishReport(orderNo, { machine: order.machine, processId });
+      return { sel: selectedOrder?.id, single: machtileSingleStationReportState.machineCode, toast: document.querySelector("#toast")?.textContent }; }, [ORDER2, id(302)]);
+    assert.equal(opened.sel, ORDER2, `other order opened ${JSON.stringify(opened)}`);
+  }
+  assert.equal(await t.until(() => t.db.records.size > 0, 20000), true, "record written");
+  await page.waitForTimeout(500);
+  t.once(54, 0);
+  assert.equal([...t.db.records.values()][0].process_id, processId, "record belongs to the submitted order");
+};
+await scenario("ack-then-close-sheet", { order: 62, planned: 62, good: 10, soft: true, applyMs: 4000 }, switching(false));
+await scenario("ack-then-other-order-same-machine", { order: 62, planned: 62, good: 10, soft: true, applyMs: 6000, second: "A04" }, switching(true));
+await scenario("ack-then-other-machine", { order: 62, planned: 62, good: 10, soft: true, applyMs: 6000, second: "A05" }, switching(true));
+
+// 很久以前送出、後來才知道「不需要短交」→ 不替人關站；剛送的照舊自動改送（獨立審查 A2 的反例）
+for (const [label, ageMs, expected] of [["20h", 20 * 3600e3, 0], ["6min", 6 * 60e3, 0], ["1min", 60e3, 1]]) await scenario(`late-not-needed-${label}`, { order: 62, planned: 61, good: 61 }, async t => {
+  const page = await t.load(); await t.openFinish(page);
+  const close = await page.evaluate(async age => {
+    const record = { commandUuid: crypto.randomUUID(), commandType: "close", machineCode: "A04", orderNo: "XX01202609290017", step: 2, partNo: "CRG-10-01", manufactureIiId: null,
+      expectedSimulationId: "Y011E721YVTU", shortCompletion: { reason_code: "SCRAP", note: "" }, startedAt: Date.now() - age, finishCloseReportCommandUuid: crypto.randomUUID() };
+    machtileFinishCloseSetResult("A04", { phase: "rejected", code: "SHORT_COMPLETION_NOT_NEEDED", terminal: true }, record);
+    machtileFinishCloseRetryOrdinary("A04", { phase: "rejected", code: "SHORT_COMPLETION_NOT_NEEDED" }, record);
+    await new Promise(r => setTimeout(r, 1500));
+    return machtileStationReportState(machtileBatchRow("A04")).close;
+  }, ageMs);
+  assert.equal(t.db.closes.length, expected);
+  if (!expected) { assert.equal(close.phase, "rejected"); assert.ok(close.message, "reason stays on screen"); assert.equal(t.db.closed, false); }
+});
+
+// 昨天的報工今天補寫 → 日期算昨天
+await scenario("resume-uses-report-day", { order: 62, planned: 62, good: 10, applyMs: 2000 }, async t => {
+  const page = await t.load(); await t.openFinish(page); await t.fill(page, 62);
+  await t.preview(page); await t.hold(page);
+  assert.equal(await t.until(() => t.db.finals.length === 1), true);
+  const day = await page.evaluate(() => { const k = "machtile.stationReportRecords.v1", all = JSON.parse(localStorage.getItem(k)); const at = Date.now() - 24 * 3600e3;
+    for (const r of Object.values(all)) r.savedAt = at; localStorage.setItem(k, JSON.stringify(all)); return machtileFactoryDateIso(at); });
+  await page.close(); await t.load();
+  assert.equal(await t.until(() => t.db.records.size === 1, 20000), true);
+  t.once(52, 0); assert.equal([...t.db.records.values()][0].report_date, day);
+});
+
+// 平板整天不重新整理：這一筆沒寫成，同一頁自己補，而且只有一筆
+await scenario("same-page-resume", { order: 62, planned: 62, good: 10, applyMs: 300 }, async t => {
+  const page = await t.load(); await t.openFinish(page);
+  await page.evaluate(() => { const real = window.setTimeout; window.setTimeout = (fn, ms, ...a) => real(fn, ms === 90000 ? 4000 : ms, ...a);
+    window.machtileRecordSingleStationProductionReport = async () => { throw new Error("temporary"); }; });
+  await t.fill(page, 62); await t.preview(page); await t.hold(page);
+  assert.equal(await t.until(() => t.db.good === 62), true);
+  assert.equal(t.db.records.size, 0, "first write failed");
+  assert.equal(await t.until(() => t.db.records.size === 1, 20000), true, "written later without reload");
+  await page.waitForTimeout(500); t.once(52, 0);
+  assert.equal(await page.evaluate(() => localStorage.getItem("machtile.stationReportRecords.v1")), null);
+});
+
+// 紀錄未確認時，下方橫幅不可以同時說「已完成寫入」
+await scenario("unconfirmed-banner", {}, async t => {
+  const page = await t.load(); await t.openFinish(page);
+  const text = await page.evaluate(async () => {
+    const order = machtileSingleStationReportOrder("A04"); const flow = machtileStationReportState(machtileBatchRow("A04"));
+    flow.result = { command_uuid: "11111111-1111-4111-8111-111111111111", command_type: "report", status: "applied", good_qty: 5, fail_qty: 0 };
+    await machtileStationReportFinalizeApplied("A04", { p_command_uuid: "22222222-2222-4222-8222-222222222222", p_good_qty: 5, p_fail_qty: 0 }, { order });
+    return document.getElementById("stationReportBackgroundStatus")?.textContent || "";
+  });
+  assert.match(text, /請勿重送數量/); assert.doesNotMatch(text, /已完成寫入/); assert.equal(t.db.records.size, 0);
 });
 
 // 指令編號對不上（不知道是哪一筆）→ 不寫任何有數量的紀錄

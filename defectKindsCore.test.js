@@ -96,3 +96,28 @@ test("L-193 還剩幾件＝工單−良−全部不良，不小於 0；剛報完
   const risk = (order) => analytics.dueRisk({ orders: [order], reports: [], nowMs: Date.parse("2026-10-02T09:00:00+08:00") }).excludedOver;
   assert.deepEqual([risk(due), risk({ ...due, counted: 414 })], [0, 1]);
 });
+
+test("stop form: both defect boxes empty means zero, garbage is still blocked", () => {
+  const form = { good_qty: "50", fail_qty: "", reason_code: "SHIFT_END", allow_takeover: true, allow_takeover_touched: true };
+  const totals = { goodDone: 40, failDone: 0, failUnprocessed: 0, machineTotal: true, kinds: true };
+  assert.equal(takeover.validateStop(form, undefined, totals).errors.fail_qty, undefined);
+  assert.deepEqual([takeover.stopPayload(form, totals).good_qty, takeover.stopPayload(form, totals).fail_qty], [10, 0]);
+  assert.equal(takeover.validateStop({ ...form, fail_qty: "-1" }, undefined, totals).errors.fail_qty, "required_nonnegative_integer");
+  assert.equal(takeover.validateStop(form, undefined, { ...totals, kinds: undefined }).errors.fail_qty, "required_nonnegative_integer", "flag off is unchanged");
+});
+
+test("stop note: the joined note is limited to what the cloud accepts", () => {
+  const totals = { goodDone: 40, failDone: 0, failUnprocessed: 0, machineTotal: true, kinds: true };
+  const form = (n) => ({ good_qty: "50", fail_qty: "1", fail_unprocessed_qty: 0, fail_reason_code: "其他", fail_kinds_note: "甲".repeat(200), note: "乙".repeat(n), reason_code: "SHIFT_END", allow_takeover: true, allow_takeover_touched: true });
+  assert.equal(takeover.stopPayload(form(299), totals).note.length, 500);
+  assert.equal(takeover.validateStop(form(299), undefined, totals).errors.note, undefined);
+  assert.equal(takeover.validateStop(form(300), undefined, totals).errors.note, "note_too_long");
+});
+
+test("batch uuid: turning the flag on does not change the key while nothing is unprocessed", () => {
+  const batch = require("./batchReportCore.js");
+  const row = { machineCode: "A04", order: { processId: "p" }, legacyGood: 1, current: 3, bad: 0 };
+  const saved = batch.ensureReportUuid(null, row, () => "u1");
+  assert.equal(batch.ensureReportUuid(saved, { ...row, defectKinds: true, badUnprocessed: "0" }, () => "u2").reportUuid, "u1");
+  assert.equal(batch.ensureReportUuid(saved, { ...row, defectKinds: true, badUnprocessed: "2" }, () => "u2").reportUuid, "u2");
+});

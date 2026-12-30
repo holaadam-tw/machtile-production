@@ -148,14 +148,15 @@
   // 沿用車床短交合約：close 指令的 p_short_completion = { reason_code: MATERIAL_SHORT|SCRAP|OTHER, note }。
   const SHORT_REASONS = Object.freeze(["MATERIAL_SHORT", "SCRAP", "OTHER"]);
   // planned＝工單數量；reportedGood＝已報良品（舊 MES＋待回寫）；thisGood＝完工時最後這次的良品。
+  // reportedFail／thisFail＝不良：做壞的也用掉工單量，不能再做（owner 12/30）；跟工廠一般關站同算法。done 仍只算良品。
   // 讀不到已報數 → known=false（呼叫端不可當作做滿）。
-  function shortfall({ planned, reportedGood, thisGood = 0 }) {
+  function shortfall({ planned, reportedGood, thisGood = 0, reportedFail = 0, thisFail = 0 }) {
     const plan = Number(planned);
     const done = Number(reportedGood);
     if (!Number.isFinite(plan) || plan <= 0) return { known: true, short: 0, done: null, planned: null };
     if (reportedGood == null || !Number.isFinite(done)) return { known: false, short: null, done: null, planned: plan };
     const total = done + (Number(thisGood) || 0);
-    return { known: true, short: Math.max(0, plan - total), done: total, planned: plan };
+    return { known: true, short: Math.max(0, plan - total - (Number(reportedFail) || 0) - (Number(thisFail) || 0)), done: total, planned: plan };
   }
   function shortCompletionValue(reasonCode, note) {
     const reason = text(reasonCode);
