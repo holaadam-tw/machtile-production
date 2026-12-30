@@ -111,6 +111,25 @@ for (const [entry, { wo, note, run }] of Object.entries(ENTRIES)) {
     assert.equal(await page.locator("[data-defect-kinds]").count(), 0);
   });
 }
+// 旗標關：每個入口開畫面、勾不良、填 100＋2，畫面與送出內容跟改之前的版本逐字相同
+if (!only || "旗標關逐字相同".includes(only)) {
+  const BASE = process.env.MACHTILE_L194_BASE || "dd3ccd1ad1052d9c12b81bc6f43a9a96a48a3190", squeeze = (text) => text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g, "UUID").replace(/2026-12-17T[\d:.]+(Z|\+00:00)/g, "TIME").replace(/\d{8}-app-l\d+-r\d+/g, "VER").replace(/\d+ ?秒/g, "秒");
+  const OPEN = {
+    hmc: async (page) => { await openReportPage(page); const row = rowOf(page, W(101)); await row.locator("[data-hmcall-bad-toggle]").click(); await row.locator("[data-hmcall-total]").fill("198"); await row.locator("[data-hmcall-bad]").fill("2"); await row.locator("[data-hmcall-reason]").selectOption("外觀"); return sheet(page); },
+    single: async (page) => { await simple(page, "A01", 250, null); await page.locator("[data-simple-report-defect]").check(); await page.locator("#defectQty").fill("2"); await page.waitForTimeout(500); await page.locator('#reportForm select:visible').last().selectOption("外觀"); return page.locator("#reportForm"); },
+    stop: async (page) => { await cardOf(page, "A01").locator('[data-station-cmd="stop"]').click(); const form = page.locator("#machtileTakeoverSheet"); await form.locator("[data-takeover-good]").fill("250"); await form.locator("[data-takeover-fail]").fill("2"); await form.locator("[data-takeover-fail-reason]").selectOption("外觀");
+      await form.locator('[data-takeover-reason="RUSH_ORDER"]').click(); await form.locator('[data-takeover-allow="yes"]').click(); return form; },
+    batch: async (page) => { await page.evaluate(() => switchView("batchLathe")); const row = page.locator('[data-batch-root="lathe"] [data-batch-row="A01"]'); await row.locator("[data-batch-current]").waitFor(); await page.waitForFunction(() => !document.querySelector('[data-batch-root="lathe"] [data-batch-refresh]')?.disabled && machtileBatchState.stationReportSettings.status === "loaded");
+      await row.locator("[data-batch-operator]").selectOption({ index: 1 }); await row.locator("[data-batch-current]").fill("250"); await row.locator("[data-batch-defect-toggle]").check(); await row.locator("[data-batch-bad]").fill("2"); await row.locator("[data-batch-reason]").selectOption("外觀"); return row; } };
+  const SEND = { hmc: sendAll, single: (page) => page.locator("#reportForm .submit-report").click(), stop: (page) => page.locator("[data-takeover-stop-confirm]").click(), batch: (page) => page.locator('[data-batch-root="lathe"] [data-batch-submit]').click() };
+  const record = async (base, entry) => {
+    const be = backend(), s = await open(be, { base, cfg: { reportDefectKindsEnabled: false } });
+    try { const root = await OPEN[entry](s.page); await s.page.waitForTimeout(1500); const html = await root.evaluate((e) => e.outerHTML); await SEND[entry](s.page); await until(() => be.finals().length + be.stops.length === 1, `${entry} 送出`); await s.page.waitForTimeout(800);
+      return { html: squeeze(html), sent: squeeze(JSON.stringify([be.log, be.stops, be.appRecords])) }; } finally { await s.close(); }
+  };
+  for (const entry of Object.keys(OPEN)) try { const before = await record(BASE, entry), after = await record("", entry); assert.equal(after.sent, before.sent, "送出內容"); assert.equal(after.html, before.html, "畫面"); pass += 1; console.log(`PASS 旗標關逐字相同 ${entry}`); }
+    catch (error) { failed.push(entry); console.log(`FAIL 旗標關逐字相同 ${entry}\n  ${error.stack}`); }
+}
 await t("連報兩次：先報兩種不良，再接著報，良品不少算", {}, async (page, be) => {
   await simple(page, "A01", 250, { p: 2, rp: "外觀", u: 3, ru: "材料不良" }); await submitForm(page, be, 1); assert.equal(be.finals()[0].p_good_qty, 98);
   await page.evaluate(() => closeReport()); await page.waitForTimeout(500);
