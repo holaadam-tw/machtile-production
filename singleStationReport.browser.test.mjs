@@ -2108,13 +2108,13 @@ await defectTotal.locator("#completedQty").fill("761");
 await defectTotal.locator("#defectQty").fill("1");
 const shortGap = await defectTotal.evaluate(() => ({ hidden: document.getElementById("shortCompletionSection")?.hidden, text: document.querySelector("[data-short-completion-gap]")?.textContent || "" }));
 assert.equal(shortGap.hidden, false, "short completion shows when good total 755 < planned 1000");
-assert.match(shortGap.text, /245/, `差幾件 = 1000 - (761 - 5 - 1) = 245: ${shortGap.text}`);
-// 完工防呆在「機台總數含不良」語意下用同一個良品合計（已報良品＋這次良品）→ 差 245
+assert.match(shortGap.text, /239/, `差幾件（L-193 不良也扣）= 1000 - 761 = 239: ${shortGap.text}`);
+// 完工防呆在「機台總數含不良」語意下用同一個良品合計（已報良品＋這次良品）→ L-193：不良也扣，差 1000 − 761 = 239
 const guardTotalSemantics = await defectTotal.evaluate(() => {
   const { planned, total } = machtileFinishGoodTotal(selectedOrder);
   return MachTileCloseShortGuardCore.decide({ reportType: "finish", planned, total });
 });
-assert.deepEqual([guardTotalSemantics.action, guardTotalSemantics.gap], ["ask", 245], "close-short guard uses reported good + this-time good under total semantics");
+assert.deepEqual([guardTotalSemantics.action, guardTotalSemantics.gap], ["ask", 239], "close-short guard uses reported good + this-time good under total semantics");
 await defectTotal.evaluate(() => { activeReportType = "noon"; });
 await defectTotal.close();
 reportedOutput = 920; reportedFail = 0; freshReadEnabled = false; noStartCounter = false;
