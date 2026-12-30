@@ -32808,6 +32808,8 @@ function machtileSyncSingleStationReportRow() {
   if (!code || !order) return null;
   const row = machtileBatchRow(code);
   const counter = reportCounterCalculation();
+  // 同一台換單：上一張選的不良原因不可以留給這一張（沒有不良時會送不出去，有不良時會帶錯原因）
+  if (row.processId && String(row.processId) !== String(order.processId)) { row.failReasonCode = ""; row.reportNote = ""; }
   row.processId = order.processId;
   row.good = counter.valid ? counter.delta : "";
   if (machtileDefectKindsOn(code)) { row.dk = machtileSingleDefectKinds; machtileDefectKindsApply(row); }
@@ -34569,6 +34571,17 @@ async function machtileStationReportAckExclusive(code, run) {
 function machtileStationReportRetryAck(code) { return machtileStationReportAckExclusive(code, machtileStationReportRetryAckRun); }
 function machtileStationReportRetryPreviewAck(code) { return machtileStationReportAckExclusive(code, machtileStationReportRetryPreviewAckRun); }
 
+// L-195 M1：甲單留下的提醒，不可以在乙單畫面按下去就把甲單送出。單號或道次不同 → 清掉、一筆都不送。
+function machtileStationReportDropOtherOrder(code, flow, order) {
+  const legacy = order?.processId ? machtileBatchState.stationReportIdentityByProcess.get(String(order.processId)) : null;
+  const sameOrder = String(order?.id || "").trim() === String(flow.args.p_expected_order_no || "").trim();
+  if (sameOrder && Number(legacy?.legacy_index_sn) === Number(flow.args.p_expected_index_sn)) return false;
+  const orderNo = flow.args.p_expected_order_no;
+  Object.assign(flow, { phase: "idle", result: null, preview: null, args: null, error: machtileTranslate("report_ack_other_order", { order: orderNo }) });
+  machtileRenderStationReportSurfaces();
+  return true;
+}
+
 async function machtileStationReportRetryAckRun(code) {
   const core = machtileStationReportCore();
   const row = machtileBatchRow(code);
@@ -34576,6 +34589,7 @@ async function machtileStationReportRetryAckRun(code) {
   const result = flow.result;
   if (!core || !flow.args || !result || !core.softRejectEnabled(result.reject_code, machtileStationReportOptions())) return;
   const order = machtileStationReportOrderForCode(code);   // L-195：先記住是哪張單；等原因、等結果時畫面可能已換到別張
+  if (machtileStationReportDropOtherOrder(code, flow, order)) return;
   machtileClaimReportSheet(flow, Boolean(flow.batchOrder));
   let reportNote = machtileStationReportRetryNote(flow.args, row.reportNote, core);
   if (result.reject_code === core.OVER_PREVIOUS_ACK) {
@@ -34595,6 +34609,7 @@ async function machtileStationReportRetryPreviewAckRun(code) {
   const result = flow.result ? core?.resultCard(flow.result, machtileStationReportOptions()) : null;
   if (!core || !flow.args || !flow.preview || result?.kind !== "preview-soft") return;
   const order = machtileStationReportOrderForCode(code);   // L-195：先記住是哪張單；等原因、等結果時畫面可能已換到別張
+  if (machtileStationReportDropOtherOrder(code, flow, order)) return;
   machtileClaimReportSheet(flow, Boolean(flow.batchOrder));
   let reportNote = machtileStationReportRetryNote(flow.args, row.reportNote, core);
   if (result.guardCode === core.OVER_PREVIOUS_ACK) {

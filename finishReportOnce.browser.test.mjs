@@ -284,6 +284,29 @@ await scenario("ack-then-close-sheet", { order: 62, planned: 62, good: 10, soft:
 await scenario("ack-then-other-order-same-machine", { order: 62, planned: 62, good: 10, soft: true, applyMs: 6000, second: "A04" }, switching(true));
 await scenario("ack-then-other-machine", { order: 62, planned: 62, good: 10, soft: true, applyMs: 6000, second: "A05" }, switching(true));
 
+// 提醒還沒按就換到同台另一張（獨立審查 M1 的反例）：在乙單按下去，一筆都不可以送出
+const openSecond = page => page.evaluate(([orderNo, processId]) => { closeReport();
+  const order = state.workOrders.find(o => o.id === orderNo), machine = state.machines.find(m => (m.code || m.id || m.name) === order.machine) || state.machines[0];
+  machine.order = order; state.assignedCardOrders = [order]; openFinishReport(orderNo, { machine: order.machine, processId }); }, [ORDER2, id(302)]);
+await scenario("preview-ack-pressed-on-other-order", { order: 62, planned: 61, good: 10, soft: true, second: "A04" }, async t => {
+  const page = await t.load(); await t.openFinish(page); await t.fill(page, 64);
+  await t.preview(page); await page.waitForSelector(t.holdSel);
+  await openSecond(page); await page.waitForTimeout(500);
+  if (await page.locator(t.holdSel).count()) await t.hold(page);
+  await page.waitForTimeout(2500);
+  assert.equal(t.db.finals.length, 0, "nothing sent"); assert.equal(t.db.records.size, 0); assert.equal(t.db.closes.length, 0);
+});
+await scenario("reject-ack-pressed-on-other-order", { order: 62, planned: 62, good: 10, guardChangedOnce: true, second: "A04" }, async t => {
+  const page = await t.load(); await t.openFinish(page); await t.fill(page, 62);
+  await t.preview(page); await t.hold(page);
+  await page.locator('#singleStationReportPanel [data-station-report-ack="A04"]').waitFor();
+  await openSecond(page); await page.waitForTimeout(500);
+  const ack = page.locator('#singleStationReportPanel [data-station-report-ack="A04"]');
+  if (await ack.count()) { await ack.click(); assert.match(await page.locator("#singleStationReportPanel").innerText(), new RegExp(ORDER), "tells which order was not sent"); }
+  await page.waitForTimeout(2500);
+  assert.equal(t.db.finals.length, 1, "not sent again"); assert.equal(t.db.records.size, 0); assert.equal(t.db.closes.length, 0);
+});
+
 // 很久以前送出、後來才知道「不需要短交」→ 不替人關站；剛送的照舊自動改送（獨立審查 A2 的反例）
 for (const [label, ageMs, expected] of [["20h", 20 * 3600e3, 0], ["6min", 6 * 60e3, 0], ["1min", 60e3, 1]]) await scenario(`late-not-needed-${label}`, { order: 62, planned: 61, good: 61 }, async t => {
   const page = await t.load(); await t.openFinish(page);
