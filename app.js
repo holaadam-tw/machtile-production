@@ -34375,6 +34375,11 @@ async function machtileRecordSingleStationProductionReport(code, args, submitted
     flow.error = machtileTranslate("report_followup_record_unconfirmed", { message: "COMMAND_UUID_MISMATCH" });
     return;
   }
+  // 要寫的單跟送出的那張不同（換過單）→ 不寫，免得紀錄掛到別張
+  if (args.p_expected_order_no && String(order.id || "") !== String(args.p_expected_order_no)) {
+    flow.error = machtileTranslate("report_followup_record_unconfirmed", { message: "ORDER_MISMATCH" });
+    return;
+  }
   row.stationProductionReportPendingUuid = commandUuid;
   const recordForm = flow.singleReport || flow.hmcRecord;
   try {
@@ -34568,8 +34573,14 @@ async function machtileStationReportAckExclusive(code, run) {
   finally { machtileStationReportFinalEntering.delete(lockKey); }
 }
 
-function machtileStationReportRetryAck(code) { return machtileStationReportAckExclusive(code, machtileStationReportRetryAckRun); }
-function machtileStationReportRetryPreviewAck(code) { return machtileStationReportAckExclusive(code, machtileStationReportRetryPreviewAckRun); }
+function machtileStationReportRetryAck(code, options = {}) { return machtileStationReportAckExclusive(code, (c) => machtileStationReportRetryAckRun(c, options)); }
+function machtileStationReportRetryPreviewAck(code, options = {}) { return machtileStationReportAckExclusive(code, (c) => machtileStationReportRetryPreviewAckRun(c, options)); }
+
+// 按鈕所在畫面現在顯示的單：批次頁看那一列選的單，單張頁看開著的單（兩頁共用同一列資料，不可以互相代替）。
+function machtileStationReportAckOrder(code, options = {}) {
+  if (!options.batch) return machtileStationReportOrderForCode(code);
+  return machtileBatchState.rows.get(code)?.hmcOrder || machtileBatchSelectedOrder(code);
+}
 
 // L-195 M1：甲單留下的提醒，不可以在乙單畫面按下去就把甲單送出。單號或道次不同 → 清掉、一筆都不送。
 function machtileStationReportDropOtherOrder(code, flow, order) {
@@ -34577,18 +34588,18 @@ function machtileStationReportDropOtherOrder(code, flow, order) {
   const sameOrder = String(order?.id || "").trim() === String(flow.args.p_expected_order_no || "").trim();
   if (sameOrder && Number(legacy?.legacy_index_sn) === Number(flow.args.p_expected_index_sn)) return false;
   const orderNo = flow.args.p_expected_order_no;
-  Object.assign(flow, { phase: "idle", result: null, preview: null, args: null, error: machtileTranslate("report_ack_other_order", { order: orderNo }) });
+  Object.assign(flow, { phase: "idle", result: null, preview: null, args: null, error: sameOrder && !legacy ? machtileTranslate("report_ack_step_unread") : machtileTranslate("report_ack_other_order", { order: orderNo }) });
   machtileRenderStationReportSurfaces();
   return true;
 }
 
-async function machtileStationReportRetryAckRun(code) {
+async function machtileStationReportRetryAckRun(code, options = {}) {
   const core = machtileStationReportCore();
   const row = machtileBatchRow(code);
   const flow = machtileStationReportState(row);
   const result = flow.result;
   if (!core || !flow.args || !result || !core.softRejectEnabled(result.reject_code, machtileStationReportOptions())) return;
-  const order = machtileStationReportOrderForCode(code);   // L-195：先記住是哪張單；等原因、等結果時畫面可能已換到別張
+  const order = machtileStationReportAckOrder(code, options);   // L-195：先記住是哪張單；等原因、等結果時畫面可能已換到別張
   if (machtileStationReportDropOtherOrder(code, flow, order)) return;
   machtileClaimReportSheet(flow, Boolean(flow.batchOrder));
   let reportNote = machtileStationReportRetryNote(flow.args, row.reportNote, core);
@@ -34602,13 +34613,13 @@ async function machtileStationReportRetryAckRun(code) {
   await machtileStationReportSendFinal(code, args, { order });
 }
 
-async function machtileStationReportRetryPreviewAckRun(code) {
+async function machtileStationReportRetryPreviewAckRun(code, options = {}) {
   const core = machtileStationReportCore();
   const row = machtileBatchRow(code);
   const flow = machtileStationReportState(row);
   const result = flow.result ? core?.resultCard(flow.result, machtileStationReportOptions()) : null;
   if (!core || !flow.args || !flow.preview || result?.kind !== "preview-soft") return;
-  const order = machtileStationReportOrderForCode(code);   // L-195：先記住是哪張單；等原因、等結果時畫面可能已換到別張
+  const order = machtileStationReportAckOrder(code, options);   // L-195：先記住是哪張單；等原因、等結果時畫面可能已換到別張
   if (machtileStationReportDropOtherOrder(code, flow, order)) return;
   machtileClaimReportSheet(flow, Boolean(flow.batchOrder));
   let reportNote = machtileStationReportRetryNote(flow.args, row.reportNote, core);
@@ -34687,7 +34698,8 @@ async function machtileStationReportReconcile(code) {
       ? (result.command_type === "report_preview" && result.status === "previewed" ? "previewed" : "finished")
       : result.command_type === "report_preview" ? "waiting-preview" : "waiting-report";
     flow.error = core.isTerminal(result) ? "" : machtileTranslate("report_original_processing");
-    await machtileRecordSingleStationProductionReport(code, flow.args);
+    // L-195 R2：畫面可能已換到別張，紀錄一定寫在當時送出的那張
+    await machtileRecordSingleStationProductionReport(code, flow.args, String(flow.finalOrder?.id || "") === String(flow.args?.p_expected_order_no || "") ? flow.finalOrder : null);
   } catch (error) {
     flow.error = machtileTranslate("report_original_unconfirmed", { message: error.message || "" });
   }
@@ -35783,7 +35795,7 @@ function machtileHandleBatchClick(event) {
   const confirmButton = event.target.closest("[data-station-report-confirm]");
   if (confirmButton) return true;
   const ackButton = event.target.closest("[data-station-report-ack]");
-  if (ackButton) { machtileStationReportRetryAck(ackButton.dataset.stationReportAck); return true; }
+  if (ackButton) { machtileStationReportRetryAck(ackButton.dataset.stationReportAck, { batch: Boolean(ackButton.closest("[data-batch-root]")) }); return true; }
   const previewAckButton = event.target.closest("[data-station-report-preview-ack]");
   if (previewAckButton) return true;
   const reconcileButton = event.target.closest("[data-station-report-reconcile]");
@@ -35909,6 +35921,7 @@ function machtileHandleBatchInput(event) {
   if (t.dataset.batchOperator) row.operatorId = t.value;
   if (t.dataset.batchOrder) {
     row.processId = t.value; row.pinnedCardProcessId = machtileCardOrderForMachine(code)?.processId || ""; row.current = ""; row.legacyGood = null;
+    row.failReasonCode = ""; row.reportNote = "";   // 換單：上一張的不良原因不留給這一張
     // 在批次頁選也算選好，卡片跟著用這張
     if (t.value && machtileStickyPickEnabled(code)) {
       machtileStickyPickSetOrder(code, machtileBatchCandidates(code).find((order) => order.processId === t.value));
@@ -35971,7 +35984,7 @@ document.addEventListener("pointerdown", (event) => {
     if (!button.isConnected || button.disabled) return;
     if (button.dataset.zeroFinishConfirm) machtileZeroFinishConfirm(button.dataset.zeroFinishConfirm);
     else if (button.dataset.stationReportConfirm) machtileStationReportSubmitFinal(button.dataset.stationReportConfirm, button.closest("[data-batch-root]") ? { batch: true } : {});
-    else machtileStationReportRetryPreviewAck(button.dataset.stationReportPreviewAck);
+    else machtileStationReportRetryPreviewAck(button.dataset.stationReportPreviewAck, { batch: Boolean(button.closest("[data-batch-root]")) });
   }, MACHTILE_STATION_REPORT_HOLD_MS);
 });
 for (const eventName of ["pointerup", "pointercancel"]) {
@@ -35991,7 +36004,7 @@ document.addEventListener("keydown", (event) => {
     if (!button.isConnected || button.disabled) return;
     if (button.dataset.zeroFinishConfirm) machtileZeroFinishConfirm(button.dataset.zeroFinishConfirm);
     else if (button.dataset.stationReportConfirm) machtileStationReportSubmitFinal(button.dataset.stationReportConfirm, button.closest("[data-batch-root]") ? { batch: true } : {});
-    else machtileStationReportRetryPreviewAck(button.dataset.stationReportPreviewAck);
+    else machtileStationReportRetryPreviewAck(button.dataset.stationReportPreviewAck, { batch: Boolean(button.closest("[data-batch-root]")) });
   }, MACHTILE_STATION_REPORT_HOLD_MS);
 });
 document.addEventListener("keyup", (event) => {
