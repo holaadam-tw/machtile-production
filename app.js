@@ -34250,6 +34250,7 @@ async function machtileStationReportSendFinal(code, args, options = {}) {
   const resultCard = core.resultCard(flow.result, machtileStationReportOptions());
   const applied = ["applied", "applied-late"].includes(resultCard?.kind);
   if (flow.result && core.isTerminal(flow.result) && flow.result.command_uuid === resultArgs?.p_command_uuid && flow.result.command_type === "report") machtileHmcPendingClearByArgs(code, resultArgs);
+  if (flow.result && core.isTerminal(flow.result) && !applied) machtileReportRecordForget(flow.result.command_uuid);
   if (resultCard?.kind === "baseline-changed") {
     flow.error = machtileTranslate("reported_baseline_changed");
     flow.preview = null;
@@ -34469,7 +34470,7 @@ async function machtileStationReportSubmitCommand(args) {
 // 已套用 → 用同一個編號補 App 報工紀錄（伺服器以 report_uuid 去重）；被拒／過期 → 丟掉。不會重送報工指令，也不會自動關站。
 const MACHTILE_REPORT_RECORD_KEY = "machtile.stationReportRecords.v1";
 const MACHTILE_REPORT_RECORD_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
-const MACHTILE_REPORT_RECORD_ABSENT_MS = 15 * 60 * 1000;
+const MACHTILE_REPORT_RECORD_ABSENT_MS = 2 * 60 * 1000;   // 送出最久等不到一分鐘；兩分鐘後雲端還沒有＝沒送到
 function machtileReportRecordRead() {
   try {
     const saved = JSON.parse(localStorage.getItem(MACHTILE_REPORT_RECORD_KEY) || "{}");
@@ -34506,7 +34507,7 @@ function machtileReportRecordRemember(args) {
   };
   machtileReportRecordWrite(records);
 }
-async function machtileReportRecordResume(uuids) {
+async function machtileReportRecordResume(uuids, waitMs = 5000) {
   const left = [];
   for (const uuid of uuids) {
     const saved = machtileReportRecordRead()[uuid];
@@ -34528,7 +34529,7 @@ async function machtileReportRecordResume(uuids) {
       machtileReportRecordForget(uuid);
     } catch (error) { console.warn("report record resume pending", error); left.push(uuid); }
   }
-  if (left.length) setTimeout(() => void machtileReportRecordResume(left), 5000);
+  if (left.length) setTimeout(() => void machtileReportRecordResume(left, Math.min(waitMs * 2, 60000)), waitMs);   // 5、10、20…最慢一分鐘查一次
 }
 {
   const leftovers = Object.keys(machtileReportRecordRead());
