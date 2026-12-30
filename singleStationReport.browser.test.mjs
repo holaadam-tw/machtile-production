@@ -2111,7 +2111,7 @@ assert.equal(shortGap.hidden, false, "short completion shows when good total 755
 assert.match(shortGap.text, /239/, `差幾件（L-193 不良也扣）= 1000 - 761 = 239: ${shortGap.text}`);
 // 完工防呆在「機台總數含不良」語意下用同一個良品合計（已報良品＋這次良品）→ L-193：不良也扣，差 1000 − 761 = 239
 const guardTotalSemantics = await defectTotal.evaluate(() => {
-  const { planned, total } = machtileFinishGoodTotal(selectedOrder);
+  const { planned, total } = machtileCloseShortGuardQuantities(selectedOrder);
   return MachTileCloseShortGuardCore.decide({ reportType: "finish", planned, total });
 });
 assert.deepEqual([guardTotalSemantics.action, guardTotalSemantics.gap], ["ask", 239], "close-short guard uses reported good + this-time good under total semantics");
