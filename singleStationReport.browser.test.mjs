@@ -1068,6 +1068,8 @@ currentMachine = "A04"; guardFails = false; guardEnabled = true; outsourceReceip
 finalStaleOnce = false; finalRequiredOnce = false; finalSubmitFails = false; reconciledCommand = null; starterUserId = id(902);
 async function openOperatorPage() {
   const op = await context.newPage();
+  // L-195：假雲端查不到指令編號，前面分頁留下的「待補紀錄」會一直背景查詢，干擾「完全沒有請求」的檢查
+  await op.addInitScript(() => localStorage.removeItem("machtile.stationReportRecords.v1"));
   op.on("pageerror", error => errors.push(error.message));
   await op.setViewportSize({ width: 800, height: 1200 });
   await op.goto(base, { waitUntil: "domcontentloaded" });
