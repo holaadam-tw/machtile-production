@@ -80,6 +80,7 @@
     if (!policy) errors.reason_code = "required";
     if (form?.allow_takeover_touched !== true) errors.allow_takeover = "must_confirm";
     if (policy?.note_required && !text(form?.note)) errors.note = "required";
+    if (!errors.fail_reason_code && delta.fail > 0 && text(form?.fail_reason_code) === "其他" && !text(form?.note)) errors.note = "required";   // L-183：選「其他」要寫原因
     return { ok: Object.keys(errors).length === 0, errors, policy };
   }
   function stopPayload(form, totals) {

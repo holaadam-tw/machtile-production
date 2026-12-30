@@ -134,7 +134,8 @@ t("i2 這台開了換機台功能也不可改停卡片上那張", async () => {
   const be = makeBackend(); const { page } = await start(be); await page.evaluate(() => { config.takeoverMachines = ["B03"]; machtileTakeover.availability = "ready"; });
   assert.equal(await page.evaluate(() => machtileTakeoverActive("B03")), true, "測試前提：換機台功能真的開著");
   const other = await page.evaluate(() => machtileHmcAllOrderCandidates("B03").find((o) => o.processId !== machtileCardOrderForMachine("B03").processId).id);
-  await openAction(page, "stop", "B03"); await pick(page, other).click(); await confirm(page); assert.deepEqual(commands(be), [["stop", "B03", other, 1]]);
+  // L-180：開了換機台的 B 機，停工改用填數量的停工表單；表單一定是點的那一張（送出內容在 hmcTakeover.browser.test.mjs 驗）
+  await openAction(page, "stop", "B03"); await pick(page, other).click(); const form = page.locator("#machtileTakeoverSheet [data-takeover-stop-order]"); await form.waitFor(); assert.ok((await form.innerText()).includes(other)); assert.equal(await cmd(page).count(), 0); assert.deepEqual(commands(be), []);
 });
 t("j 停工確認開著時單被移走：0 送出", async () => {
   const be = different(makeBackend()); const { page } = await start(be); await openAction(page, "stop", "B03"); await cmd(page).waitFor(); await page.waitForTimeout(500); be.of(W(301)).machine = "B04"; await confirm(page);
@@ -317,7 +318,7 @@ const MUTATIONS = [
   ["預排當成目前工單", "g ", swap(".filter((order) => machtileIsCardCandidateOrder(order) && machtileHmcReallyAttached(order)).forEach", ".filter(machtileIsCardCandidateOrder).forEach")],
   ["預排進批次報工", "g ", swap(".candidateOrdersForMachine(machtileMachineCardOrders(), code).filter(machtileHmcReallyAttached)", ".candidateOrdersForMachine(machtileMachineCardOrders(), code)")],
   ["直達不換機台", "h ", swap("  if (st.machineCode !== key) { st.rows.clear(); st.orderKeys = []; st.machineCode = key; }   // machtileHmcPick", "  // machtileHmcPick")],
-  ["換機台功能改停卡片那張", "i2", swap(' && type === "stop" && !(boundOrder && machtileHmcNoPalletOrders(code))) {', ' && type === "stop") {')],
+  ["換機台功能改停卡片那張", "i2", swap("await machtileTakeoverOpenStop(code, returnFocus, boundOrder); return;", "await machtileTakeoverOpenStop(code, returnFocus, machtileCardOrderForMachine(code)); return;")],
   ["停工送出前不查還在不在", "j 停", swap("const left = await machtileHmcCommandLeft(sheet)", "const left = await Promise.resolve(false)")],
   ["停工送出前不比狀態", "j2", swap('return machtileHmcStateChanged(sheet.hmcOpenState, seen.status) ? "changed" : false;', "return false;")],
   ["點名清單不比狀態", "j3", swap('if (machtileHmcNoPalletOrders(code) && (kind === "stop"', 'if (false && (kind === "stop"')],

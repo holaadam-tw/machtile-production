@@ -40,6 +40,10 @@ const context = {
   machtilePrevStepBlockHtml: () => "",
   // 「先預覽」的代收貨說明（singleStationReport／batchReport 瀏覽器測試測真的內容）
   machtileReceiptPreviewNote: () => "",
+  // 「先預覽」不加數量完工（不在 zero-preview 階段＝回 ""；zeroFinishPreview.browser.test.mjs 測真的內容）
+  machtileZeroFinishPreviewHtml: () => "",
+  // 不良原因選單（defectReasons.browser.test.mjs 測真的內容）
+  machtileFailReasonOptionsHtml: () => "",
 };
 const render = vm.runInNewContext(`${panelSource}\n machtileRenderStationReportPanel`, context);
 const row = (result, note = "") => ({ operatorId: "u1", good: 1, bad: 0, reportNote: note, stationReport: { phase: "finished", result, preview: result, args: {} } });

@@ -89,7 +89,7 @@ async function open(base, { card = false, strip = false, mapped = true, machineC
   catch (error) { throw new Error(`fixture did not render: ${errors.join(" | ") || error.message}`); }
   return { context, page, errors, rpcCalls: () => rpcCalls };
 }
-const dom = (page) => page.evaluate(() => { const body = document.body.cloneNode(true); body.querySelectorAll("script, #appUpdateCard, .job-part-number, .report-part-number, .finish-part-number").forEach((node) => node.remove()); return body.innerHTML.replace(/\n\s*\n/g, "\n").trimEnd(); });
+const dom = (page) => page.evaluate(() => { const body = document.body.cloneNode(true); body.querySelectorAll("script, #appUpdateCard, #reportFailReason > *, .job-part-number, .report-part-number, .finish-part-number").forEach((node) => node.remove()); return body.innerHTML.replace(/\n\s*\n/g, "\n").trimEnd(); });
 const rpc = { ok: true, machine_code: "B01", pallets: [1, 2, 3, 4, 5, 6].map((pallet_no) => ({ pallet_no, parts: [] })) };
 try {
   for (const flags of [{ card: false, strip: false, rpc: null }, { card: true, strip: false, rpc: { ok: true, pallets: [] } }]) {

@@ -116,7 +116,7 @@ window.MACHTILE_CONFIG = {
   finishClaimStartComboMachines: [],
   // 換機台第一版先保持關閉；雲端 RPC 與 Factory 同步開通後再指定機台。
   enableTakeover: true,
-  takeoverMachines: ["A01", "A02", "A03", "A04", "A05"],
+  takeoverMachines: ["A01", "A02", "A03", "A04", "A05", "B03", "B04", "B05", "B06", "B07"],
   // 選工單／開工分開（owner 2026-10-26）：沒掛單只出「選工單」、掛了單未開工只出「開工」、已開工出「報工／停工／完工」、
   // 停工中（雲端 status=paused）只出「開工」接回＋「完工」。
   // ⚠️ enableTakeover 與 enablePickStartFlow 必須一起開（機台名單也要一致）：空機台接手只剩「選工單→舊工單」這個入口；

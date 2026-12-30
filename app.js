@@ -5053,7 +5053,7 @@ function hmcPalletReportPanel() {
   const finishAll=machtileTranslate("hmc_pallet_report_finish_all_draft");
   const finishPartial=machtileTranslate("hmc_pallet_report_finish_partial_draft");
   const hasDefects=hmcSelectedItems().some(({key})=>Number(hmcDefects()[key]||0)>0);
-  const reasonOptions=[`<option value="">${escapeHtml(machtileTranslate("report_fail_reason_placeholder"))}</option>`,...machtileReportFailReasons().map((reason)=>`<option value="${escapeHtml(reason)}"${hmcPalletReportState.failReasonCode===reason?" selected":""}>${escapeHtml(reason)}</option>`)].join("");
+  const reasonOptions=machtileFailReasonOptionsHtml(machtileReportFailReasons(),hmcPalletReportState.failReasonCode,machtileTranslate("report_fail_reason_placeholder"));
   return `<section class="hmc-submit-panel hmc-pallet-report-submit"><strong>${escapeHtml(title)}</strong><p>${escapeHtml(hint)}</p><label class="hmc-field"><span>${escapeHtml(machtileTranslate("hmc_pallet_report_action_label"))}</span><select id="hmcPalletReportAction"><option value="noon">${escapeHtml(noon)}</option><option value="finish-all">${escapeHtml(finishAll)}</option><option value="finish-partial">${escapeHtml(finishPartial)}</option></select></label><label class="hmc-field" data-hmc-pallet-fail-reason-field${hasDefects?"":" hidden"}><span>${escapeHtml(machtileTranslate("report_fail_reason_label"))}</span><select data-hmc-pallet-fail-reason>${reasonOptions}</select></label><p class="hmc-field-help">${escapeHtml(machtileTranslate("hmc_pallet_report_action_help"))}</p>${hmcPalletReportState.message?`<p role="status">${escapeHtml(hmcPalletReportState.message)}</p>`:""}<button type="button" data-hmc-submit-pallet-report ${busy?"disabled":""}>${escapeHtml(busy?`${submit}…`:submit)}</button></section>`;
 }
 function buildHmcPalletReportPayload(){const reason=String(hmcPalletReportState.failReasonCode||"").trim();const items=hmcSelectedItems().flatMap(({pallet,work,key})=>{const current=Number(hmcQuantities()[key]??work.dbTodayCompletedQty??0),baseline=Number(work.dbTodayCompletedQty||0),completedQty=current-baseline,defectQty=Number(hmcDefects()[key]||0);return completedQty<=0&&defectQty<=0?[]:[{worklist_item_id:work.dbRowId,report_uuid:crypto.randomUUID(),completed_qty:completedQty,defect_qty:defectQty,fail_reason_code:defectQty>0?reason:null,counter_current_qty:current,counter_baseline_qty:baseline,pallet_no:pallet.palletNo}]});const action=$("#hmcPalletReportAction")?.value||"noon",finish=action.startsWith("finish-");return{p_worklist_id:hmcCurrentWorklistReadState().worklist?.id||null,p_work_date:hmcDailyQuantityWorkDate(),p_report_type:finish?"finish":"noon",p_items:items,p_remark:$("#hmcHandoverNote")?.value.trim()||null,p_finish_scope:finish?action.slice(7):null};}
@@ -9665,8 +9665,29 @@ function setReportType(type) {
   machtileRenderSingleStationReport();
 }
 
-function machtileReportFailReasons() {
-  return Array.from(machtileStationReportCore()?.FAIL_REASON_DEFAULTS || []);
+// L-183：加工機台的不良原因分「已加工／未加工」兩組；漏油那幾個是組裝、測試用的，加工機台不列。
+// 工廠同步來的清單照用（工廠沒開放的原因不會自己長出來）；不認得的新原因放最後，不藏。
+const MACHTILE_FAIL_REASON_PROCESSED = ["尺寸不良", "外觀", "刀具崩", "試刀"];
+const MACHTILE_FAIL_REASON_UNPROCESSED = ["材料不良", "前一站做壞"];
+const MACHTILE_FAIL_REASON_ASSEMBLY_ONLY = ["漏油", "壓力不足／保壓不良", "作動不順／卡住", "異音", "組裝錯誤（漏裝、裝反）"];
+function machtileFailReasonOptionsHtml(reasons, selected, placeholder, machineCode = "") {
+  const assembly = /^[EFGH]\d/i.test(String(machineCode || ""));
+  const list = reasons.filter((reason) => assembly || !MACHTILE_FAIL_REASON_ASSEMBLY_ONLY.includes(reason));
+  const option = (reason) => `<option value="${escapeHtml(reason)}"${reason === selected ? " selected" : ""}>${escapeHtml(machtileDisplayText(reason))}</option>`;
+  const group = (key, names) => {
+    const items = names.filter((reason) => list.includes(reason));
+    return items.length ? `<optgroup label="${escapeHtml(machtileTranslate(key))}">${items.map(option).join("")}</optgroup>` : "";
+  };
+  const known = [...MACHTILE_FAIL_REASON_PROCESSED, ...MACHTILE_FAIL_REASON_UNPROCESSED];
+  return `<option value="">${escapeHtml(placeholder)}</option>${group("fail_reason_group_processed", MACHTILE_FAIL_REASON_PROCESSED)}${group("fail_reason_group_unprocessed", MACHTILE_FAIL_REASON_UNPROCESSED)}${list.filter((reason) => !known.includes(reason)).map(option).join("")}`;
+}
+
+// 有工廠同步的清單就用那台的；還沒讀到才用內建六個
+function machtileReportFailReasons(machineCode = "") {
+  const code = String(machineCode || "").toUpperCase();
+  const shared = machtileBatchState.stationReportSettings?.failReasonCodesByMachine?.[code];
+  const synced = shared?.length ? shared : machtileStopFailReasons.get(code);
+  return Array.from(synced?.length ? synced : machtileStationReportCore()?.FAIL_REASON_DEFAULTS || []);
 }
 
 function machtileGeneralFailReasonApplies() {
@@ -9679,8 +9700,7 @@ function machtileUpdateReportFailReason() {
   if (!field || !select) return;
   const reasons = machtileReportFailReasons();
   if (!select.options.length) {
-    select.innerHTML = [`<option value="">${escapeHtml(machtileTranslate("report_fail_reason_placeholder"))}</option>`, ...reasons.map((reason) =>
-      `<option value="${escapeHtml(reason)}">${escapeHtml(reason)}</option>`)].join("");
+    select.innerHTML = machtileFailReasonOptionsHtml(reasons, "", machtileTranslate("report_fail_reason_placeholder"));
   }
   const visible = Number($("#defectQty")?.value || 0) > 0 && machtileGeneralFailReasonApplies();
   field.hidden = !visible;
@@ -14669,7 +14689,7 @@ function machtileWrongOrderRelease(token) {
 }
 const MACHTILE_WRONG_ORDER_BUTTONS = ["[data-pool-claim]", "[data-pool-replace-stopped]", "[data-card-select-process]", "[data-takeover-candidate]",
   '[data-station-cmd="start"]', "[data-standard-finish-claim]", "[data-standard-finish-claim-start]", "[data-standard-finish-start]",
-  "#machtileStationCmdSheet [data-station-cmd-confirm]", "#hmcAllOrdersSheet [data-hmcall-action-submit]", "#hmcAllOrdersSheet [data-hmcall-pool]",
+  "#machtileStationCmdSheet [data-station-cmd-confirm]", "#hmcAllOrdersSheet [data-hmcall-action-submit]", "#hmcAllOrdersSheet [data-hmcall-pool]", "#hmcAllOrdersSheet [data-hmcall-takeover]",
   '#hmcAllOrdersSheet [data-hmcall-pick]:not([data-hmcall-pick="stop"]):not([data-hmcall-pick="finish"])'].join(",");
 function machtileWrongOrderButtonMachine(button) {
   const data = button.dataset;
@@ -17018,7 +17038,8 @@ function machtileOpenHmcMachineDetail(machineCode) {
 // ============================================================================================
 const machtileStationCmdCore = window.MachTileStationCommandCore || null;
 const machtileTakeoverCore = window.MachTileTakeoverCore || null;
-const machtileTakeover = { availability: "off", policies: [], notices: new Map(), latestStops: new Map() };
+// lastTaken／stopsByOrder（L-180）：B03–B07 一台多張，要逐張看「最近一次被誰接走」「這台最近一次停的是不是這張」
+const machtileTakeover = { availability: "off", readyBefore: false, policies: [], notices: new Map(), latestStops: new Map(), lastTaken: new Map(), stopsByOrder: new Map() };
 
 function machtileTakeoverEnabled(code) {
   return Boolean(machtileTakeoverCore?.enabledForMachine(config.enableTakeover === true, config.takeoverMachines, code));
@@ -17044,18 +17065,31 @@ async function machtileLoadTakeoverAvailability() {
       const code = String(row?.source_machine || "").trim().toUpperCase();
       if (code && !machtileTakeover.latestStops.has(code)) machtileTakeover.latestStops.set(code, row);
     });
+    const newestFirst = (rows, keyOf) => { const map = new Map(); (Array.isArray(rows) ? rows : []).forEach((row) => { const key = keyOf(row); if (!map.has(key)) map.set(key, row); }); return map; };
+    machtileTakeover.lastTaken = newestFirst(notices, (row) => machtileTakeoverOrderKey(row.order_no, row.index_sn));
+    machtileTakeover.stopsByOrder = newestFirst(latestStops, (row) => `${String(row?.source_machine || "").trim().toUpperCase()}|${machtileTakeoverOrderKey(row?.order_no, row?.index_sn)}`);
     machtileTakeover.availability = "ready";
+    machtileTakeover.readyBefore = true;
+    machtileHmcTakeoverAfterProbe();
   } catch (error) {
     machtileTakeover.availability = machtileTakeoverCore.availabilityAfterProbeError(error);
+    machtileTakeover.readyBefore = false;
     console.warn("takeover capability unavailable; legacy start/stop remains active", error);
   }
 }
-function machtileTakeoverActive(code) { return machtileTakeover.availability === "ready" && machtileTakeoverEnabled(code); }
+function machtileTakeoverOrderKey(orderNo, step) { return `${String(orderNo || "")}|${Number(step)}`; }
+// B03–B07：每次停工成功都會整包重讀，重讀那幾秒（probing）沿用上一次的結果，不然連停第二張會掉回不填數量、別台接不了的一般暫停
+function machtileTakeoverActive(code) {
+  const { availability, readyBefore } = machtileTakeover;
+  return machtileTakeoverEnabled(code) && (availability === "ready" || (availability === "probing" && readyBefore && machtileHmcNoPalletOrders(code)));
+}
 function machtileTakeoverLanguage() { return String(document.documentElement.lang || "zh-Hant").toLowerCase().startsWith("vi") ? "vi" : "zh"; }
 function machtileTakeoverLabel(policy) { return machtileTakeoverLanguage() === "vi" ? policy.label_vi : policy.label_zh; }
 function machtileTakeoverClose() { document.getElementById("machtileTakeoverSheet")?.remove(); }
-function machtileTakeoverUseLegacyStop(code, returnFocus) {
+// boundOrder＝表單上的那一張（B03–B07 一台多張）：一般暫停也要停同一張，不可以換成卡片代表單
+function machtileTakeoverUseLegacyStop(code, returnFocus, boundOrder = null) {
   machtileTakeoverClose();
+  if (boundOrder && machtileHmcNoPalletOrders(code)) return machtileStationCmdOpen("stop", code, returnFocus, boundOrder, { legacyStop: true });
   const previousAvailability = machtileTakeover.availability;
   machtileTakeover.availability = "bypass";
   return machtileStationCmdOpen("stop", code, returnFocus)
@@ -17097,13 +17131,26 @@ function machtileTakeoverStopQuantityError(viewState, validation) {
   if (validation.errors.fail_qty === "total_less_than_done") return machtileTranslate("takeover_stop_fail_total_less_than_done", { done: viewState.totals.failDone });
   return "";
 }
+// 停工表單可能在還沒開過報工頁時就打開：自己讀這台的原因清單（不動報工頁共用的設定）。讀不到＝用內建六個，不擋停工。
+const machtileStopFailReasons = new Map();
+async function machtileTakeoverLoadFailReasons(holder, code) {
+  if (holder._failReasonsFor === code || !machtileStationReportEnabled() || state.source !== "supabase") return;
+  holder._failReasonsFor = code;
+  try {
+    const row = await machtileStationReportCreateClient().getGuardConfig(code);
+    if (!machtileStationReportCore().isGuardConfig(row, code)) return;
+    machtileStopFailReasons.set(code, row.fail_reason_codes);
+  } catch { return; }
+  const select = holder.isConnected ? holder.querySelector("[data-takeover-fail-reason]") : null;
+  if (select) select.innerHTML = machtileFailReasonOptionsHtml(machtileReportFailReasons(code), holder._state?.form?.fail_reason_code, machtileTranslate("report_fail_reason_placeholder"), code);
+}
 function machtileTakeoverStopRender(holder, viewState) {
   const validation = machtileTakeoverStopValidation(viewState);
   const dupConfirm = Array.isArray(viewState.confirmAcks) && viewState.confirmAcks.length > 0;
   const duplicateOnly = dupConfirm && viewState.confirmAcks.length === 1 && viewState.confirmAcks[0] === "DUPLICATE_SUSPECTED";
   const selected = viewState.policies.find((p) => p.code === viewState.form.reason_code);
-  const failReasons = machtileReportFailReasons();
-  const failReasonOptions = [`<option value="">${escapeHtml(machtileTranslate("report_fail_reason_placeholder"))}</option>`, ...failReasons.map((reason) => `<option value="${escapeHtml(reason)}"${viewState.form.fail_reason_code === reason ? " selected" : ""}>${escapeHtml(reason)}</option>`)].join("");
+  const stopCode = machtileStationCmdMachineCode(viewState.machine);
+  const failReasonOptions = machtileFailReasonOptionsHtml(machtileReportFailReasons(stopCode), viewState.form.fail_reason_code, machtileTranslate("report_fail_reason_placeholder"), stopCode);
   const delta = validation.ok ? machtileTakeoverCore.stopDeltas(viewState.form, viewState.totals) : null;
   const quantityError = machtileTakeoverStopQuantityError(viewState, validation);
   const stopPause = machtileStopIsPause(machtileStationCmdMachineCode(viewState.machine));
@@ -17116,11 +17163,12 @@ function machtileTakeoverStopRender(holder, viewState) {
     <label data-takeover-fail-reason-field data-takeover-field="fail_reason_code"${delta?.fail > 0 ? "" : " hidden"}>${escapeHtml(machtileTranslate("report_fail_reason_label"))}<select data-takeover-fail-reason>${failReasonOptions}</select></label>
     <fieldset data-takeover-field="reason_code"><legend>${escapeHtml(machtileTranslate("takeover_reason"))}</legend><div class="takeover-choice-grid">${viewState.policies.map((p) => `<button type="button" data-takeover-reason="${escapeHtml(p.code)}" class="${p.code === viewState.form.reason_code ? "is-selected" : ""}">${escapeHtml(machtileTakeoverLabel(p))}</button>`).join("")}</div></fieldset>
     <fieldset data-takeover-field="allow_takeover" class="${viewState.form.allow_takeover_touched ? "" : "is-untouched"}"><legend>${escapeHtml(machtileTranslate("takeover_allow_question"))}</legend><div class="takeover-choice-grid"><button type="button" data-takeover-allow="yes" class="${viewState.form.allow_takeover_touched && viewState.form.allow_takeover ? "is-selected" : ""}">${escapeHtml(machtileTranslate("yes"))}</button><button type="button" data-takeover-allow="no" class="${viewState.form.allow_takeover_touched && !viewState.form.allow_takeover ? "is-selected" : ""}">${escapeHtml(machtileTranslate("no"))}</button></div>${!viewState.form.allow_takeover_touched ? `<small role="status">${escapeHtml(machtileTranslate("takeover_must_tap"))}</small>` : ""}</fieldset>
-    <label data-takeover-field="note">${escapeHtml(machtileTranslate("takeover_note"))}${selected?.note_required ? " *" : ""}<textarea data-takeover-note>${escapeHtml(viewState.form.note)}</textarea></label>
+    <label data-takeover-field="note">${escapeHtml(machtileTranslate("takeover_note"))}${selected?.note_required ? " *" : ""}<span data-takeover-other-note${Number(viewState.form.fail_qty) > 0 && viewState.form.fail_reason_code === "其他" ? "" : " hidden"}>${escapeHtml(machtileTranslate("fail_reason_stop_note"))}</span><textarea data-takeover-note>${escapeHtml(viewState.form.note)}</textarea></label>
     <p class="station-cmd-notice is-bad" data-takeover-error ${viewState.error || quantityError ? "" : "hidden"}>${escapeHtml(viewState.error || quantityError || "")}</p>
     <footer class="station-cmd-actions">${dupConfirm
       ? `<button type="button" class="station-cmd-confirm is-stop" data-takeover-dup-confirm ${validation.ok && !viewState.sending && viewState.order.simulationId ? "" : "disabled"}>${escapeHtml(machtileTranslate(duplicateOnly ? "takeover_stop_dup_confirm" : "takeover_stop_ack_confirm"))}</button><button type="button" class="station-cmd-secondary" data-takeover-dup-edit ${viewState.sending ? "disabled" : ""}>${escapeHtml(machtileTranslate(duplicateOnly ? "takeover_stop_dup_edit" : "takeover_stop_ack_edit"))}</button>`
       : `<button type="button" class="station-cmd-confirm is-stop" data-takeover-stop-confirm aria-disabled="${validation.ok && !viewState.sending && viewState.order.simulationId ? "false" : "true"}">${escapeHtml(machtileTranslate(stopPause ? "takeover_confirm_stop_pause" : "takeover_confirm_stop"))}</button>`}${!viewState.order.simulationId || viewState.offerLegacyStop ? `<button type="button" class="station-cmd-secondary" data-takeover-legacy-stop>${escapeHtml(machtileTranslate(stopPause ? "takeover_use_plain_pause" : "takeover_use_plain_stop"))}</button>` : ""}<button type="button" class="station-cmd-secondary" data-takeover-close>${escapeHtml(machtileTranslate("cancel"))}</button></footer></section>`;
+  void machtileTakeoverLoadFailReasons(holder, stopCode);
 }
 function machtileTakeoverShowMissing(holder) {
   const validation = machtileTakeoverStopValidation(holder._state);
@@ -17139,6 +17187,7 @@ function machtileTakeoverStopUpdateQuantityUi(holder, viewState) {
   const add = holder.querySelector("[data-takeover-add-qty]");
   if (add) add.textContent = delta ? machtileTranslate("takeover_stop_add_qty", { good: delta.good, fail: delta.fail }) : machtileTranslate("takeover_stop_add_qty_waiting");
   holder.querySelector("[data-takeover-fail-reason-field]")?.toggleAttribute("hidden", !(delta?.fail > 0));
+  holder.querySelector("[data-takeover-other-note]")?.toggleAttribute("hidden", !(Number(viewState.form.fail_qty) > 0 && viewState.form.fail_reason_code === "其他"));
   const quantityError = machtileTakeoverStopQuantityError(viewState, validation);
   const error = holder.querySelector("[data-takeover-error]");
   if (error && !viewState.error) { error.textContent = quantityError; error.toggleAttribute("hidden", !quantityError); }
@@ -17288,17 +17337,32 @@ function machtileReportedFailChanged(totals, previewFail) {
   const before = previewFail === null || !Number.isFinite(Number(previewFail)) ? null : Number(previewFail);
   return machtileReportedFailOrNull(totals) !== before;
 }
-async function machtileTakeoverOpenStop(code, returnFocus) {
-  const machine = machtileStationCmdMachineByCode(code), order = machine?.order; if (!order) return;
+// L-180：B03–B07 一台掛多張，停的是使用者點的那一張（boundOrder），不是卡片代表單
+async function machtileTakeoverOpenStop(code, returnFocus, boundOrder = null) {
+  const machine = machtileStationCmdMachineByCode(code), hmc = machtileHmcNoPalletOrders(code);
+  // 沒說是哪一張、這台又掛兩張以上：不猜，回清單點名
+  if (hmc && !boundOrder && machtileHmcAllOrderCandidates(code).length > 1) { machtileOpenHmcOrderAction(code, "stop"); return; }
+  const order = boundOrder || machine?.order; if (!order) return;
+  const block = hmc ? machtileHmcStopBlock(code, order) : "";
+  if (block) { showToast(block, "error"); return; }
+  const hmcOpenState = machtileHmcOpenState(order);
   const policies = machtileTakeover.policies.length ? machtileTakeover.policies : machtileTakeoverCore.normalizePolicies([]);
   const holder = machtileTakeoverOverlay(code, "stop", returnFocus);
   holder.innerHTML = `<section class="station-cmd-panel takeover-panel"><p>${escapeHtml(machtileTranslate("loading"))}</p></section>`;
   let totals;
   try { totals = await machtileTakeoverStopFreshTotals(code, order); }
-  catch (error) { machtileTakeoverClose(); showToast(error?.message || machtileTranslate("takeover_stop_progress_unavailable"), "error"); return; }
+  catch (error) { if (hmc && !holder.isConnected) return; machtileTakeoverClose(); showToast(error?.message || machtileTranslate("takeover_stop_progress_unavailable"), "error"); return; }
+  if (hmc && !holder.isConnected) return;   // 讀數量時已經改開別張
   holder._state = { policies, form: machtileTakeoverCore.initialStopForm(policies[0]), totals: machtileTakeoverStopTotals(totals), sending: false,
-    error: order.simulationId ? "" : machtileTranslate(machtileStopIsPause(code) ? "takeover_missing_simid_pause" : "takeover_missing_simid_stop"), offerLegacyStop: !order.simulationId, machine, order };
+    error: order.simulationId ? "" : machtileTranslate(machtileStopIsPause(code) ? "takeover_missing_simid_pause" : "takeover_missing_simid_stop"), offerLegacyStop: !order.simulationId, machine, order, hmcOpenState };
   machtileTakeoverStopRender(holder, holder._state);
+}
+// B03–B07 停工前先看能不能送（有一筆在等工廠、退回／換道鎖著、這張不能操作）；空字串＝可以
+function machtileHmcStopBlock(code, order) {
+  const machine = machtileStationCmdMachineByCode(code);
+  const gate = machtileStationCmdCore.eligibility({ flag: machtileStationCmdFlag(), role: machtileUiRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
+    availability: machtileStationCmd.availability, machineCode: code, order, isUnassignedBucket: machine?.isUnassignedBucket });
+  return machtileHmcCommandBlock(code) || (gate.ok ? "" : machtileDisplayText(gate.text || "") || machtileHmcText("cmd_unavailable"));
 }
 async function machtileTakeoverSubmitStop(holder, { acks = [] } = {}) {
   const viewState = holder._state, check = machtileTakeoverStopValidation(viewState); if (!check.ok || viewState.sending) return;
@@ -17309,9 +17373,27 @@ async function machtileTakeoverSubmitStop(holder, { acks = [] } = {}) {
     const prefix = machtileOvertimePrefix(answer);
     if (prefix) viewState.form.note = `${prefix}${viewState.form.note ? ` ${viewState.form.note}` : ""}`;
   }
-  const code = holder.dataset.machine;
-  if (machtileStationCmd.pending[code] && !machtileStationCmdUnlocked(machtileStationCmd.pending[code])) return;
+  const code = holder.dataset.machine, hmc = machtileHmcNoPalletOrders(code);
+  if (machtileStationCmd.pending[code] && !machtileStationCmdUnlocked(machtileStationCmd.pending[code])) { if (hmc) showToast(machtileHmcCommandBlock(code), "error"); return; }
   viewState.sending = true; viewState.error = ""; machtileTakeoverStopRender(holder, viewState);
+  if (hmc) {
+    // 表單開著的時候這張可能被移走、被別台停掉或完工 → 查一次，不一樣就不送
+    const left = await machtileHmcCommandLeft({ code, order: viewState.order, hmcOpenState: viewState.hmcOpenState });
+    if (!holder.isConnected) return;   // 查的時候按了取消＝不送
+    const stopped = left ? (left === "changed" ? machtileHmcText("state_changed") : machtileTranslate("report_order_left_machine")) : machtileHmcStopBlock(code, viewState.order);
+    if (stopped) { Object.assign(viewState, { sending: false, offerLegacyStop: false, error: stopped }); machtileTakeoverStopRender(holder, viewState); return; }
+    // 表單開著的時候別台平板可能剛報過這張：已報數重讀一次。變了或讀不到＝新增件數可能不對，不送；換成新的已報數，請人看過再按
+    let fresh = null, notice = "";
+    try { fresh = machtileTakeoverStopTotals(await machtileTakeoverStopFreshTotals(code, viewState.order)); }
+    catch (error) { notice = error?.message || machtileTranslate("takeover_stop_progress_unavailable"); }
+    if (!holder.isConnected) return;
+    const counted = (totals) => Number(totals.goodDone || 0) + Number(totals.failDone || 0);
+    if (fresh && (fresh.goodDone !== viewState.totals.goodDone || fresh.failDone !== viewState.totals.failDone)) {
+      notice = machtileHmcText("stop_reported_changed", { from: counted(viewState.totals), to: counted(fresh) });
+      Object.assign(viewState, { totals: fresh, confirmAcks: [], confirmText: "" });   // 之前的「再次確認」是對舊數字按的，不沿用
+    }
+    if (notice) { Object.assign(viewState, { sending: false, offerLegacyStop: false, error: notice }); machtileTakeoverStopRender(holder, viewState); return; }
+  }
   // 再次確認照報工慣例（stationReportCore.retryWithAck）：新的 command_uuid＋p_acks；同一筆 uuid 重送只會拿回原本被拒的那列。
   const commandUuid = crypto.randomUUID(), startedAt = Date.now();
   const fields = { orderNo: viewState.order.id, step: viewState.order.stationStep,
@@ -17320,7 +17402,7 @@ async function machtileTakeoverSubmitStop(holder, { acks = [] } = {}) {
   const payload = machtileTakeoverCore.stopReportPayload({ commandUuid, machineCode: code, ...fields, indexSn: fields.step, form: viewState.form, totals: viewState.totals });
   const ackList = [...new Set(acks)];
   if (ackList.length) payload.p_acks = ackList;
-  machtileTakeoverStopDrafts.set(commandUuid, { form: { ...viewState.form }, totals: { ...viewState.totals }, order: viewState.order, policies: viewState.policies, returnFocus: holder._returnFocus || null, acks: ackList });
+  machtileTakeoverStopDrafts.set(commandUuid, { form: { ...viewState.form }, totals: { ...viewState.totals }, order: viewState.order, policies: viewState.policies, returnFocus: holder._returnFocus || null, acks: ackList, hmcOpenState: viewState.hmcOpenState || null });
   let ackUnsupported = false;
   const result = await machtileStationCmdRunSubmission({
     commandUuid, commandType: "stop_report", machineCode: code, fields, recordFields: fields, startedAt,
@@ -17329,12 +17411,19 @@ async function machtileTakeoverSubmitStop(holder, { acks = [] } = {}) {
     // 帶 p_acks 的停工回報若伺服器函式還不認得這個參數（PGRST202）：只在對話框說明，不把整個站別指令功能標成「未啟用」。
     onError: ackList.length ? ({ info }) => (info.missing ? ((ackUnsupported = true), { cancel: true }) : null) : null,
   });
-  if (result.ok) { machtileTakeoverClose(); showToast(machtileTranslate("takeover_stop_waiting")); return; }
-  if (machtileStationCmd.pending[code]?.commandUuid === commandUuid) { machtileTakeoverClose(); showToast(machtileTranslate("takeover_stop_waiting")); return; }
+  const closeForm = () => {
+    if (!hmc) { machtileTakeoverClose(); return; }
+    if (holder.isConnected) machtileTakeoverClose();   // 送出途中已經關掉、改開別張：不可以把別張的表單關掉
+    const list = machtileHmcAllOrdersState;
+    if (list.open && list.view === "action" && list.action === "stop" && list.machineCode === code) machtileHmcAllOrdersClose();
+  };
+  if (result.ok) { closeForm(); showToast(machtileTranslate("takeover_stop_waiting")); return; }
+  if (machtileStationCmd.pending[code]?.commandUuid === commandUuid) { closeForm(); showToast(machtileTranslate("takeover_stop_waiting")); return; }
   machtileTakeoverStopDrafts.delete(commandUuid);
   viewState.sending = false; viewState.offerLegacyStop = true;
   const ackInvalid = ackList.length && String(result.error?.message || "").includes("STOP_REPORT_ACK_INVALID");
-  viewState.error = ackUnsupported || ackInvalid ? machtileTranslate("takeover_stop_ack_unsupported") : result.error?.message || machtileTranslate("takeover_send_failed");
+  viewState.error = ackUnsupported || ackInvalid ? machtileTranslate("takeover_stop_ack_unsupported")
+    : (hmc && machtileHmcPlainReason(machtileDisplayText(result.info?.text || ""))) || result.error?.message || machtileTranslate("takeover_send_failed");
   machtileTakeoverStopRender(holder, viewState);
 }
 // 工廠拒絕 stop_report＝DUPLICATE_SUSPECTED：重開停工對話框（同一份表單、數量先鎖住）問作業員是不是另外做的。
@@ -17345,7 +17434,7 @@ function machtileTakeoverReopenStopDuplicate(code, draft) {
   const policies = draft?.policies?.length ? draft.policies : machtileTakeover.policies.length ? machtileTakeover.policies : machtileTakeoverCore.normalizePolicies([]);
   const holder = machtileTakeoverOverlay(code, "stop", draft?.returnFocus || null);
   holder._state = { policies, form: draft ? { ...draft.form } : machtileTakeoverCore.initialStopForm(policies[0]), totals: draft?.totals || machtileTakeoverStopTotals({ goodDone: machtileTakeoverStopDoneQty(order), failDone: null }), sending: false,
-    error: draft ? "" : machtileTranslate("takeover_stop_dup_question"), offerLegacyStop: false, machine, order,
+    error: draft ? "" : machtileTranslate("takeover_stop_dup_question"), offerLegacyStop: false, machine, order, hmcOpenState: draft?.hmcOpenState || machtileHmcOpenState(order),
     confirmAcks: draft ? [...new Set([...(draft.acks || []), "DUPLICATE_SUSPECTED"])] : [], confirmText: machtileTranslate("takeover_stop_dup_question") };
   machtileTakeoverStopRender(holder, holder._state);
 }
@@ -17366,7 +17455,7 @@ function machtileTakeoverReopenStopConfirmable(code, draft, view, message) {
   const holder = machtileTakeoverOverlay(code, "stop", draft?.returnFocus || null);
   const reasonKey = machtileStopReportAckMessageKeys[rejectCode];
   const reason = reasonKey ? machtileTranslate(reasonKey) : machtileTakeoverStopRejectedText(view, message);
-  holder._state = { policies, form: { ...draft.form }, totals: { ...draft.totals }, sending: false, error: "", offerLegacyStop: false, machine, order,
+  holder._state = { policies, form: { ...draft.form }, totals: { ...draft.totals }, sending: false, error: "", offerLegacyStop: false, machine, order, hmcOpenState: draft.hmcOpenState || machtileHmcOpenState(order),
     confirmAcks: [...new Set([...(draft.acks || []), rejectCode])], confirmText: machtileTranslate("takeover_stop_ack_question", { reason }) };
   holder.dataset.takeoverRejected = rejectCode;
   machtileTakeoverStopRender(holder, holder._state);
@@ -17385,6 +17474,22 @@ function machtileTakeoverStopRejectedText(view, message) {
   const generic = machtileTakeoverCore?.stopReportRejectedText?.(code) || machtileTranslate("takeover_stop_report_rejected_generic");
   return `${reason && !generic.includes(reason) ? `${reason}。` : ""}${generic}${code ? `（${code}）` : ""}`;
 }
+// B03–B07：頁面重新整理過、表單不在了 → 用這筆指令的單號＋道次找回那一張，重讀已報數、開一張新的停工表單。
+// 找不到那一張就只說原因，不拿卡片代表單頂替。
+function machtileHmcStopRecordOrder(code, record) {
+  return machtileHmcAllOrderCandidates(code).find((order) => String(order.id || "") === String(record?.orderNo || "") && Number(order.stationStep) === Number(record?.step)) || null;
+}
+async function machtileHmcReopenStopWithoutDraft(code, record, view) {
+  const rejectCode = String(view?.code || ""), order = machtileHmcStopRecordOrder(code, record);
+  const text = rejectCode === "DUPLICATE_SUSPECTED" ? machtileTranslate("takeover_stop_dup_question")
+    : machtileHmcPlainReason(machtileTakeoverStopRejectedText(view, rejectCode === "NOT_ELIGIBLE" ? "" : machtileTakeoverCore?.rejectText(rejectCode)));
+  showToast(`${record?.orderNo || ""} ${text}`.trim(), "error");
+  if (!order || machtileHmcOrderPhase(order) !== "running") return;
+  await machtileTakeoverOpenStop(code, null, order);
+  const holder = document.getElementById("machtileTakeoverSheet");
+  if (holder?._state?.order !== order || holder._state.error) return;
+  holder._state.error = text; machtileTakeoverStopRender(holder, holder._state);
+}
 function machtileTakeoverReopenStopRejected(code, draft, view, message) {
   const machine = machtileStationCmdMachineByCode(code), order = draft?.order || machine?.order;
   // 頁面重整過、表單跟工單都不在：提示已由 toast 顯示；不要再引導一般停工，以免重複停工。
@@ -17392,7 +17497,7 @@ function machtileTakeoverReopenStopRejected(code, draft, view, message) {
   const policies = draft?.policies?.length ? draft.policies : machtileTakeover.policies.length ? machtileTakeover.policies : machtileTakeoverCore.normalizePolicies([]);
   const holder = machtileTakeoverOverlay(code, "stop", draft?.returnFocus || null);
   holder._state = { policies, form: draft ? { ...draft.form } : machtileTakeoverCore.initialStopForm(policies[0]), totals: draft?.totals || machtileTakeoverStopTotals({ goodDone: machtileTakeoverStopDoneQty(order), failDone: null }), sending: false,
-    error: machtileTakeoverStopRejectedText(view, message), offerLegacyStop: false, machine, order, rejectedCode: String(view?.code || "") };
+    error: machtileHmcNoPalletOrders(code) ? machtileHmcPlainReason(machtileTakeoverStopRejectedText(view, message)) : machtileTakeoverStopRejectedText(view, message), offerLegacyStop: false, machine, order, hmcOpenState: draft?.hmcOpenState || machtileHmcOpenState(order), rejectedCode: String(view?.code || "") };
   holder.dataset.takeoverRejected = String(view?.code || "");
   machtileTakeoverStopRender(holder, holder._state);
   // 原因在表單最下面：捲到看得到（手機一屏放不下）
@@ -17403,7 +17508,7 @@ function machtileTakeoverCandidateModel(row) {
   const policy = machtileTakeover.policies.find((item) => item.code === row.reason_code);
   const candidate = machtileTakeoverCore.candidateView(row, order?.total || 0, policy ? machtileTakeoverLabel(policy) : row.reason_code, order?.done);
   return { ...candidate,
-    partNo: order?.partNo || order?.part_no || "", partName: order?.part || order?.partName || "", processName: order?.process || order?.processName || "" };
+    total: order?.total || 0, partNo: order?.partNo || order?.part_no || "", partName: order?.part || order?.partName || "", processName: order?.process || order?.processName || "" };
 }
 function machtileTakeoverCandidateCard(row) {
   return `<article class="takeover-candidate" data-pick-search-item data-pick-search-order="${escapeHtml(row.orderNo || "")}" data-pick-search-part-no="${escapeHtml(row.partNo || "")}" data-pick-search-part-name="${escapeHtml(row.partName || "")}" data-pick-search-process="${escapeHtml(row.processName || "")}"><h3>${escapeHtml(row.orderNo || "—")} · ${escapeHtml(machtileTranslate("takeover_step", { step: row.indexSn ?? "—" }))}</h3><p>${escapeHtml(row.sourceMachine || "—")} · ${escapeHtml(row.stoppedBy || "—")} · ${escapeHtml(formatDateTime(row.stoppedAt))}</p><p>${escapeHtml(row.reasonLabel || row.reasonCode || "—")}${row.note ? ` · ${escapeHtml(row.note)}` : ""}</p><p>${escapeHtml(machtileTranslate("takeover_done_remaining", { done: row.doneQty, remaining: row.remainingQty }))}</p><button type="button" data-takeover-candidate="${escapeHtml(row.stopNoteId)}">${escapeHtml(machtileTranslate("takeover_take"))}</button></article>`;
@@ -17680,17 +17785,26 @@ async function machtileTakeoverSendCandidate(holder, candidate, machineCode) {
     rpcName: "machtile_submit_takeover",
     payloadOverride: machtileTakeoverCore.takeoverPayload({ commandUuid, machineCode, stopNoteId: candidate.stopNoteId }),
   });
-  const closeHolder = () => { if (holder.id === "machtileCardSelection") machtileCloseCardSelection(); else machtileTakeoverClose(); };
+  const hmcSheet = holder.id === "hmcAllOrdersSheet";
+  const closeHolder = () => {
+    if (holder.id === "machtileCardSelection") machtileCloseCardSelection();
+    else if (hmcSheet) { if (machtileHmcStartSheetOpen(machineCode)) machtileHmcAllOrdersClose(); }   // 等的時候已經去看別台：不關別台的畫面
+    else machtileTakeoverClose();
+  };
   if (result.ok) {
     closeHolder(); showToast(machtileTranslate("takeover_sent"));
   } else if (machtileStationCmd.pending[machineCode]?.commandUuid === commandUuid) {
     closeHolder(); showToast(machtileTranslate("takeover_sending"));
+  } else if (hmcSheet) {
+    machtileHmcTakeoverState.stale = true;   // 沒送成：清單多半已經舊了，放開按鈕時一起重讀
+    showToast(machtileHmcTakeoverErrorText(result), "error");
   } else showToast(result.error?.message || machtileTranslate("takeover_send_failed"));
 }
 // 接手 applied 後：重載資料讓目標機台卡片出現那張單（報工／完工入口）。比照接下一道的 standard_finish_sync_pending：
 // 重載後卡片還看不到「單號＋道次」→ 提示同步中，10 秒後再重載，延後重載最多 3 次就停。
 const machtileTakeoverSync = { retryMs: 10000, maxRetries: 3, timers: {}, retries: {}, reloads: {} };
 function machtileTakeoverSyncVisible(code, orderNo, step) {
+  if (machtileHmcNoPalletOrders(code)) return machtileHmcAllOrderCandidates(code).some((order) => String(order.id || "") === String(orderNo || "") && Number(order.stationStep) === Number(step));
   const current = machtileCardOrderForMachine(code);
   return Boolean(current) && String(current.id || "") === String(orderNo || "") && Number(current.stationStep) === Number(step);
 }
@@ -17705,6 +17819,7 @@ async function machtileTakeoverRefreshAfterApplied(code, orderNo, step, isRetry 
   } catch (error) {
     console.warn("takeover applied; reload failed", error);
   }
+  if (machtileHmcStartSheetOpen(code)) void machtileHmcTakeoverReload(code);
   if (!orderNo || !step || machtileTakeoverSyncVisible(code, orderNo, step)) return;
   showToast(machtileTranslate("takeover_sync_pending"));
   if ((machtileTakeoverSync.retries[code] || 0) >= machtileTakeoverSync.maxRetries) return;
@@ -17915,7 +18030,8 @@ function machtileCloseShortGuardEntryOrder(button) {
 }
 
 function machtileCloseShortGuardEntryAllowTakeover(code, order) {
-  const row = machtileTakeover.latestStops.get(String(code || "").trim().toUpperCase());
+  const key = String(code || "").trim().toUpperCase();
+  const row = machtileHmcNoPalletOrders(key) ? machtileTakeover.stopsByOrder.get(`${key}|${machtileTakeoverOrderKey(order?.id, order?.stationStep)}`) : machtileTakeover.latestStops.get(key);
   return Boolean(row?.allow_takeover === true
     && String(row.order_no || "") === String(order?.id || "")
     && Number(row.index_sn) === Number(order?.stationStep));
@@ -18453,7 +18569,8 @@ function machtileStationCmdParts(machine) {
   if (!machtileStationCmdCore) return none;
   const code = machtileStationCmdMachineCode(machine);
   const order = machine?.order || null;
-  const taken = order && machtileTakeoverActive(code) ? machtileTakeover.notices.get(`${code}|${order.id}|${order.stationStep}`) : null;
+  const hmcOrders = machtileHmcNoPalletOrders(code);
+  const taken = order && !hmcOrders && machtileTakeoverActive(code) ? machtileTakeover.notices.get(`${code}|${order.id}|${order.stationStep}`) : null;
   const gate = machtileStationCmdCore.eligibility({
     flag: machtileStationCmdFlag(), role: machtileFlowVisibilityRole(), isBridge: machtileDepartmentAccess?.is_bridge === true,
     availability: machtileStationCmd.availability, machineCode: code, order, isUnassignedBucket: machine?.isUnassignedBucket,
@@ -18480,19 +18597,22 @@ function machtileStationCmdParts(machine) {
   const locked = (Boolean(pending) && !instantStartTimedOut && !(releaseNote && releaseNote.unlock)) || machtileReturnClaimLocks(code);
   let line = "";
   let retry = "";
+  const hmcTakeover = hmcOrders && pending?.commandType === "takeover";
+  const pendingLabel = !pending ? "" : hmcTakeover ? machtileTranslate("takeover_take")
+    : machtileStationCmdCore.pauseAware(pending.commandType, code) || machtileTranslate(machtileStopIsPause(code) ? "takeover_stop_title_pause" : "takeover_stop_title");
   if (pending && pending.unconfirmed) {
-    line = `<p class="station-cmd-status is-warn" data-station-cmd-status role="status">${escapeHtml(machtileStationCmdCore.pauseAware(pending.commandType, code) || machtileTranslate(machtileStopIsPause(code) ? "takeover_stop_title_pause" : "takeover_stop_title"))}：${escapeHtml(machtileTranslate("feedback_station_network_checking"))}</p>`;
-    retry = pending.commandType === "stop_report" ? "" : `<button type="button" class="station-cmd-retry" data-station-cmd-retry="${escapeHtml(code)}">${escapeHtml(machtileTranslate("feedback_resend_same"))}</button>`;
+    line = `<p class="station-cmd-status is-warn" data-station-cmd-status role="status">${escapeHtml(pendingLabel)}：${escapeHtml(machtileTranslate("feedback_station_network_checking"))}</p>`;
+    retry = pending.commandType === "stop_report" || hmcTakeover ? "" : `<button type="button" class="station-cmd-retry" data-station-cmd-retry="${escapeHtml(code)}">${escapeHtml(machtileTranslate("feedback_resend_same"))}</button>`;
   } else if (pending) {
     const view = pending.view || machtileStationCmdCore.statusView({ status: "pending" }, pending.commandType, null, code);
-    line = `<p class="station-cmd-status is-wait" data-station-cmd-status role="status">${escapeHtml(machtileStationCmdCore.pauseAware(pending.commandType, code) || machtileTranslate(machtileStopIsPause(code) ? "takeover_stop_title_pause" : "takeover_stop_title"))}：${escapeHtml(machtileDisplayText(view.title))}${view.late ? `　${escapeHtml(machtileDisplayText(view.text))}` : ""}${releaseNote ? `　（${escapeHtml(releaseNote.text)}）` : ""}</p>`;
+    line = `<p class="station-cmd-status is-wait" data-station-cmd-status role="status">${escapeHtml(pendingLabel)}：${escapeHtml(machtileDisplayText(view.title))}${view.late ? `　${escapeHtml(machtileDisplayText(view.text))}` : ""}${releaseNote ? `　（${escapeHtml(releaseNote.text)}）` : ""}</p>`;
   } else if (startReject && !(last && last.at > startReject.at)) {
     const notice = startReject.notice;
     line = `<p class="station-cmd-status is-bad station-cmd-start-reject" data-station-cmd-status data-station-cmd-start-reject="${escapeHtml(notice.code || "")}" role="alert">${escapeHtml(notice.pendingClaimText || machtileTranslate(notice.key, machtileDisplayParams(notice.params)))}${notice.detail ? `<small data-station-cmd-start-reject-detail>${escapeHtml(machtileTranslate("start_reject_detail", { detail: notice.detail }))}</small>` : ""}</p>`;
   } else if (last) {
     line = `<p class="station-cmd-status is-${escapeHtml(last.view.tone)}" data-station-cmd-status role="status">${escapeHtml(machtileDisplayText(last.view.title))}${last.view.phase === "applied" ? "" : `：${escapeHtml(machtileDisplayText(last.view.text))}`}</p>`;
   }
-  const takenLine = taken ? `<div class="takeover-taken-notice" role="status">${escapeHtml(machtileTranslate("takeover_taken_notice", { order: order.id, machine: taken.taken_by_machine || "—", who: taken.taken_by_name || "—", time: formatDateTime(taken.taken_at) }))}</div>` : "";
+  const takenLine = hmcOrders ? machtileHmcTakenNoticeMarkup(code) : taken ? `<div class="takeover-taken-notice" role="status">${escapeHtml(machtileTranslate("takeover_taken_notice", { order: order.id, machine: taken.taken_by_machine || "—", who: taken.taken_by_name || "—", time: formatDateTime(taken.taken_at) }))}</div>` : "";
   const startState = machtileStationCmdCore.startButtonState({
     instantEnabled: config.dailyStartButtonInstantHideEnabled === true,
     overtimeEnabled: config.overtimeStartButtonEnabled === true,
@@ -18662,9 +18782,9 @@ function machtileStationCmdNewSheet(fields) {
   machtileStationCmdRenderSheet(true);
 }
 
-async function machtileStationCmdOpen(type, code, returnFocus, boundOrder = null) {
+async function machtileStationCmdOpen(type, code, returnFocus, boundOrder = null, { legacyStop = false } = {}) {
   if (machtileStickyPickMissing(code)) { showToast(machtileStickyPickBlockMessage(code), "error"); return; }
-  if (machtileTakeoverActive(code) && type === "stop" && !(boundOrder && machtileHmcNoPalletOrders(code))) { await machtileTakeoverOpenStop(code, returnFocus); return; }
+  if (machtileTakeoverActive(code) && type === "stop" && !legacyStop) { await machtileTakeoverOpenStop(code, returnFocus, boundOrder); return; }
   const core = machtileStationCmdCore;
   if (!core || !core.COMMAND_TYPES.includes(type)) return;
   const machine = machtileStationCmdMachineByCode(code);
@@ -19675,6 +19795,13 @@ function machtileStationCmdFinish(code, view) {
   if (alreadyRunning) Object.assign(view, { tone: "ok", title: machtileHmcText("already_running_title"), text: machtileHmcText("already_running"), detail: "" });
   if (alreadyRunning || view?.phase === "applied" && record.commandType === "start") machtileHmcLegacyRunningSet(code, record.orderNo, record.step, true);
   else if (view?.phase === "applied" || view?.code === "ALREADY_STOPPED") machtileHmcLegacyRunningSet(code, record.orderNo, record.step, false);
+  const hmcTakeover = record.commandType === "takeover" && view?.terminal && machtileHmcNoPalletOrders(code);
+  if (hmcTakeover) {
+    // 接手 applied 就先記下來：雲端清單重讀回來之前，這張在這台＝還沒開工
+    if (view.phase === "applied") machtileTakeover.lastTaken.set(machtileTakeoverOrderKey(record.orderNo, record.step), { taken_by_machine: code, taken_at: new Date().toISOString() });
+    Object.assign(view, { title: machtileHmcText(view.phase === "applied" ? "takeover_done" : "takeover_failed", { order: record.orderNo || "" }), detail: "",
+      text: view.phase === "applied" ? machtileHmcText("takeover_done_hint") : machtileTakeoverCore?.resultText(view, machtileTranslate) || machtileHmcPlainReason(machtileDisplayText(view.text)) });
+  }
   machtileStationCmd.lastResult[code] = { view, at: Date.now() };
   if (record.commandType === "start") {
     delete machtileInstantStartPending[code];
@@ -19694,7 +19821,9 @@ function machtileStationCmdFinish(code, view) {
   if (record.commandType === "stop_report" && view?.phase === "applied" && stopDraft) {
     machtileCardQtyOverlayRecord(stopDraft.order, code, Number(stopDraft.form?.good_qty), "applied");
   }
-  if (record.commandType === "stop_report" && view?.phase === "rejected" && view.code === "DUPLICATE_SUSPECTED") {
+  if (record.commandType === "stop_report" && view?.phase === "rejected" && !stopDraft && view.code !== "TAKEOVER_DISABLED" && machtileHmcNoPalletOrders(code)) {
+    void machtileHmcReopenStopWithoutDraft(code, record, view);
+  } else if (record.commandType === "stop_report" && view?.phase === "rejected" && view.code === "DUPLICATE_SUSPECTED") {
     machtileTakeoverReopenStopDuplicate(code, stopDraft);
   } else if (record.commandType === "stop_report" && view?.phase === "rejected" && stopDraft && machtileStopReportConfirmableAcks.has(String(view.code || "").toUpperCase())) {
     machtileTakeoverReopenStopConfirmable(code, stopDraft, view, "");
@@ -19705,7 +19834,11 @@ function machtileStationCmdFinish(code, view) {
     if (view.code === "TAKEOVER_DISABLED") {
       // 工廠沒開換機台＝這個功能不存在：維持自動退回一般停工
       machtileTakeover.availability = "off";
-      void machtileTakeoverUseLegacyStop(code, null);
+      machtileTakeover.readyBefore = false;
+      if (machtileHmcNoPalletOrders(code)) {
+        const order = stopDraft?.order || machtileHmcStopRecordOrder(code, record);
+        if (order) void machtileTakeoverUseLegacyStop(code, null, order);
+      } else void machtileTakeoverUseLegacyStop(code, null);
     } else {
       // r4c（2026-10-27）：其他拒絕碼不自動退回一般停工。重開同一份停工表單（數量保留）、顯示白話原因，
       // 「改用一般停工」讓作業員自己按。
@@ -19713,7 +19846,8 @@ function machtileStationCmdFinish(code, view) {
     }
   }
   if (record.commandType === "takeover" && view?.terminal) {
-    showToast(machtileTakeoverCore?.resultText(view, machtileTranslate) || view.title);
+    showToast(hmcTakeover ? `${code} ${view.title}${view.text ? `：${view.text}` : ""}` : machtileTakeoverCore?.resultText(view, machtileTranslate) || view.title);
+    if (hmcTakeover && view.phase !== "applied" && machtileHmcStartSheetOpen(code)) void machtileHmcTakeoverReload(code);
     if (view.phase === "applied") void machtileTakeoverRefreshAfterApplied(code, record.orderNo, record.step);
   }
   if (record.commandType === "close" && record.finishCloseReportCommandUuid) {
@@ -19904,7 +20038,7 @@ function machtileStationCmdHandleClick(event) {
   if (takeoverSheet) {
     const viewState = takeoverSheet._state;
     if (event.target.closest("[data-takeover-close]")) { machtileTakeoverClose(); return true; }
-    if (event.target.closest("[data-takeover-legacy-stop]")) { void machtileTakeoverUseLegacyStop(takeoverSheet.dataset.machine, takeoverSheet._returnFocus); return true; }
+    if (event.target.closest("[data-takeover-legacy-stop]")) { void machtileTakeoverUseLegacyStop(takeoverSheet.dataset.machine, takeoverSheet._returnFocus, viewState?.order || null); return true; }
     const candidate = event.target.closest("[data-takeover-candidate]"); if (candidate) { void machtileTakeoverSubmitCandidate(takeoverSheet, takeoverSheet._candidates?.get(candidate.dataset.takeoverCandidate)); return true; }
     if (viewState) {
       const reason = event.target.closest("[data-takeover-reason]"); if (reason) { const policy = viewState.policies.find((p) => p.code === reason.dataset.takeoverReason); viewState.form.reason_code = policy.code; viewState.form.allow_takeover = policy.default_allow; viewState.form.allow_takeover_touched = false; machtileTakeoverStopRender(takeoverSheet, viewState); return true; }
@@ -22248,9 +22382,32 @@ function machtileHmcLocalPhase(order) {
     && Number(row.expected_index_sn) === Number(order?.stationStep));
   return local && Date.parse(local.applied_at) > Number(state.cardProcessReadAt || 0) ? (local.command_type === "start" ? "running" : "stopped") : "";
 }
+// L-180：這台剛從別台接手、還沒在這台按開工。雲端接手後工序是 pending，但已報數與第一次開工時間都留著，
+// 照原本規則會被當成「做中」→ 開工清單就按不到開工。接手之後這台有開工或有報工＝不算。
+function machtileHmcTakenNotStarted(order) {
+  const code = String(order?.machine || "").trim().toUpperCase();
+  if (!machtileHmcNoPalletOrders(code) || !machtileTakeoverEnabled(code)) return false;
+  if (!["pending", "waiting", "not_started", "not-started"].includes(String(order.processStatus || "").toLowerCase())) return false;
+  const taken = machtileTakeover.lastTaken.get(machtileTakeoverOrderKey(order.id, order.stationStep)), at = Date.parse(taken?.taken_at || "");
+  if (!(at > 0) || String(taken.taken_by_machine || "").trim().toUpperCase() !== code) return false;
+  if (Number(machtileHmcLegacyRunningRead()[machtileHmcLegacyRunningSlot(code, order.id, order.stationStep)]) > at) return false;
+  if (Date.parse(machtileCardActivityOf(order)?.lastReportAt || "") > at) return false;
+  return ![...(state.dailyStationStartRows || []), ...(state.localStationStartRows || [])].some((row) => row.command_type === "start" && String(row.machine_code || "").toUpperCase() === code
+    && String(row.expected_order_no) === String(order.id) && Number(row.expected_index_sn) === Number(order.stationStep) && Date.parse(row.applied_at) > at);
+}
+// 停工單已被別台接走、但這台的卡片還留著它（資料還沒重讀到）→ 說清楚是誰接走。這台之後又停過同一張＝不算
+function machtileHmcTakenNoticeMarkup(code) {
+  if (!machtileTakeoverActive(code)) return "";
+  return machtileHmcAllOrderCandidates(code).map((order) => {
+    const key = machtileTakeoverOrderKey(order.id, order.stationStep), taken = machtileTakeover.lastTaken.get(key), by = String(taken?.taken_by_machine || "").toUpperCase();
+    if (!by || by === code || machtileHmcOrderPhase(order) !== "stopped" || Date.parse(machtileTakeover.stopsByOrder.get(`${code}|${key}`)?.stopped_at || "") > Date.parse(taken.taken_at)) return "";
+    return `<div class="takeover-taken-notice" role="status" data-hmcall-taken-notice="${escapeHtml(order.id)}">${escapeHtml(machtileTranslate("takeover_taken_notice", { order: order.id, machine: by, who: taken.taken_by_name || "—", time: formatDateTime(taken.taken_at) }))}</div>`;
+  }).join("");
+}
 function machtileHmcOrderPhase(order) {
   const local = machtileHmcLocalPhase(order);
   if (local) return local;
+  if (machtileHmcTakenNotStarted(order)) return "unstarted";
   const status = String(order?.processStatus || "").toLowerCase();
   if (status === "paused") return "stopped";
   if (["pending", "waiting", "not_started", "not-started"].includes(status) && !(Number(order?.done || 0) > 0)
@@ -22589,7 +22746,7 @@ function machtileHmcNewRow(key, order) {
 // L-142 規則 4（B03–B07）：報工、停工、完工看的單＝今天（台北時間）在 APP 開工過、還沒完工的（之後停工也算），
 // 加上雲端說目前在做的（昨天開工一直沒停）。雲端還是 pending 但今天有開工紀錄的也算，卡片才不會一邊寫今日已開工、一邊寫還沒開工。
 function machtileHmcStartedTodayOrders(code, phases) {
-  return [...phases.running, ...phases.stopped, ...phases.unstarted].filter((order) => machtilePickStartedToday(code, order) || machtileHmcOrderPhase(order) === "running");
+  return [...phases.running, ...phases.stopped, ...phases.unstarted].filter((order) => (machtilePickStartedToday(code, order) && !machtileHmcTakenNotStarted(order)) || machtileHmcOrderPhase(order) === "running");
 }
 function machtileHmcSyncRows(code) {
   const st = machtileHmcAllOrdersState;
@@ -22631,6 +22788,7 @@ function machtileHmcRowStatus(row) {
   if (!counter.valid) return error(machtileDisplayText(counter.message));
   if (counter.added === 0) return { kind: "zero", text: machtileHmcText("zero"), send: false };
   if (counter.fail > 0 && !row.failReasonCode) return error(machtileHmcText("reason_first"));
+  if (counter.fail > 0 && row.failReasonCode === "其他" && !String(row.reportNote || "").trim()) return error(machtileTranslate("fail_reason_note_first"));
   return { kind: "ready", send: true, added: counter.added, good: counter.good, bad: counter.fail, total: counter.total,
     text: counter.fail > 0 ? machtileHmcText("added_bad", { n: counter.added, good: counter.good, bad: counter.fail }) : machtileHmcText("added", { n: counter.added }) };
 }
@@ -22764,7 +22922,7 @@ function machtileHmcRowMarkup(row, pallets) {
   const error = !row.sent && !row.uncertain && row.error ? `<p class="hmcall-error" role="alert" data-hmcall-row-error>${escapeHtml(machtileDisplayText(row.error))}</p>` : "";
   const ack = row.ack && !row.sent ? `<button type="button" class="hmcall-ack" data-hmcall-ack${st.submitting ? " disabled" : ""}>${escapeHtml(row.ack.label)}</button>` : "";
   const resolve = row.uncertain ? `<button type="button" class="hmcall-ack" data-hmcall-resolve${st.submitting ? " disabled" : ""}>${escapeHtml(machtileHmcText("check_again"))}</button>` : "";
-  const defect = row.defectOpen ? `<div class="hmcall-defect"><label><span>${escapeHtml(machtileHmcText("bad"))}</span><input type="number" inputmode="numeric" min="0" step="1" data-report-quantity data-hmcall-bad value="${escapeHtml(row.bad)}"${off}></label><label><span>${escapeHtml(machtileHmcText("reason"))}</span><select data-hmcall-reason${off}><option value="">${escapeHtml(machtileHmcText("choose_reason"))}</option>${reasons.map((item) => `<option value="${escapeHtml(item)}"${item === row.failReasonCode ? " selected" : ""}>${escapeHtml(machtileDisplayText(item))}</option>`).join("")}</select></label></div>` : "";
+  const defect = row.defectOpen ? `<div class="hmcall-defect"><label><span>${escapeHtml(machtileHmcText("bad"))}</span><input type="number" inputmode="numeric" min="0" step="1" data-report-quantity data-hmcall-bad value="${escapeHtml(row.bad)}"${off}></label><label><span>${escapeHtml(machtileHmcText("reason"))}</span><select data-hmcall-reason${off}>${machtileFailReasonOptionsHtml(reasons, row.failReasonCode, machtileHmcText("choose_reason"), st.machineCode)}</select></label>${row.failReasonCode === "其他" ? `<label class="hmcall-reason-note"><span>${escapeHtml(machtileTranslate("report_fail_reason_note_label"))}</span><textarea rows="2" maxlength="500" data-hmcall-reason-note${off}>${escapeHtml(row.reportNote || "")}</textarea></label>` : ""}</div>` : "";
   return `<article class="hmcall-row is-${status.kind}" data-hmcall-row="${escapeHtml(row.key)}" data-hmcall-order="${escapeHtml(row.order.id)}">
     <div class="hmcall-rowtop">${machtileHmcOrderInfo(machtileHmcOrderFields(row.order, pallets, row.baselineState === "ready" ? row.done : null))}${machtileHmcDayCellMarkup(st.machineCode, row)}</div>
     <div class="hmcall-entry"><label><span>${escapeHtml(machtileHmcText(machtileHmcShift().morning ? "total_night" : "total_now"))}</span><input type="number" inputmode="numeric" min="0" step="1" data-report-quantity data-hmcall-total value="${escapeHtml(row.current)}" autocomplete="off"${off}></label><button type="button" class="hmcall-bad-toggle" data-hmcall-bad-toggle aria-expanded="${row.defectOpen}"${off}>${escapeHtml(machtileHmcText("bad_toggle"))}</button><b class="hmcall-status" data-hmcall-status role="status">${escapeHtml(status.text)}</b></div>
@@ -23044,6 +23202,7 @@ function machtileOpenHmcOrderAction(code, action) {
   Object.assign(st, { open: true, view: "action", action, confirm: null, query: "", actionSelected: new Set(), actionQty: new Map(), actionResults: new Map(), notice: "", batch: null });
   if (action === "start" && machtileHmcNoPalletOrders(key)) machtileHmcOrdersByPhase(key).stopped.forEach((order) => st.actionSelected.add(`order:${machtileHmcAllOrderKey(order)}`));
   machtileRenderHmcAllOrders();
+  if (action === "start" && machtileTakeoverActive(key)) void machtileHmcTakeoverReload(key);
   if (action === "start") void machtileLoadDispatchPool({ preserveItemsOnFailure: true }).catch(() => {}).then(() => { if (st.open && st.view === "action" && st.action === "start") machtileRenderHmcAllOrders(); });
 }
 function machtileHmcPoolGroups(code) {
@@ -23070,6 +23229,86 @@ function machtileHmcPoolListMarkup(code, block) {
     const pickKey = `pool:${main.source_key}`, checked = st.actionSelected.has(pickKey);
     return `<article class="hmcall-row is-pick" data-hmcall-pool-row="${escapeHtml(main.work_order_no)}"><div class="hmcall-rowtop"><label class="hmcall-select"><input type="checkbox" data-hmcall-action-check="${escapeHtml(pickKey)}"${checked ? " checked" : ""}${block || reason || st.submitting ? " disabled" : ""}><span></span></label>${info}</div>${notes.map((text) => `<small class="hmcall-later">${escapeHtml(text)}</small>`).join("")}${machtileHmcResultMarkup(pickKey)}</article>`;
   }).join("") || `<p class="hmcall-note" data-hmcall-pool-empty>${escapeHtml(machtileHmcText(st.query ? "search_none" : "pool_empty"))}</p>`;
+}
+// L-180：別台停工、允許接手、而且這台在可做機台名單內的單（雲端 takeover_candidates 決定，前端不自己放寬）
+const machtileHmcTakeoverState = { code: "", status: "idle", candidates: new Map(), loadSeq: 0, sending: "", stale: false };
+function machtileHmcStartSheetOpen(code) {
+  const st = machtileHmcAllOrdersState;
+  return st.open && st.view === "action" && st.action === "start" && st.machineCode === String(code || "").toUpperCase() && machtileHmcNoPalletOrders(code);
+}
+// 原機台停工後又自己按開工：雲端那筆停工紀錄還是 stopped，會一直在名單上 → 確定又在做的不列，免得接走正在做的單。
+// 停工單送出到工廠套用最多 3 分鐘，這段時間讀到的 running 是舊的，不算
+function machtileHmcTakeoverResumed(note) {
+  const source = String(note?.source_machine || "").trim().toUpperCase(), at = Date.parse(note?.stopped_at || ""), key = machtileTakeoverOrderKey(note?.order_no, note?.index_sn);
+  if (!(at > 0)) return false;
+  if ([...(state.dailyStationStartRows || []), ...(state.localStationStartRows || [])].some((row) => row.command_type === "start" && String(row.machine_code || "").toUpperCase() === source
+    && machtileTakeoverOrderKey(row.expected_order_no, row.expected_index_sn) === key && Date.parse(row.applied_at) > at)) return true;
+  return Number(state.cardProcessReadAt || 0) > at + 180000 && (state.assignedCardOrders || []).some((order) => machtileTakeoverOrderKey(order.id, order.stationStep) === key
+    && String(order.machine || "").trim().toUpperCase() === source && String(order.processStatus || "").toLowerCase() === "running");
+}
+async function machtileHmcTakeoverLoad(code) {
+  const view = machtileHmcTakeoverState;
+  if (!machtileTakeoverActive(code) || !machtileHmcNoPalletOrders(code) || view.sending) return;
+  const seq = ++view.loadSeq;
+  Object.assign(view, { code, status: "loading", candidates: new Map(), stale: false });
+  try {
+    const rows = await supabaseFetch("rpc/takeover_candidates", { method: "POST", body: JSON.stringify({ p_machine_code: code }) });
+    if (view.loadSeq !== seq) return;
+    if (!Array.isArray(rows)) throw new Error("takeover_candidates shape");
+    // 自己這台停的單在上面「繼續做的單」接回，這裡只放別台的
+    const others = rows.filter((row) => String(row?.source_machine || "").trim().toUpperCase() !== code && !machtileHmcTakeoverResumed(row));
+    Object.assign(view, { status: "ready", candidates: machtileTakeoverCore.candidateMap(others.map((row) => {
+      const model = machtileTakeoverCandidateModel(row);
+      return { ...model, partNo: model.partNo || String(row.part_no || ""), remainingQty: Number(model.total) > 0 ? model.remainingQty : "—" };   // 工單量讀不到：不可寫成剩下 0
+    })) });
+  } catch (error) {
+    if (view.loadSeq !== seq) return;
+    console.warn("takeover candidates unavailable", error);
+    view.status = "error";
+  }
+}
+async function machtileHmcTakeoverReload(code) {
+  const loading = machtileHmcTakeoverLoad(code);
+  if (machtileHmcStartSheetOpen(code)) machtileRenderHmcAllOrders();
+  await loading;
+  if (machtileHmcStartSheetOpen(code)) machtileRenderHmcAllOrders();
+}
+// 開頁面時換機台狀態還在讀就先開了開工清單：讀好再補上這一區
+function machtileHmcTakeoverAfterProbe() {
+  const code = machtileHmcAllOrdersState.machineCode;
+  if (machtileHmcStartSheetOpen(code) && machtileTakeoverActive(code) && machtileHmcTakeoverState.code !== code) void machtileHmcTakeoverReload(code);
+}
+// 雲端沒收這筆接手（都是寫入前就擋，沒有動到任何單）→ 白話
+function machtileHmcTakeoverErrorText(result) {
+  const raw = String(result?.error?.message || "");
+  const known = [["ALREADY_CLAIMED", "takeover_busy"], ["ALREADY_TAKEN", "takeover_lost"], ["STOP_NOTE_NOT_STOPPED", "takeover_lost"], ["STOP_NOTE_NOT_FOUND", "takeover_lost"],
+    ["MACHINE_NOT_ELIGIBLE", "takeover_not_eligible"], ["TAKEOVER_NOT_ALLOWED", "takeover_not_allowed"], ["STOP_REPORT_NOT_APPLIED", "takeover_not_applied"],
+    ["TAKEOVER_DISABLED", "takeover_disabled"], ["NOT_ELIGIBLE", "takeover_no_right"]].find(([code]) => new RegExp(`\\b${code}\\b`).test(raw));
+  return known ? machtileHmcText(known[1]) : machtileHmcPlainReason(machtileDisplayText(result?.info?.text || "")) || machtileTranslate("takeover_send_failed");
+}
+// 按「接手」：一次只送一筆，送完才放開按鈕
+async function machtileHmcTakeoverSubmit(stopNoteId) {
+  const st = machtileHmcAllOrdersState, view = machtileHmcTakeoverState, code = st.machineCode;
+  const sheet = document.getElementById("hmcAllOrdersSheet"), candidate = view.code === code ? view.candidates.get(stopNoteId) : null;
+  if (!sheet || !candidate || view.sending || st.submitting || st.entering) return;
+  const block = machtileHmcCommandBlock(code);
+  if (block) { showToast(block, "error"); machtileRenderHmcAllOrders(); return; }
+  view.sending = stopNoteId; sheet.dataset.machine = code; sheet._candidates = view.candidates;
+  machtileRenderHmcAllOrders();
+  try { await machtileTakeoverSubmitCandidate(sheet, candidate); }
+  finally {
+    view.sending = ""; delete sheet.dataset.machine; delete sheet._candidates;
+    if (view.stale) void machtileHmcTakeoverReload(code);
+    else if (machtileHmcStartSheetOpen(code)) machtileRenderHmcAllOrders();
+  }
+}
+function machtileHmcTakeoverMarkup(code, block) {
+  if (!machtileTakeoverActive(code)) return "";
+  const view = machtileHmcTakeoverState, own = view.code === code;
+  const rows = own && view.status === "ready" ? [...view.candidates.values()].map((row) => `<article class="hmcall-row is-pick" data-hmcall-takeover-row="${escapeHtml(row.orderNo || "")}"><div class="hmcall-rowtop">${machtileHmcOrderInfo({ part: row.partName, partNo: row.partNo, step: row.indexSn, process: row.processName, orderNo: row.orderNo, total: row.total, done: row.doneQty, tag: `<span class="hmcall-tag is-stopped">${escapeHtml(machtileHmcText("takeover_from", { machine: row.sourceMachine || "—" }))}</span>` })}<button type="button" class="hmcall-pick is-start" data-hmcall-takeover="${escapeHtml(row.stopNoteId)}"${block || view.sending || machtileHmcAllOrdersState.submitting ? " disabled" : ""}>${escapeHtml(machtileTranslate(view.sending === row.stopNoteId ? "takeover_sending" : "takeover_take"))}</button></div><small class="hmcall-later">${escapeHtml(machtileTranslate("takeover_done_remaining", { done: row.doneQty, remaining: row.remainingQty }))} · ${escapeHtml(row.reasonLabel || row.reasonCode || "—")} · ${escapeHtml(row.stoppedBy || "—")} ${escapeHtml(formatDateTime(row.stoppedAt))}</small></article>`).join("") : "";
+  const note = own && view.status === "error" ? machtileHmcText("takeover_error") : own && view.status === "ready" ? machtileTranslate("takeover_none") : machtileTranslate("loading");
+  return `<h3>${escapeHtml(machtileHmcText("takeover_orders"))}</h3><div class="hmcall-rows" data-hmcall-takeover-list>${rows || `<p class="hmcall-note">${escapeHtml(note)}</p>`}</div>
+      `;
 }
 function machtileHmcActionMarkup() {
   const st = machtileHmcAllOrdersState;
@@ -23099,7 +23338,7 @@ function machtileHmcActionMarkup() {
   if (st.action === "start") {
     const placeholder = escapeHtml(machtileTranslate("pick_order_search_placeholder"));
     body = machtileHmcNoPalletOrders(code) ? `${blockNote}<h3>${escapeHtml(machtileHmcText("continue_orders"))}</h3><div class="hmcall-rows" data-hmcall-continue>${[...phases.stopped.map((order) => row(order, "workstart")), ...phases.running.map((order) => row(order, "running"))].join("") || none("continue_none")}</div>
-      <h3>${escapeHtml(machtileHmcText("add_orders"))}</h3><div class="hmcall-rows" data-hmcall-attached>${phases.unstarted.map((order) => row(order, "start")).join("") || none("attached_none")}</div>
+      ${machtileHmcTakeoverMarkup(code, block)}<h3>${escapeHtml(machtileHmcText("add_orders"))}</h3><div class="hmcall-rows" data-hmcall-attached>${phases.unstarted.map((order) => row(order, "start")).join("") || none("attached_none")}</div>
       <h3>${escapeHtml(machtileHmcText("pool"))}</h3><input type="search" class="hmcall-search" data-hmcall-search value="${escapeHtml(st.query)}" placeholder="${placeholder}" aria-label="${placeholder}"><div class="hmcall-rows" data-hmcall-pool-list>${machtileHmcPoolListMarkup(code, block)}</div>`
       : `${blockNote}${machtileHmcDailyStartEnabled(code) ? `<h3>${escapeHtml(machtileHmcText("continue_orders"))}</h3><div class="hmcall-rows" data-hmcall-continue>${phases.running.map((order) => row(order, "running")).join("") || none("continue_none")}</div>` : ""}<h3>${escapeHtml(machtileHmcText("attached"))}</h3><div class="hmcall-rows" data-hmcall-attached>${machtileHmcStartable(phases).map((order) => row(order, "start")).join("") || none("attached_none")}</div>
       <h3>${escapeHtml(machtileHmcText("pool"))}</h3><input type="search" class="hmcall-search" data-hmcall-search value="${escapeHtml(st.query)}" placeholder="${placeholder}" aria-label="${placeholder}"><div class="hmcall-rows" data-hmcall-pool-list>${machtileHmcPoolListMarkup(code, block)}</div>`;
@@ -23112,7 +23351,7 @@ function machtileHmcActionMarkup() {
   }
   const selected = st.actionSelected.size;
   const progressText = st.submitting && st.batch && !st.batch.done ? machtileHmcText("starting_n", { i: st.batch.index || 1, n: st.batch.items.length }) : "";
-  const batch = machtileHmcBatchDailyStartEnabled(code) && ["start", "workstart"].includes(st.action) ? `<button type="button" class="hmcall-btn is-primary" data-hmcall-action-submit${!selected || st.submitting || block ? " disabled" : ""}>${escapeHtml(st.submitting ? progressText || (config.wrongOrderHintEnabled === true ? machtileTranslate("wrong_order_confirming") : machtileHmcText("sending")) : machtileHmcText("start_n", { n: selected }))}</button>` : "";
+  const batch = machtileHmcBatchDailyStartEnabled(code) && ["start", "workstart"].includes(st.action) ? `<button type="button" class="hmcall-btn is-primary" data-hmcall-action-submit${!selected || st.submitting || block || machtileHmcTakeoverState.sending ? " disabled" : ""}>${escapeHtml(st.submitting ? progressText || (config.wrongOrderHintEnabled === true ? machtileTranslate("wrong_order_confirming") : machtileHmcText("sending")) : machtileHmcText("start_n", { n: selected }))}</button>` : "";
   if (st.action === "start" && machtileHmcBatchDailyStartEnabled(code) && st.batch) body = `${machtileHmcBatchProgressMarkup()}${body}`;
   const actionKey = st.action === "start" && machtileHmcBatchDailyStartEnabled(code) ? "start_batch" : st.action;
   return machtileHmcSheetMarkup({ title: machtileHmcText(`${actionKey}_title`, { code }), sub: `<p>${escapeHtml(machtileHmcText(`${actionKey}_hint`))}</p>`, body,
@@ -23276,7 +23515,7 @@ async function machtileHmcBatchStartOne(key, mark, lock = null) {
 }
 async function machtileHmcSubmitBatchStart() {
   const st = machtileHmcAllOrdersState;
-  if (st.submitting || st.action !== "start") return;
+  if (st.submitting || st.action !== "start" || machtileHmcTakeoverState.sending) return;
   const keys = [...st.actionSelected];
   if (!keys.length) return;
   const machineCode = st.machineCode, submitSeq = ++st.submitSeq;
@@ -23601,9 +23840,12 @@ function machtileHandleHmcAllOrdersInput(event) {
     return true;
   }
   if (row.sent || row.uncertain || row.left) return true;
-  const field = target.hasAttribute("data-hmcall-total") ? "current" : target.hasAttribute("data-hmcall-bad") ? "bad" : target.hasAttribute("data-hmcall-reason") ? "failReasonCode" : "";
+  const field = target.hasAttribute("data-hmcall-total") ? "current" : target.hasAttribute("data-hmcall-bad") ? "bad" : target.hasAttribute("data-hmcall-reason") ? "failReasonCode" : target.hasAttribute("data-hmcall-reason-note") ? "reportNote" : "";
+  if (field === "reportNote" && row.failReasonCode !== "其他") return true;   // 填寫欄收掉時瀏覽器會再補一次 change：不可以把字寫回去
   if (!field || String(row[field]) === target.value) return true;   // 同一次輸入的 input＋change 只算一次
+  const noteToggled = field === "failReasonCode" && (row.failReasonCode === "其他") !== (target.value === "其他");
   row[field] = target.value;
+  if (noteToggled) row.reportNote = "";   // 換成別的原因＝「其他」寫的說明不可以跟著送
   // 數字改了＝新的一筆：上一次的預覽、要確認的提示都作廢（結果不明的列鎖住，不會走到這裡）
   Object.assign(row, { error: "", ack: null, stationReport: null });
   article.querySelector("[data-hmcall-row-error]")?.remove();
@@ -23612,6 +23854,7 @@ function machtileHandleHmcAllOrdersInput(event) {
   article.className = `hmcall-row is-${status.kind}`;
   const text = article.querySelector("[data-hmcall-status]");
   if (text) text.textContent = status.text;
+  if (noteToggled) machtileRenderHmcAllOrders();   // 「其他」要多出（或收起）填寫欄
   machtileHmcRefreshSubmit();
   return true;
 }
@@ -23644,7 +23887,7 @@ function machtileHandleHmcAllOrdersClick(event) {
     const row = rowOf(hit("data-hmcall-bad-toggle"));
     if (row && !row.sent && !row.uncertain && !st.submitting) {
       row.defectOpen = !row.defectOpen;
-      if (!row.defectOpen) Object.assign(row, { bad: "", failReasonCode: "", stationReport: null, ack: null, error: "" });   // 收起來＝這次沒有不良，不可以偷偷帶著送
+      if (!row.defectOpen) Object.assign(row, { bad: "", failReasonCode: "", reportNote: "", stationReport: null, ack: null, error: "" });   // 收起來＝這次沒有不良，不可以偷偷帶著送
       machtileRenderHmcAllOrders();
     }
   } else if (hit("data-hmcall-ack") || hit("data-hmcall-resolve")) {
@@ -23652,6 +23895,7 @@ function machtileHandleHmcAllOrdersClick(event) {
     const run = hit("data-hmcall-ack") ? machtileHmcAckRow : machtileHmcResolveRow;
     if (row) void machtileHmcExclusive(async () => { await machtileHmcPrepareReport(st.machineCode); await run(st.machineCode, row); st.notice = ""; });
   } else if (hit("data-hmcall-pick")) { const button = hit("data-hmcall-pick"); void machtileHmcPick(button.dataset.hmcallPick, button.dataset.hmcallKey, button); }
+  else if (hit("data-hmcall-takeover")) void machtileHmcTakeoverSubmit(hit("data-hmcall-takeover").dataset.hmcallTakeover);
   else if (hit("data-hmcall-pool")) { const button = hit("data-hmcall-pool"); machtileHmcOpenPoolStart(button.dataset.hmcallPool, button); }
   else return false;
   return true;
@@ -23778,7 +24022,7 @@ function machtileHmcDailyStartLabel(machine) {
   }
   const orders = machtileHmcAllOrderCandidates(code);
   // 沒讀到今天的指令、沒掛單、或 APP 另有今日開工紀錄（dailyStart）→ 不說「尚未開工」
-  if (!loaded || !orders.length || orders.some((order) => machtilePickStartedToday(code, order))) return null;
+  if (!loaded || !orders.length || orders.some((order) => machtilePickStartedToday(code, order) && !machtileHmcTakenNotStarted(order))) return null;
   return { tone: "none", text: "今日尚未開工" };
 }
 function machtileHmcFooterCurrent(order, machine, count, dailyShown) {
@@ -32727,7 +32971,7 @@ function machtileApplySimpleReportChromeRun() {
   defectStepper?.classList.toggle("simple-hidden", !defectOpen);
   const reasons = machtileBatchState.stationReportSettings.failReasonCodesByMachine[code] || [];
   const disabled = busy ? " disabled" : "";
-  const reasonHtml = defectOpen ? `<label class="station-report-reason simple-report-reason"><span>${escapeHtml(machtileTranslate("simple_report_reason"))}</span><select data-station-report-reason="${escapeHtml(code)}"${disabled}>${[`<option value="">${escapeHtml(machtileTranslate("report_fail_reason_placeholder"))}</option>`, ...reasons.map((reason) => `<option value="${escapeHtml(reason)}"${reason === row.failReasonCode ? " selected" : ""}>${escapeHtml(reason)}</option>`)].join("")}</select></label>` : "";
+  const reasonHtml = defectOpen ? `<label class="station-report-reason simple-report-reason"><span>${escapeHtml(machtileTranslate("simple_report_reason"))}</span><select data-station-report-reason="${escapeHtml(code)}"${disabled}>${machtileFailReasonOptionsHtml(reasons, row.failReasonCode, machtileTranslate("report_fail_reason_placeholder"), code)}</select></label>` : "";
   const noteHtml = machtileSimpleReportNeedsNote(row, card) ? `<label class="station-report-note simple-report-note"><span>${escapeHtml(machtileTranslate((card?.guardCode || card?.code) === "OLD_ORDER_NEWER_OPEN" ? "simple_report_old_order_note" : "report_fail_reason_note_label"))}</span><textarea rows="2" maxlength="500" data-station-report-note="${escapeHtml(code)}"${disabled}>${escapeHtml(row.reportNote || "")}</textarea></label>` : "";
   machtileSimpleReportSetHtml("simpleReportReason", reasonHtml + noteHtml);
   // 4. 這次良品 N 件、不良 M 件（只讀既有計算結果；欄位若改名用防禦式讀法）
@@ -33143,8 +33387,7 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
     : "";
   const missingContext = machtileStationReportMissingContext(order, code);
   const reasons = settings.failReasonCodesByMachine[code] || [];
-  const reasonOptions = [`<option value="">${escapeHtml(machtileTranslate("station_report_select_defect_reason"))}</option>`, ...reasons.map((reason) =>
-    `<option value="${escapeHtml(reason)}"${reason === row.failReasonCode ? " selected" : ""}>${escapeHtml(reason)}</option>`)].join("");
+  const reasonOptions = machtileFailReasonOptionsHtml(reasons, row.failReasonCode, machtileTranslate("station_report_select_defect_reason"), code);
   const result = flow.result ? core.resultCard(flow.result, machtileStationReportOptions()) : null;
   const orderQtyAck = result && ["preview-soft", "soft"].includes(result.kind)
     ? core.orderQtyAckPrompt?.(flow.result) : null;
@@ -33258,7 +33501,7 @@ function machtileRenderStationReportPanel(code, order, row, busy, { batch = fals
     ${simple ? "" : previewWaitHtml}
     ${recoveryHtml}
     <button type="button" class="secondary-action station-report-action" data-station-report-preview="${escapeHtml(code)}"${!formAllowed || previewWaiting || flow.phase === "preview-timeout" ? " disabled" : ""}>${escapeHtml(machtileTranslate(machtileHmcNoPalletOrders(code) ? "station_report_preview_button_app" : "station_report_preview_button"))}</button>
-    ${resultHtml}
+    ${resultHtml}${machtileZeroFinishPreviewHtml(code, order, flow, context)}
   </section>`;
 }
 
@@ -33339,6 +33582,46 @@ const machtileStationReportFinalEntering = new Set();
 
 function machtileStationReportPreviewLockKey(code) {
   return String(code ?? "").trim().toUpperCase();
+}
+
+// ---- L-181：完工、這次新增 0 件時的預覽（唯讀；owner 2026-12-29）----
+function machtileZeroFinishSignature(flow, order) {
+  const single = flow.singleReport || {};
+  return JSON.stringify([order?.id, order?.processId, single.previewReported, single.previewFailReported ?? null, single.overlayTotal,
+    single.shortCompletion || null, (single.operators || []).slice().sort(), single.reportNote || ""]);
+}
+function machtileZeroFinishShowPreview(code, order, flow, counterResult, signature) {
+  const planned = Number(order?.total || order?.quantity || 0);
+  const good = Number(flow.singleReport.previewReported);
+  flow.zeroPreview = { signature, good, fail: flow.singleReport.previewFailReported ?? null,
+    gap: planned > 0 && Number.isFinite(good) ? Math.max(0, planned - good - machtileFinishOtherMachinesDone(order)) : 0,
+    shortCompletion: flow.singleReport.shortCompletion || null, operators: flow.singleReport.operators || [] };
+  flow.phase = "zero-preview"; flow.error = ""; flow.result = null; flow.preview = null; flow.args = null;
+  machtileClearReportSubmitError();
+  machtileRenderStationReportSurfaces();
+  [...document.querySelectorAll("[data-zero-finish-preview]")].find((el) => el.offsetParent)?.scrollIntoView({ block: "center" });
+}
+function machtileZeroFinishPreviewHtml(code, order, flow, context) {
+  const view = flow.phase === "zero-preview" ? flow.zeroPreview : null;
+  if (!view) return "";
+  const t = (key, params) => escapeHtml(machtileTranslate(key, params));
+  const names = view.operators.map((id) => machtileBatchState.users.find((user) => String(user.id) === String(id))?.name || id).join("、");
+  const reasonKey = { MATERIAL_SHORT: "short_completion_material", SCRAP: "short_completion_scrap", OTHER: "short_completion_other" }[view.shortCompletion?.reason_code];
+  const reason = reasonKey ? `${machtileTranslate(reasonKey)}${view.shortCompletion.note ? `（${view.shortCompletion.note}）` : ""}` : "";
+  return `<div data-zero-finish-preview="${escapeHtml(code)}"><div class="station-report-result is-warning" role="status"><strong>${t("zero_finish_preview_title")}</strong><p>${t("zero_finish_preview_body")}</p></div>
+    <div class="station-report-confirm-card" role="group" aria-label="${t("station_report_confirmation_info")}">
+      <strong>${escapeHtml(machtileBatchMachineLabel(code))}・${escapeHtml(names)}</strong>
+      <div>${escapeHtml(order?.id || "")}<br>${escapeHtml(order?.partNo || context?.expectedPartNo || "")} ${escapeHtml(order?.partName || "")}</div>
+      <div>${t("station_report_step", { step: context?.expectedIndexSn || "?", process: order?.process || "" })}</div>
+      <div>${t("zero_finish_preview_total", { good: view.good, fail: view.fail ?? "—" })}</div>
+      ${view.gap > 0 ? `<div>${t("zero_finish_preview_gap", { quantity: view.gap })}${reason ? `<br>${t("zero_finish_preview_reason", { reason })}` : ""}</div>` : ""}</div>
+    <div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-zero-finish-confirm="${escapeHtml(code)}"><span>${t("zero_finish_hold_confirm")}</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${t("zero_finish_back")}</button></div></div>`;
+}
+function machtileZeroFinishConfirm(code) {
+  const flow = machtileStationReportState(machtileBatchRow(code));
+  if (flow.phase !== "zero-preview" || !flow.zeroPreview) return;
+  const signature = flow.zeroPreview.signature;
+  void machtileStationReportSubmitPreview(code, { zeroConfirmed: signature });
 }
 
 async function machtileStationReportSubmitPreview(code, options = {}) {
@@ -33443,7 +33726,14 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
       // 已報已等於總完成數：不捏造 1 件給智慧報工（其合約要求合計至少 1）。
       // 仍建立 completed_qty=0 的正式 finish 紀錄，再沿用既有 close command 收尾。
       if (reportType === "finish" && Number(row.good) === 0 && Number(row.bad) === 0) {
-        if (!backgroundStillOwns()) return;
+        if (!backgroundStillOwns() || options.background) return;
+        // L-181：這次新增 0 件的完工也要先預覽。這裡不寫任何東西；長按確認、而且內容沒變，才往下送。
+        const zeroSignature = machtileZeroFinishSignature(flow, order);
+        if (options.zeroConfirmed !== zeroSignature) {
+          machtileZeroFinishShowPreview(code, order, flow, counterResult, zeroSignature);
+          return;
+        }
+        flow.zeroPreview = null;
         const zeroCommandUuid = crypto.randomUUID();
         flow.phase = "submitting-report";
         flow.error = "";
@@ -34547,6 +34837,7 @@ function machtileBatchRowModel(code, endedAtIso) {
     good: counter.valid ? counter.delta : "",
     bad: row.bad,
     failReasonCode: row.failReasonCode,
+    failReasonCodes: machtileReportFailReasons(code),
     reportNote: row.reportNote,
     baseline: baseline?.qty ?? null,
     baselineSource: baseline?.source || "report",
@@ -34664,8 +34955,7 @@ function machtileRenderBatchReport() {
       reported: machtileBatchPreviewReported(order),
       defectOpen: row.defectOpen, selectedOperatorId: model.operatorId,
       starterOperatorId: machtileBatchState.starterByProcess.get(String(order?.processId || "")) });
-    const failReasonOptions = [`<option value="">${escapeHtml(machtileTranslate("report_fail_reason_placeholder"))}</option>`, ...machtileReportFailReasons().map((reason) =>
-      `<option value="${escapeHtml(reason)}"${row.failReasonCode === reason ? " selected" : ""}>${escapeHtml(reason)}</option>`)].join("");
+    const failReasonOptions = machtileFailReasonOptionsHtml(machtileReportFailReasons(code), row.failReasonCode, machtileTranslate("report_fail_reason_placeholder"), code);
     const hasBatchDefect = row.defectOpen === true;
     const inputsHtml = isDailyStart ? `
         <div class="batch-inputs">
@@ -35246,7 +35536,7 @@ function machtileCancelStationReportHold() {
   machtileStationReportHoldButton = null;
 }
 document.addEventListener("pointerdown", (event) => {
-  const button = event.target.closest?.("[data-station-report-confirm],[data-station-report-preview-ack]");
+  const button = event.target.closest?.("[data-station-report-confirm],[data-station-report-preview-ack],[data-zero-finish-confirm]");
   if (!button || button.disabled) return;
   machtileCancelStationReportHold();
   machtileStationReportHoldButton = button;
@@ -35254,7 +35544,8 @@ document.addEventListener("pointerdown", (event) => {
   machtileStationReportHoldTimer = setTimeout(() => {
     machtileStationReportHoldTimer = null;
     if (!button.isConnected || button.disabled) return;
-    if (button.dataset.stationReportConfirm) machtileStationReportSubmitFinal(button.dataset.stationReportConfirm, button.closest("[data-batch-root]") ? { batch: true } : {});
+    if (button.dataset.zeroFinishConfirm) machtileZeroFinishConfirm(button.dataset.zeroFinishConfirm);
+    else if (button.dataset.stationReportConfirm) machtileStationReportSubmitFinal(button.dataset.stationReportConfirm, button.closest("[data-batch-root]") ? { batch: true } : {});
     else machtileStationReportRetryPreviewAck(button.dataset.stationReportPreviewAck);
   }, MACHTILE_STATION_REPORT_HOLD_MS);
 });
@@ -35264,7 +35555,7 @@ for (const eventName of ["pointerup", "pointercancel"]) {
 window.addEventListener("blur", machtileCancelStationReportHold);
 document.addEventListener("keydown", (event) => {
   if (event.repeat || !["Enter", " "].includes(event.key)) return;
-  const button = event.target.closest?.("[data-station-report-confirm],[data-station-report-preview-ack]");
+  const button = event.target.closest?.("[data-station-report-confirm],[data-station-report-preview-ack],[data-zero-finish-confirm]");
   if (!button || button.disabled) return;
   event.preventDefault();
   machtileCancelStationReportHold();
@@ -35273,7 +35564,8 @@ document.addEventListener("keydown", (event) => {
   machtileStationReportHoldTimer = setTimeout(() => {
     machtileStationReportHoldTimer = null;
     if (!button.isConnected || button.disabled) return;
-    if (button.dataset.stationReportConfirm) machtileStationReportSubmitFinal(button.dataset.stationReportConfirm, button.closest("[data-batch-root]") ? { batch: true } : {});
+    if (button.dataset.zeroFinishConfirm) machtileZeroFinishConfirm(button.dataset.zeroFinishConfirm);
+    else if (button.dataset.stationReportConfirm) machtileStationReportSubmitFinal(button.dataset.stationReportConfirm, button.closest("[data-batch-root]") ? { batch: true } : {});
     else machtileStationReportRetryPreviewAck(button.dataset.stationReportPreviewAck);
   }, MACHTILE_STATION_REPORT_HOLD_MS);
 });
@@ -36890,7 +37182,8 @@ function machtileCardFooterStatus(order, machine) {
   const core = machtileCardEstimateCore();
   if (!order || !core || machtileCardState.todayStatus !== "ok" || !order.processId) return fallback;
   try {
-    const label = core.todayStatusLabel(machtileCardState.today.get(String(order.processId)), (uid) => machtileCardState.userNames.get(String(uid)) || "");
+    // L-180：剛接手、這台還沒開工 → 早上那筆是原機台的，不可寫成這台今日已開工
+    const label = core.todayStatusLabel(machtileHmcTakenNotStarted(order) ? null : machtileCardState.today.get(String(order.processId)), (uid) => machtileCardState.userNames.get(String(uid)) || "");
     const title = order.lastReport ? ` title="最後回報：${escapeHtml(order.lastReport)}"` : "";
     if (label.tone === "finished" && machtileCardState.closeStatus === "ok") {
       const code = String(machine?.code || machine?.name || order.machine || "").trim().toUpperCase();

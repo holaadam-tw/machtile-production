@@ -39,13 +39,13 @@
   });
   const MODE_ORDER = Object.freeze(["dailyStart", "noon", "finish"]);
   const FINISH_OVERTIME = Object.freeze({ none: "一般下班 17:00", "2030": "加班收工 20:30" });
-  const failReasonCodes = () => stationCore()?.FAIL_REASON_DEFAULTS || [];
+  const failReasonCodes = (row) => (row?.failReasonCodes?.length ? row.failReasonCodes : stationCore()?.FAIL_REASON_DEFAULTS || []);
 
   function validateFailReason(row, bad) {
     const reason = String(row?.failReasonCode || "").trim();
     if (bad === 0 && reason) return { reason: "", error: "沒有不良品時不可帶不良原因" };
     if (bad === 0) return { reason: "", error: "" };
-    if (!reason || !failReasonCodes().includes(reason)) return { reason, error: "有不良數時，需選擇不良原因" };
+    if (!reason || !failReasonCodes(row).includes(reason)) return { reason, error: "有不良數時，需選擇不良原因" };
     if (reason === "其他" && !String(row?.reportNote || "").trim()) return { reason, error: "選擇其他不良原因時，備註必須填寫一句說明" };
     return { reason, error: "" };
   }

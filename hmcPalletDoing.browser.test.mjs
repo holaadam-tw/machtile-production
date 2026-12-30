@@ -96,7 +96,7 @@ async function open({ base = false, doing = null, compact = false, viewport = { 
   catch (error) { throw new Error(`fixture did not render: ${errors.join(" | ") || error.message}`); }
   return { context, page, errors, calls, release: () => releaseRead && releaseRead() };
 }
-const dom = (page) => page.evaluate(() => { const body = document.body.cloneNode(true); body.querySelectorAll("script, #appUpdateCard, .job-part-number, .report-part-number, .finish-part-number").forEach((node) => node.remove()); return body.innerHTML.replace(/\n\s*\n/g, "\n").trimEnd(); });
+const dom = (page) => page.evaluate(() => { const body = document.body.cloneNode(true); body.querySelectorAll("script, #appUpdateCard, #reportFailReason > *, .job-part-number, .report-part-number, .finish-part-number").forEach((node) => node.remove()); return body.innerHTML.replace(/\n\s*\n/g, "\n").trimEnd(); });
 const toastText = (page) => page.evaluate(() => document.querySelector("#toast")?.textContent || "");
 
 try {

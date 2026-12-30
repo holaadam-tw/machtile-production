@@ -13628,6 +13628,8 @@ body.hmcall-open .machtile-session-badge { display: none; }
 .hmcall-row.is-uncertain .hmcall-status { color: #7a4300; font-size: 16px; }
 .hmcall-row.is-error .hmcall-status, .hmcall-row.is-uncertain .hmcall-status, .hmcall-row.is-sent .hmcall-status { grid-column: 1 / -1; }
 .hmcall-defect { display: grid; grid-template-columns: minmax(100px, 160px) minmax(0, 1fr); gap: 10px; margin-top: 8px; }
+.hmcall-reason-note { grid-column: 1 / -1; }
+.hmcall-reason-note textarea { width: 100%; min-height: 64px; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; color: #111; font: inherit; }
 .hmcall-error { margin: 8px 0 0; color: #b42318; font-size: 16px; font-weight: 800; overflow-wrap: anywhere; }
 .hmcall-ack { width: 100%; min-height: 50px; margin-top: 8px; padding: 8px 12px; border: 0; border-radius: var(--radius); background: #b45309; color: #fff; font-size: 17px; font-weight: 800; cursor: pointer; }
 .hmcall-plus { display: grid; flex: 0 0 auto; justify-items: end; gap: 2px; }

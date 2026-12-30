@@ -215,7 +215,8 @@ export async function open(be, { cfg = {}, flag = ["B01", "B02"], dailyStartFlag
     if (language) localStorage.setItem("machtile.language", language);
     sessionStorage.setItem("machtileAuthSession", JSON.stringify({ version: 1, accessToken: t, refreshToken: "", mode: "session", createdAt: Date.now(), expiresAt: Date.now() + 86400000 * 2 }));
   }, [token, be.shift.ms, lang]);
-  const over = { supabaseUrl: FAKE, supabaseAnonKey: "test", tenantId: T, disableServiceWorker: true, hmcClaimPollMs: 150, stationReportTerminalPollMs: 500, autoDataRefreshMs: 0, ...(liveConfig ? {} : { hmcAllOrdersMachines: flag || [], hmcDailyStartMachines: dailyStartFlag || [] }), ...cfg };
+  const over = { supabaseUrl: FAKE, supabaseAnonKey: "test", tenantId: T, disableServiceWorker: true, hmcClaimPollMs: 150, stationReportTerminalPollMs: 500, autoDataRefreshMs: 0, ...(liveConfig ? {} : { hmcAllOrdersMachines: flag || [], hmcDailyStartMachines: dailyStartFlag || [],
+    takeoverMachines: ["A01", "A02", "A03", "A04", "A05"] }), ...cfg };   // 換機台名單也由情境自己指定（B03–B07 開著的情境在 hmcTakeover.browser.test.mjs）
   // 情境自己指定名單，不跟著正式 config.js 的開放進度走：B01/B02 一律當已開放，flag 沒給＝關。要測正式設定本身用 liveConfig。
   const openB12 = liveConfig ? "" : `for(const k of ["stationCommandMachines","finishCloseMachines","shortCompletionMachines","closeShortGuardMachines","standardFinishFlowMachines","pausedResumeMachines","stickyCardPickMachines","stationReportMachines"])window.MACHTILE_CONFIG[k]=[...new Set([...window.MACHTILE_CONFIG[k],"B01","B02"])];`;
   await context.route("**/*", (route) => {

@@ -123,7 +123,7 @@ async function flagOffSnapshot(prefix) {
   const page = await context.newPage();
   await page.goto(`${base}/${prefix}/`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => Array.isArray(state?.machines) && state.machines.length > 0);
-  const dom = await page.evaluate(() => [...document.body.querySelectorAll("*")].map(el => [el.tagName, el.id, el.className, [...el.attributes].filter(a => !["style", "aria-label"].includes(a.name)).map(a => {
+  const dom = await page.evaluate(() => [...document.body.querySelectorAll("*")].filter(el => !el.closest("#reportFailReason > *")).map(el => [el.tagName, el.id, el.className, [...el.attributes].filter(a => !["style", "aria-label"].includes(a.name)).map(a => {
     const value = a.name === "href" ? a.value.replace(/\/(?:baseline|current)\//, "/") : a.value;
     return `${a.name}=${value}`;
   }).sort()]));
