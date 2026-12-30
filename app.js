@@ -18093,6 +18093,7 @@ async function machtileCloseShortGuardCheck(code, order = selectedOrder) {
   const core = machtileCloseShortGuardCore;
   const shortCompletionEnabled = Boolean(machtileShortCompletionEnabled(code));
   const { planned, total } = machtileCloseShortGuardQuantities(order);
+  if (machtileFinishStepFilled(order)) return "proceed";
   const key = core.ackKey({ token: machtileReportSheetOpenToken, machineCode: code, processId: order?.processId, total });
   const needReason = () => {
     machtileRenderShortCompletion(order);
@@ -18142,7 +18143,7 @@ function machtileRenderShortCompletion(order = selectedOrder) {
   }
   const { planned, total } = machtileFinishGoodTotal(order);
   const visible = activeReportType === "finish" && machtileShortCompletionEnabled(order?.machine)
-    && Number.isFinite(total) && planned > 0 && total < planned;
+    && Number.isFinite(total) && planned > 0 && total < planned && !machtileFinishStepFilled(order);
   section.hidden = !visible;
   section.classList.toggle("is-hidden", !visible);
   if (!visible) return;
@@ -18150,6 +18151,41 @@ function machtileRenderShortCompletion(order = selectedOrder) {
   const remaining = planned - total - machtileFinishOtherMachinesDone(order);
   // 換機台的道整道已湊滿（別台已報＋本台 ≥ 計畫）：不顯示「差 N 件」（差 ≤0 沒意義）；是否短交仍只看本台 total
   if (gap) gap.textContent = remaining > 0 ? machtileTranslate("short_completion_question", { quantity: remaining }) : "";
+}
+
+// L-195：這一道良品＋不良（已報＋這次）已經把工單量用完 → 沒有東西可以再做，不算短少、不問短交原因。
+// 跟工廠一般關站的算法相同（計畫 − 良品 − 不良）；讀不到數字 → false，照原本問。
+function machtileFinishStepFilled(order) {
+  if (config.reportTotalSemanticsEnabled !== true || activeReportType !== "finish"
+    || String(order?.processId || "") !== String(selectedOrder?.processId || "")) return false;
+  const planned = Number(order?.total || order?.quantity || 0);
+  const counter = reportCounterCalculation();
+  return planned > 0 && counter?.valid === true
+    && Number(counter.reported) + Number(counter.delta) + Number(counter.failReported || 0) + Number(counter.fail || 0) >= planned;
+}
+
+// L-195：工廠說「已達計畫量，不需要短交」（例：前面工序有不良，工廠的計畫量比工單量少）→ 那筆關站什麼都沒寫。
+// 改用一般完工再關一次：新的關站編號、不帶短交原因；只送關站，報工不動。帶短交原因的才會進來，所以最多一次。
+function machtileFinishCloseRetryOrdinary(code, view, record) {
+  if (view?.phase !== "rejected" || view.code !== "SHORT_COMPLETION_NOT_NEEDED" || !record?.shortCompletion) return;
+  const flow = machtileStationReportState(machtileBatchRow(code));
+  const fields = { orderNo: record.orderNo, step: record.step, partNo: record.partNo, manufactureIiId: record.manufactureIiId,
+    expectedSimulationId: record.expectedSimulationId, shortCompletion: null };
+  if (flow.singleReport) flow.singleReport.shortCompletion = null;
+  flow.close = { phase: "pending", title: machtileTranslate("finish_close_pending_title"), message: machtileTranslate("finish_close_pending_message"),
+    reportCommandUuid: record.finishCloseReportCommandUuid,
+    identity: { orderNo: record.orderNo, partNo: record.partNo, indexSn: record.step, simulationId: record.expectedSimulationId || null } };
+  // 上一筆關站的收尾跑完才送，否則會被「同一道正在關站」擋下
+  setTimeout(() => void machtileStationCmdRunSubmission({ commandUuid: crypto.randomUUID(), commandType: "close", machineCode: code, fields, startedAt: Date.now(),
+    recordFields: { ...fields, finishCloseReportCommandUuid: record.finishCloseReportCommandUuid, finishCloseSheetToken: record.finishCloseSheetToken },
+    onError: ({ info }) => {
+      flow.close = { ...flow.close, phase: "rejected", title: machtileTranslate("finish_close_failed_title"), message: machtileTranslate("finish_close_failed_message", { error: info.text }) };
+      machtileRenderStationReportSurfaces();
+    },
+    afterRecord: ({ record: sent, view: next }) => {
+      if (next.terminal || next.needsConfirmation) { machtileFinishOverlayRelease(sent); machtileFinishCloseSetResult(code, next, sent); }
+      machtileRenderStationReportSurfaces();
+    } }).catch((error) => console.warn("ordinary close retry failed", error)), 0);
 }
 
 function machtileStandardFinishEnabled(machineCode) {
@@ -19854,6 +19890,7 @@ function machtileStationCmdFinish(code, view) {
     machtileFinishOverlaySet(view?.phase === "applied" ? "applied" : "hidden");
     const ownsSheet = machtileFinishCloseOwnsOpenSheet(code, record);
     machtileFinishCloseSetResult(code, view, record);
+    machtileFinishCloseRetryOrdinary(code, view, record);
     machtileFinishCloseAfterFinalResult(code, view, ownsSheet);
   }
   if (record.commandType === "claim_next" && record.standardFinishClaim) machtileStandardFinishSetClaimResult(code, view, record);
@@ -34081,6 +34118,13 @@ function machtileSingleStationReportAppliedUi(code, args, options, submittedOrde
   if (config.reportAutoCloseOnSuccess !== false && routineReport && sameSheet) closeReport();
 }
 
+// L-195：結果是哪一筆指令的，就用那一筆送出的內容。flow.args 可能已被另一次送出換掉。
+function machtileStationReportArgsForResult(flow, args) {
+  const uuid = String(flow?.result?.command_uuid || "").toLowerCase();
+  return [flow?.args, args].find((item) => uuid && item?.p_preview === false && String(item.p_command_uuid || "").toLowerCase() === uuid)
+    || (flow?.args?.p_preview === false ? flow.args : args);
+}
+
 async function machtileRecordSingleStationProductionReport(code, args, submittedOrder = null) {
   const row = machtileBatchRow(code);
   const order = submittedOrder || machtileSingleStationReportOrder(code);
@@ -34089,6 +34133,11 @@ async function machtileRecordSingleStationProductionReport(code, args, submitted
   const commandUuid = args.p_command_uuid;
   if (!order || !["applied", "applied-late"].includes(resultKind)
     || row.stationProductionReportUuid === commandUuid || row.stationProductionReportPendingUuid === commandUuid) return;
+  // L-195：套用的不是這個編號＝不知道是哪一筆 → 不寫。寫了回寫程式會認不得，同一筆數量算兩次。
+  if (!commandUuid || String(flow.result?.command_uuid || "").toLowerCase() !== String(commandUuid).toLowerCase()) {
+    flow.error = machtileTranslate("report_followup_record_unconfirmed", { message: "COMMAND_UUID_MISMATCH" });
+    return;
+  }
   row.stationProductionReportPendingUuid = commandUuid;
   const recordForm = flow.singleReport || flow.hmcRecord;
   try {
@@ -34108,6 +34157,7 @@ async function machtileRecordSingleStationProductionReport(code, args, submitted
       requireStructured: true,
     });
     row.stationProductionReportUuid = commandUuid;
+    machtileReportRecordForget(commandUuid);
   } catch (error) {
     row.stationReport.error = machtileTranslate("report_followup_record_unconfirmed", { message: error.message || error });
   } finally {
@@ -34196,7 +34246,7 @@ async function machtileStationReportSendFinal(code, args, options = {}) {
   }
   // A receipt re-submit replaces the command (new uuid) inside the handler; App records and
   // finish-close must reference the command that actually reached a final result.
-  const resultArgs = flow.args?.p_preview === false ? flow.args : args;
+  const resultArgs = machtileStationReportArgsForResult(flow, args);
   const resultCard = core.resultCard(flow.result, machtileStationReportOptions());
   const applied = ["applied", "applied-late"].includes(resultCard?.kind);
   if (flow.result && core.isTerminal(flow.result) && flow.result.command_uuid === resultArgs?.p_command_uuid && flow.result.command_type === "report") machtileHmcPendingClearByArgs(code, resultArgs);
@@ -34263,7 +34313,22 @@ function machtileStationReportRetryNote(flowArgs, rowReportNote, core) {
     : (rowReportNote || null);
 }
 
-async function machtileStationReportRetryAck(code) {
+// L-195：軟提醒再次確認＝正式送出，跟長按送出共用同一把鎖。上一筆還在路上時再按一次，不可再產生新編號的指令。
+async function machtileStationReportAckExclusive(code, run) {
+  const lockKey = machtileStationReportPreviewLockKey(code);
+  if (machtileStationReportFinalEntering.has(lockKey) || machtileStationReportFlowBusy(machtileStationReportState(machtileBatchRow(code)))) {
+    machtileStationReportBusyFeedback();
+    return;
+  }
+  machtileStationReportFinalEntering.add(lockKey);
+  try { return await run(code); }
+  finally { machtileStationReportFinalEntering.delete(lockKey); }
+}
+
+function machtileStationReportRetryAck(code) { return machtileStationReportAckExclusive(code, machtileStationReportRetryAckRun); }
+function machtileStationReportRetryPreviewAck(code) { return machtileStationReportAckExclusive(code, machtileStationReportRetryPreviewAckRun); }
+
+async function machtileStationReportRetryAckRun(code) {
   const core = machtileStationReportCore();
   const row = machtileBatchRow(code);
   const flow = machtileStationReportState(row);
@@ -34281,7 +34346,7 @@ async function machtileStationReportRetryAck(code) {
   await machtileStationReportSendFinal(code, args);
 }
 
-async function machtileStationReportRetryPreviewAck(code) {
+async function machtileStationReportRetryPreviewAckRun(code) {
   const core = machtileStationReportCore();
   const row = machtileBatchRow(code);
   const flow = machtileStationReportState(row);
@@ -34396,7 +34461,78 @@ function machtileStationReportCreateClient() {
 async function machtileStationReportSubmitCommand(args) {
   const client = machtileStationReportCreateClient();
   if (!client) throw new Error(machtileTranslate("station_report_interface_unavailable"));
+  if (args.p_preview === false) machtileReportRecordRemember(args);
   return client.submit(args);
+}
+
+// ---- L-195：正式送出前先記下這筆（同一個編號）。等結果時畫面被重新整理，下次開啟先查那筆指令：
+// 已套用 → 用同一個編號補 App 報工紀錄（伺服器以 report_uuid 去重）；被拒／過期 → 丟掉。不會重送報工指令，也不會自動關站。
+const MACHTILE_REPORT_RECORD_KEY = "machtile.stationReportRecords.v1";
+const MACHTILE_REPORT_RECORD_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
+const MACHTILE_REPORT_RECORD_ABSENT_MS = 15 * 60 * 1000;
+function machtileReportRecordRead() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(MACHTILE_REPORT_RECORD_KEY) || "{}");
+    return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+  } catch { return {}; }
+}
+function machtileReportRecordWrite(records) {
+  try {
+    if (Object.keys(records).length) localStorage.setItem(MACHTILE_REPORT_RECORD_KEY, JSON.stringify(records));
+    else localStorage.removeItem(MACHTILE_REPORT_RECORD_KEY);
+  } catch { /* storage unavailable: same behaviour as before */ }
+}
+function machtileReportRecordForget(uuid) {
+  const records = machtileReportRecordRead();
+  if (!records[uuid]) return;
+  delete records[uuid];
+  machtileReportRecordWrite(records);
+}
+function machtileReportRecordRemember(args) {
+  const code = String(args.p_machine_code || "").trim().toUpperCase();
+  const flow = machtileBatchState.rows.get(code)?.stationReport;
+  // 開工補報、加工中心多張一起報各有自己的保存與補寫，不在這裡重複
+  if (!flow || flow.args !== args || flow.hmcRecord || machtileHmcAllOrdersEnabled(code)) return;
+  const order = flow.finalOrder;
+  if (!order?.processId || !isUuid(order.workOrderId)) return;
+  const reportType = flow.singleReport?.reportType || "noon";
+  const records = machtileReportRecordRead();
+  records[args.p_command_uuid] = {
+    savedAt: Date.now(), userId: machtileAuthState.userId || "", good: args.p_good_qty, fail: args.p_fail_qty, note: args.p_report_note || "", reportType,
+    order: { id: order.id, processId: order.processId, workOrderId: order.workOrderId, tenantId: order.tenantId, processStatus: order.processStatus, machine: order.machine || code },
+    operators: flow.singleReport?.operators || [],
+    payload: { ...(flow.singleReport?.reportPayload || buildReportPayload(reportType)), completed_qty: args.p_good_qty, defect_qty: args.p_fail_qty,
+      fail_reason_code: args.p_fail_reason_code || null, station_command_uuid: args.p_command_uuid },
+  };
+  machtileReportRecordWrite(records);
+}
+async function machtileReportRecordResume(uuids) {
+  const left = [];
+  for (const uuid of uuids) {
+    const saved = machtileReportRecordRead()[uuid];
+    if (!saved) continue;
+    const age = Date.now() - Number(saved.savedAt || 0);
+    if (!saved.order || !(age < MACHTILE_REPORT_RECORD_MAX_AGE_MS)) { machtileReportRecordForget(uuid); continue; }
+    // 換了人登入：報工人會記錯，留著等原本的人
+    if (state.source !== "supabase" || String(saved.userId || "") !== String(machtileAuthState.userId || "")) { left.push(uuid); continue; }
+    try {
+      const core = machtileStationReportCore();
+      const rows = await supabaseFetch(core.commandReadPath(uuid), { method: "GET" });
+      const found = Array.isArray(rows) ? rows.find((item) => String(item?.command_uuid || "").toLowerCase() === uuid.toLowerCase()) : null;
+      if (!found) { if (age > MACHTILE_REPORT_RECORD_ABSENT_MS) machtileReportRecordForget(uuid); else left.push(uuid); continue; }
+      if (!core.isTerminal(found)) { left.push(uuid); continue; }
+      if (!["applied", "applied-late"].includes(core.resultCard(found)?.kind)) { machtileReportRecordForget(uuid); continue; }
+      const result = await submitReport(saved.good, saved.fail, saved.note, saved.reportType, { order: saved.order, reportUuid: uuid,
+        reportPayload: saved.payload, operators: saved.operators, noFiles: true, requireStructured: true });
+      if (!result?.wroteCloud || result.deadLetter) { left.push(uuid); continue; }
+      machtileReportRecordForget(uuid);
+    } catch (error) { console.warn("report record resume pending", error); left.push(uuid); }
+  }
+  if (left.length) setTimeout(() => void machtileReportRecordResume(left), 5000);
+}
+{
+  const leftovers = Object.keys(machtileReportRecordRead());
+  if (leftovers.length) setTimeout(() => void machtileReportRecordResume(leftovers), 2000);
 }
 
 function machtileBatchReadDrafts() {
