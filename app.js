@@ -34376,7 +34376,7 @@ async function machtileRecordSingleStationProductionReport(code, args, submitted
     return;
   }
   // 要寫的單跟送出的那張不同（換過單）→ 不寫，免得紀錄掛到別張
-  if (args.p_expected_order_no && String(order.id || "") !== String(args.p_expected_order_no)) {
+  if (args.p_expected_order_no && String(order.id || "").trim() !== String(args.p_expected_order_no).trim()) {
     flow.error = machtileTranslate("report_followup_record_unconfirmed", { message: "ORDER_MISMATCH" });
     return;
   }
@@ -34699,7 +34699,7 @@ async function machtileStationReportReconcile(code) {
       : result.command_type === "report_preview" ? "waiting-preview" : "waiting-report";
     flow.error = core.isTerminal(result) ? "" : machtileTranslate("report_original_processing");
     // L-195 R2：畫面可能已換到別張，紀錄一定寫在當時送出的那張
-    await machtileRecordSingleStationProductionReport(code, flow.args, String(flow.finalOrder?.id || "") === String(flow.args?.p_expected_order_no || "") ? flow.finalOrder : null);
+    await machtileRecordSingleStationProductionReport(code, flow.args, String(flow.finalOrder?.id || "").trim() === String(flow.args?.p_expected_order_no || "").trim() ? flow.finalOrder : null);
   } catch (error) {
     flow.error = machtileTranslate("report_original_unconfirmed", { message: error.message || "" });
   }
