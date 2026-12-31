@@ -119,6 +119,7 @@ function fakeFor(st) {
             ...(overOrder ? { order_qty: 1073, done_c: 1073, requested: 1, over_order_qty: 1 } : {}),
             legacy_snapshot: { report: { guard: { code, hard: false, message: soft ? "needs ack" : "", Details: { available: 999, ...(overOrder ? { order_qty: 1073, done_c: 1073, requested: 1, over_order_qty: 1 } : {}) } } } } } }]);
       }
+      if (st.softFinal && !(b.p_acks || []).includes(st.softFinal)) return json([{ command_uuid: b.p_command_uuid, command_type: "report", status: "rejected", reject_code: st.softFinal, reject_message: "needs ack", good_qty: b.p_good_qty, fail_qty: b.p_fail_qty }]);
       return json([{ command_uuid: b.p_command_uuid, command_type: "report", status: "applied", good_qty: b.p_good_qty, fail_qty: b.p_fail_qty }]);
     }
     if (p.endsWith("/rpc/field_report_upsert")) { const b = body(); st.upserts.push(b); return json({ inserted: true, report_id: id(700 + st.upserts.length) }); }
@@ -460,6 +461,22 @@ await context.close();
   await p2.screenshot({ path: path.join(shotDir, "09-vi-tablet-report.png"), fullPage: true });
   ok(e2.length === 0 && st2.blocked.length === 0, "vi：沒有頁面錯誤、沒有外部連線");
   await c2.close();
+}
+
+// L-195 S2：正式送出後工廠才跳提醒，再按一次確認——第二筆仍要帶同一組已報數（預覽提醒過／沒提醒過各一次）。
+if (s2Baseline) for (const [bad, acks] of [["", ["DUPLICATE_SUSPECTED"]], ["2", ["HIGH_FAIL_RATIO", "DUPLICATE_SUSPECTED"]]]) {
+  const s2 = makeState(); s2.softFinal = "DUPLICATE_SUSPECTED";
+  const opened = await openApp(s2, cfgOn), p2 = opened.page;
+  await p2.locator("#dashboardView [data-assembly-entry]").click(); await orderCard(p2, "WO-F1").waitFor();
+  await p2.locator('[data-asm-station="G01"]').first().click(); const card = orderCard(p2, "WO-G1"); await card.waitFor();
+  await card.locator("[data-asm-report]").click(); await card.locator("[data-asm-good]").fill("20");
+  if (bad) { await card.locator("[data-asm-defect-toggle]").check(); await card.locator("[data-asm-bad]").fill(bad); await card.locator("[data-asm-reason]").selectOption("尺寸不良"); }
+  await card.locator("[data-asm-submit]").click();
+  const finals = () => s2.reportSubmits.filter((r) => r.p_preview === false);
+  for (let i = 0; i < acks.length; i++) { await card.locator("[data-asm-ack-confirm]").waitFor(); const n = finals().length; await card.locator("[data-asm-ack-confirm]").click(); await p2.waitForTimeout(700); ok(finals().length === n + 1, `S2 二次提醒：第 ${i + 1} 次確認送出 1 筆`); }
+  const rows = finals(); ok(rows.length === 2 && JSON.stringify(rows[1].p_acks) === JSON.stringify(acks), `S2 二次提醒：第二筆帶齊確認 ${acks}`);
+  ok(rows.every((r) => r.p_expected_reported_good === 10 && r.p_expected_reported_fail === 0), "S2 二次提醒：兩筆都帶已報數 10／0");
+  await opened.context.close();
 }
 
 await browser.close();
