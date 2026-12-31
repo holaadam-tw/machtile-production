@@ -119,6 +119,7 @@ function fakeFor(st) {
             ...(overOrder ? { order_qty: 1073, done_c: 1073, requested: 1, over_order_qty: 1 } : {}),
             legacy_snapshot: { report: { guard: { code, hard: false, message: soft ? "needs ack" : "", Details: { available: 999, ...(overOrder ? { order_qty: 1073, done_c: 1073, requested: 1, over_order_qty: 1 } : {}) } } } } } }]);
       }
+      if (st.softFinal && !(b.p_acks || []).includes(st.softFinal)) return json([{ command_uuid: b.p_command_uuid, command_type: "report", status: "rejected", reject_code: st.softFinal, reject_message: "needs ack", good_qty: b.p_good_qty, fail_qty: b.p_fail_qty }]);
       return json([{ command_uuid: b.p_command_uuid, command_type: "report", status: "applied", good_qty: b.p_good_qty, fail_qty: b.p_fail_qty }]);
     }
     if (p.endsWith("/rpc/field_report_upsert")) { const b = body(); st.upserts.push(b); return json({ inserted: true, report_id: id(700 + st.upserts.length) }); }
@@ -185,7 +186,8 @@ await mkdir(shotDir, { recursive: true });
 
 // ---------------------------------------------------------------- 2. 旗標開（F01＋G01）
 const st = makeState();
-const cfgOn = `${baseConfig},assemblyReportEnabled:true,assemblyReportTenants:["${T}"],assemblyStations:["F01","G01","H01"],assemblyCloseStations:["F01","G01"],assemblyPollIntervalMs:50,enableShortCompletion:true,shortCompletionMachines:["F01","G01"]`;
+const s2Baseline = process.env.ASM_BASELINE_OFF !== "1";
+const cfgOn = `${baseConfig},sendReportedBaseline:${s2Baseline},assemblyReportEnabled:true,assemblyReportTenants:["${T}"],assemblyStations:["F01","G01","H01"],assemblyCloseStations:["F01","G01"],assemblyPollIntervalMs:50,enableShortCompletion:true,shortCompletionMachines:["F01","G01"]`;
 const { context, page, errors } = await openApp(st, cfgOn);
 const entry = page.locator("#dashboardView [data-assembly-entry]");
 await entry.waitFor({ state: "visible" });
@@ -332,6 +334,7 @@ await g1.locator("[data-asm-result].is-ok").waitFor();
 const g1Final = st.reportSubmits.filter((r) => r.p_expected_order_no === "WO-G1" && r.p_preview === false).at(-1);
 ok(g1Final.p_good_qty === 20 && g1Final.p_fail_qty === 2 && g1Final.p_fail_reason_code === "尺寸不良", "G01 不良 2 件＋原因 送出");
 ok(JSON.stringify(g1Final.p_acks) === JSON.stringify(["HIGH_FAIL_RATIO"]) && g1Final.p_manufacture_ii_id === "MII-G1", "確認後正式報工帶 p_acks＝HIGH_FAIL_RATIO");
+if (s2Baseline) ok(g1Final.p_expected_reported_good === 10 && g1Final.p_expected_reported_fail === 0, "L-195 S2：提醒確認後重送帶跳提醒當下的已報數 10／0");
 
 // L-110：組裝共用同一 Factory 代碼契約；數字只顯示 Factory 回覆，改數量會收掉本次確認。
 st.overOrder = true;
@@ -458,6 +461,22 @@ await context.close();
   await p2.screenshot({ path: path.join(shotDir, "09-vi-tablet-report.png"), fullPage: true });
   ok(e2.length === 0 && st2.blocked.length === 0, "vi：沒有頁面錯誤、沒有外部連線");
   await c2.close();
+}
+
+// L-195 S2：正式送出後工廠才跳提醒，再按一次確認——第二筆仍要帶同一組已報數（預覽提醒過／沒提醒過各一次）。
+if (s2Baseline) for (const [bad, acks] of [["", ["DUPLICATE_SUSPECTED"]], ["2", ["HIGH_FAIL_RATIO", "DUPLICATE_SUSPECTED"]]]) {
+  const s2 = makeState(); s2.softFinal = "DUPLICATE_SUSPECTED";
+  const opened = await openApp(s2, cfgOn), p2 = opened.page;
+  await p2.locator("#dashboardView [data-assembly-entry]").click(); await orderCard(p2, "WO-F1").waitFor();
+  await p2.locator('[data-asm-station="G01"]').first().click(); const card = orderCard(p2, "WO-G1"); await card.waitFor();
+  await card.locator("[data-asm-report]").click(); await card.locator("[data-asm-good]").fill("20");
+  if (bad) { await card.locator("[data-asm-defect-toggle]").check(); await card.locator("[data-asm-bad]").fill(bad); await card.locator("[data-asm-reason]").selectOption("尺寸不良"); }
+  await card.locator("[data-asm-submit]").click();
+  const finals = () => s2.reportSubmits.filter((r) => r.p_preview === false);
+  for (let i = 0; i < acks.length; i++) { await card.locator("[data-asm-ack-confirm]").waitFor(); const n = finals().length; await card.locator("[data-asm-ack-confirm]").click(); await p2.waitForTimeout(700); ok(finals().length === n + 1, `S2 二次提醒：第 ${i + 1} 次確認送出 1 筆`); }
+  const rows = finals(); ok(rows.length === 2 && JSON.stringify(rows[1].p_acks) === JSON.stringify(acks), `S2 二次提醒：第二筆帶齊確認 ${acks}`);
+  ok(rows.every((r) => r.p_expected_reported_good === 10 && r.p_expected_reported_fail === 0), "S2 二次提醒：兩筆都帶已報數 10／0");
+  await opened.context.close();
 }
 
 await browser.close();
