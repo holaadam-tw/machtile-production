@@ -22744,6 +22744,8 @@ function machtileHmcStateTag(order) {
 }
 function machtileLegacyMesStateMarkup(order) {
   if (config.enableLegacyMesStateLabel !== true) return "";
+  // B01／B02 平常不按開工停工（直接報工），舊 MES 狀態會一直停在很久以前的「生產中」→ 不顯示。
+  if (/^B0[12]$/.test(String(order?.machine || "").trim().toUpperCase())) return "";
   const model = window.MachTileLegacyMesStateCore?.labelModel(
     order?.legacyMesState,
     order?.legacyMesStateSyncedAt,
