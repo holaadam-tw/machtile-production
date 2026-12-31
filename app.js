@@ -12585,6 +12585,30 @@ function machtileCardProcessStatusFilter() {
   return (machtilePickStartAnyEnabled() || machtilePausedResumeAnyEnabled()) ? "pending,running,abnormal,waiting_inspection,paused" : "pending,running,abnormal,waiting_inspection";
 }
 
+function machtileLegacyMesStateKey(workOrderNo, machineCode, step) {
+  return `${String(workOrderNo || "").trim()}|${String(machineCode || "").trim().toUpperCase()}|${Number(step)}`;
+}
+// 只供顯示：永不 throw（卡片不可因小標讀取失敗而變成讀不到）。只取最近 15 分鐘有同步的列，早就下機台的舊列不讀。
+async function machtileLoadLegacyMesStates() {
+  const states = new Map();
+  if (config.enableLegacyMesStateLabel !== true) return states;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);   // 小標讀太久就放棄，不讓卡片等它
+  try {
+    const since = encodeURIComponent(new Date(Date.now() - 15 * 60 * 1000).toISOString());
+    const rows = await supabaseFetch(`legacy_station_progress?select=work_order_no,machine_code,process_order,legacy_display_state,legacy_synced_at&legacy_display_state=in.(running,stopped)&legacy_synced_at=gte.${since}&order=legacy_synced_at.desc&limit=1000`, { signal: controller.signal });
+    if (!Array.isArray(rows)) throw new Error("舊 MES 狀態資料格式不正確");
+    for (const row of rows) {
+      const key = machtileLegacyMesStateKey(row.work_order_no, row.machine_code, row.process_order);
+      if (!states.has(key)) states.set(key, { legacy_run_state: row.legacy_display_state, legacy_state_synced_at: row.legacy_synced_at });
+    }
+  } catch (error) {
+    states.clear();
+    console.warn("legacy MES state label: legacy_station_progress unavailable", error);
+  } finally { clearTimeout(timer); }
+  return states;
+}
+
 // stage（選填）＝輕量更新的暫存物件（{ workOrders: 暫存新 workOrders, … }）：讀到 stage.assignedCardOrders／
 // stage.cardProcessReadAt、失敗直接 throw 給呼叫端整批捨棄（不動 state、不設 cardProcessError）。
 async function machtileLoadAssignedCardProcesses(stage = null) {
@@ -12595,18 +12619,18 @@ async function machtileLoadAssignedCardProcesses(stage = null) {
   try {
     const byId = new Map();
     const pageSize = 200;
-    // Flag off retains the pre-L-133 projection, so missing cloud columns cannot break cards.
-    const legacyMesStateSelect = config.enableLegacyMesStateLabel === true
-      ? ",legacy_run_state,legacy_state_synced_at"
-      : "";
+    // L-133：舊 MES 開停工狀態在 legacy_station_progress（工廠橋每輪寫）；開關關不讀，讀不到只是不顯示小標。
+    const legacyMesStatesPromise = machtileLoadLegacyMesStates();
     for (let page = 0; page < 50; page++) {
       // Both embedded parents and processes stay behind the caller's tenant RLS.
       // There is also an actual_machine_id FK: select the assigned machine FK
       // explicitly, otherwise PostgREST returns PGRST201 (ambiguous relationship).
-      const rows = await supabaseFetch(`work_order_processes?select=id,tenant_id,process_order,process_name,process_type,status,off_station_at,qty_completed,queue_order,created_at,actual_start_at,manufacture_ii_id,simulation_id${legacyMesStateSelect},work_orders!inner(id,work_order_no,part_no,part_name,quantity,due_date,status,legacy_mes_source,external_ref),machines!work_order_processes_machine_id_fkey!inner(id,machine_code)&machine_id=not.is.null&off_station_at=is.null&status=in.(${machtileCardProcessStatusFilter()})&work_orders.status=not.in.(completed,shipped,cancelled)&order=id.asc&limit=${pageSize}&offset=${page * pageSize}`, { signal: controller.signal });
+      const rows = await supabaseFetch(`work_order_processes?select=id,tenant_id,process_order,process_name,process_type,status,off_station_at,qty_completed,queue_order,created_at,actual_start_at,manufacture_ii_id,simulation_id,work_orders!inner(id,work_order_no,part_no,part_name,quantity,due_date,status,legacy_mes_source,external_ref),machines!work_order_processes_machine_id_fkey!inner(id,machine_code)&machine_id=not.is.null&off_station_at=is.null&status=in.(${machtileCardProcessStatusFilter()})&work_orders.status=not.in.(completed,shipped,cancelled)&order=id.asc&limit=${pageSize}&offset=${page * pageSize}`, { signal: controller.signal });
       if (!Array.isArray(rows)) throw new Error("工序資料格式不正確");
+      const legacyMesStates = await legacyMesStatesPromise;
       for (const row of rows) {
-        const order = machtileAssignedCardProcess(row, stage ? stage.workOrders : null);
+        const legacyState = legacyMesStates.get(machtileLegacyMesStateKey(row.work_orders?.work_order_no, row.machines?.machine_code, row.process_order));
+        const order = machtileAssignedCardProcess(legacyState ? { ...row, ...legacyState } : row, stage ? stage.workOrders : null);
         if (order) {
           byId.set(order.processId, order);
           if (row.queue_order != null) machtileScheduleState.queueOrderByProcess.set(row.id, row.queue_order);

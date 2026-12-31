@@ -13,5 +13,6 @@ assert.equal(core.labelModel("running", null, now), null);
 for (const value of [null, "", "unknown", "paused"]) {
   assert.equal(core.labelModel(value, "2026-12-19T12:55:00+08:00", now), null);
 }
-assert.equal(core.labelModel("running", "2026-12-19T13:00:01+08:00", now), null);
-console.log("PASS legacy MES state core: 9 assertions（新鮮／過期／欄位缺）");
+assert.equal(core.labelModel("running", "2026-12-19T13:02:00+08:00", now).state, "running");
+assert.equal(core.labelModel("running", "2026-12-19T13:02:01+08:00", now), null);
+console.log("PASS legacy MES state core: 10 assertions（新鮮／過期／欄位缺）");
