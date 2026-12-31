@@ -36,6 +36,7 @@ try {
 
   const excluded = makeBackend({ at: "2026-12-19T13:00:00+08:00" });
   excluded.orders.forEach((order) => Object.assign(order, { legacyMesState: "running", legacyMesStateSyncedAt: "2026-12-19T12:55:00+08:00" }));
+  excluded.orders.find((order) => order.machine === "B01").machine = "B02";
   const b0102 = await open(excluded, { flag: ["B01", "B02", "B03"], cfg: { enableLegacyMesStateLabel: true } });
   for (const code of ["B01", "B02"]) {
     ok(excluded.orders.some((order) => order.machine === code) && await cardOf(b0102.page, code).count() > 0, `${code}：有單、有卡片`);

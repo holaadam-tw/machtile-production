@@ -259,7 +259,7 @@ t("h 同一張單兩道同時在這台：各算各的", async () => {
   assert.deepEqual(be.appRecords.map((r) => r.process_id).sort(), [pid(one), pid(be.of(W(101), 3))].sort());
 });
 t("t 不良：要選原因；良品＝增加量扣不良；收起不良就不帶", async () => {
-  const be = makeBackend({ at: EVENING }); const { page } = await open(be); await openReportPage(page); const row = rowOf(page, W(101));
+  const be = makeBackend({ at: EVENING }); const { page } = await open(be, { cfg: { reportDefectKindsEnabled: false } }); await openReportPage(page); const row = rowOf(page, W(101));
   await row.locator("[data-hmcall-bad-toggle]").click(); await row.locator("[data-hmcall-total]").fill("108"); await row.locator("[data-hmcall-bad]").fill("2");
   assert.match(await status(page, W(101)), /請選不良原因/); assert.ok(await submitBtn(page).isDisabled()); await row.locator("[data-hmcall-reason]").selectOption("尺寸不良");
   await rowOf(page, W(102)).locator("[data-hmcall-bad-toggle]").click(); await rowOf(page, W(102)).locator("[data-hmcall-bad]").fill("3"); await rowOf(page, W(102)).locator("[data-hmcall-bad-toggle]").click(); await fill(page, W(102), 45);
