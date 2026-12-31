@@ -176,6 +176,26 @@ for (const [name, kinds, want] of [["開工補報：基準扣掉未加工（98�
     else { assert.doesNotMatch(text + label, /補報 \d+ 件/); if (await confirm.isEnabled()) await confirm.click(); await page.waitForTimeout(2500); assert.equal(be.finals().length, 0); }
   });
 }
+// 平板包審查必修 1：B03–B07 一次開工多張的畫面要跟 A 機同一個基準（良 98＋不良 5−未加工 3＝100），按鈕寫幾件就送幾件
+for (const [name, kinds, total, want] of [["102 → 補 2", true, "102", 2], ["150 → 補 50", true, "150", 50], ["100 → 不補", true, "", 0], ["雲端沒回未加工件數 → 不補、照樣能開工", false, "150", null]]) {
+  await t(`B03 多張開工：${name}`, { kinds, at: "2026-12-17T08:10:00+08:00", seed: { [W(301)]: { reported: 98, fail: 5, failU: 3, status: "paused" }, [W(302)]: { off: true } }, open: { flag: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"], dailyStartFlag: ["B03", "B04", "B05", "B06", "B07"] } }, async (page, be) => {
+    await page.locator('[data-hmc-action="start"][data-hmc-machine="B03"]').click(); const submit = sheet(page).locator("[data-hmcall-action-submit]"); await submit.waitFor();
+    const qty = sheet(page).locator("[data-hmcall-action-qty]"); await until(() => qty.count().then((n) => n === 1), "只有一張續做單"); await page.waitForTimeout(1500);
+    assert.equal(await qty.inputValue(), kinds ? "100" : "", "先帶出的機台總數");
+    if (total) await qty.fill(total); await page.waitForTimeout(300);
+    const label = squash(await submit.innerText()); assert.equal(label, want ? `開工 1 張並補報 ${want} 件` : "開工 1 張"); assert.doesNotMatch(squash(await sheet(page).innerText()), /比系統少/);
+    await submit.click(); await until(() => be.commands("start").length === 1, "開工");
+    if (want) { await until(() => be.finals().length === 1, "補報送出", 30000); assert.deepEqual([be.finals()[0].p_good_qty, be.finals()[0].p_fail_qty], [want, 0], "送出的件數＝按鈕寫的件數"); }
+    await page.waitForTimeout(want ? 1500 : 4000); assert.equal(be.finals().length, want ? 1 : 0); assert.equal(be.of(W(301)).status, "running");
+  });
+}
+// 必修 3：雲端名單還沒有「換機台」時，A、B 都要說清楚沒停工、沒送件數，不能叫人去查工單資料
+await t("停工原因還沒啟用：A 機說清楚沒停工", {}, async (page, be) => {
+  const base = be.hooks.any; be.hooks.any = async (p, body, q) => (p === "/rpc/machtile_submit_stop_report" ? (be.stops.push(body), { status: 400, body: { code: "P0001", message: "INVALID_STOP_REASON" } }) : base(p, body, q));
+  await cardOf(page, "A01").locator('[data-station-cmd="stop"]').click(); const form = page.locator("#machtileTakeoverSheet"); await form.locator("[data-takeover-good]").fill("250"); await fillKinds(form, { p: 0, u: 0 });
+  await form.locator('[data-takeover-reason="MACHINE_CHANGE"]').click(); await form.locator('[data-takeover-allow="yes"]').click(); await form.locator("[data-takeover-stop-confirm]").click(); await until(() => be.stops.length === 1, "送過一次"); await page.waitForTimeout(800);
+  assert.equal(be.stops[0].p_stop_reason_code, "MACHINE_CHANGE"); assert.match(squash(await form.innerText()), /這個停工原因還沒啟用，這次沒有停工，件數也沒有送出/); assert.doesNotMatch(await form.innerText(), /INVALID_STOP_REASON|工單資料不完整/); assert.equal(be.of(W(901)).status, "running");
+});
 await t("組裝 E–H 維持原樣", {}, async (page) => { for (const [code, on] of [["F01", false], ["H01", false], ["A05", true], ["B07", true], ["C05", true]]) assert.equal(await page.evaluate((c) => machtileDefectKindsOn(c), code), on, code); });
 // L-193（旗標關也要對）：A05 實例 良 413＋不良 1、工單 414
 for (const on of [false, true]) await t(`L-193 完工：良 413＋不良 1／工單 414 不再說還有 1 件（旗標${on ? "開" : "關"}）`, { cfg: { enableCloseShortGuard: true, closeShortGuardMachines: ["A01"], shortCompletionMachines: ["A01"], reportDefectKindsEnabled: on }, seed: { [W(901)]: { planned: 414, reported: 413, fail: 1 } } }, async (page) => {

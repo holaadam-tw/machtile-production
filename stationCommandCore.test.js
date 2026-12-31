@@ -239,6 +239,7 @@ const rpcErr = (code) => new Error('400 {"code":"P0001","message":"' + code + ':
 const ALL = ["AUTH_REQUIRED","TENANT_ACCESS_DENIED","ACCOUNT_DISABLED","OPERATOR_REQUIRED","APPLIER_CANNOT_SUBMIT","TENANT_INACTIVE","APP_USER_REQUIRED","OPERATOR_LEGACY_ID_MISSING","OPERATOR_LEGACY_ID_INVALID","COMMAND_UUID_REQUIRED","INVALID_COMMAND_TYPE","INVALID_MACHINE_CODE","INVALID_EXPECTED_ORDER_NO","INVALID_EXPECTED_INDEX_SN","INVALID_EXPECTED_PART_NO","INVALID_MANUFACTURE_II_ID","MACHINE_NOT_ALLOWED","COMMAND_UUID_CONFLICT","MACHINE_COMMAND_IN_FLIGHT"];
 eq("合約 r3 §3.1 每個 submit 錯誤碼都有白話、都不可重送", ALL.filter((k) => { const r = c.submitErrorText(rpcErr(k)); return r.text.startsWith("送出失敗") || r.retry; }), []);
 eq("MACHINE_COMMAND_IN_FLIGHT → 白話", c.submitErrorText(rpcErr("MACHINE_COMMAND_IN_FLIGHT")).text.includes("已經有一筆"), true);
+eq("INVALID_STOP_REASON → 說原因還沒啟用、沒停工，不叫人查工單資料", (({ retry, text }) => [retry, /還沒啟用/.test(text), /沒有停工/.test(text), /工單資料/.test(text)])(c.submitErrorText(rpcErr("INVALID_STOP_REASON"))), [false, true, true, false]);
 eq("APPLIER_CANNOT_SUBMIT → 用作業員帳號", c.submitErrorText(rpcErr("APPLIER_CANNOT_SUBMIT")).text.includes("作業員帳號"), true);
 eq("錯誤碼要整個字（OPERATOR_REQUIREDX 不算）", c.errorCodeOf("OPERATOR_REQUIRED: x"), "OPERATOR_REQUIRED");
 eq("其他 → 帶伺服器訊息", c.submitErrorText(new Error('400 {"message":"machine A09 unknown"}')).text, "送出失敗：machine A09 unknown");

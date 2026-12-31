@@ -367,6 +367,7 @@ const MACHTILE_DISPLAY_TEXT_KEYS = {
   "這筆仍在生產中，沒有關站；請先停工再試。": "op_rej_still_running",
   "這一道先前已經關站完成，不用再關。請重新整理畫面。": "op_rej_already_closed",
   "管理員帳號還沒對應舊 MES 工號，請找 Claude 設定": "op_rej_admin_legacy_id_missing",
+  "這個停工原因還沒啟用，這次沒有停工，件數也沒有送出。請改選別的原因再送。": "op_rej_invalid_stop_reason",
   "管理員開工／停工尚未開放": "op_rej_admin_submit_disabled",
   "管理員開工／暫停尚未開放": "op_rej_admin_submit_disabled_pause",
   "舊 MES 這台已經是暫停中（或還沒開工），不用再暫停。": "op_rej_already_stopped_pause",
@@ -17638,7 +17639,7 @@ async function machtileTakeoverSubmitStop(holder, { acks = [] } = {}) {
   viewState.sending = false; viewState.offerLegacyStop = true;
   const ackInvalid = ackList.length && String(result.error?.message || "").includes("STOP_REPORT_ACK_INVALID");
   viewState.error = ackUnsupported || ackInvalid ? machtileTranslate("takeover_stop_ack_unsupported")
-    : (hmc && machtileHmcPlainReason(machtileDisplayText(result.info?.text || ""))) || result.error?.message || machtileTranslate("takeover_send_failed");
+    : ((hmc || result.info?.code === "INVALID_STOP_REASON") && machtileHmcPlainReason(machtileDisplayText(result.info?.text || ""))) || result.error?.message || machtileTranslate("takeover_send_failed");
   machtileTakeoverStopRender(holder, viewState);
 }
 // 工廠拒絕 stop_report＝DUPLICATE_SUSPECTED：重開停工對話框（同一份表單、數量先鎖住）問作業員是不是另外做的。
@@ -23511,7 +23512,7 @@ async function machtileHmcPrefillStartQty(code) {
   await Promise.all([...phases.stopped, ...phases.running].filter((order) => machtileHmcStartAsksQty(code, order)).map(async (order) => {
     const key = `order:${machtileHmcAllOrderKey(order)}`;
     try {
-      const reported = machtileStartBackfillBaseline(await machtileFreshReportedTotals(order));
+      const reported = machtileStartBackfillBaseline(await machtileFreshReportedTotals(order), code);
       if (!current() || !Number.isFinite(reported)) return;
       st.actionReported.set(key, reported);
       if (!qtyMap.has(key)) qtyMap.set(key, String(reported));
@@ -35723,7 +35724,7 @@ async function machtileSubmitBatchReportLocked(unlockSteps) {
   const summary = toSend.map(({ model, v }) => {
     const machineText = machtileLatheStepText(model.order) ? `${model.machineCode}（${machtileLatheStepText(model.order)}）` : model.machineCode;
     if (mode === "dailyStart") return machtileTranslate("batch_daily_machine_title", { machine: machineText });
-    return `${machineText} 累計 ${v.current}／這次良 ${v.good}／不良 ${v.bad}${model.defectKinds && v.bad > 0 ? `（已加工 ${v.bad - Number(model.badUnprocessed || 0)}、未加工 ${Number(model.badUnprocessed || 0)}）` : ""}${model.finished ? "／完工" : ""}`;
+    return `${machineText} 累計 ${v.current}／這次良 ${v.good}／不良 ${v.bad}${model.defectKinds && v.bad > 0 ? machtileTranslate("defect_kind_confirm_split", { processed: v.bad - Number(model.badUnprocessed || 0), unprocessed: Number(model.badUnprocessed || 0) }) : ""}${model.finished ? "／完工" : ""}`;
   }).join("\n");
   if (!window.confirm(`${meta.label}：送出 ${toSend.length} 台？\n${summary}`)) return;
   if (state.source !== "supabase") {
