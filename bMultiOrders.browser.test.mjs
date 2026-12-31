@@ -255,7 +255,7 @@ t("o 旗標全關整頁、只開 B03 時其他台，都跟底版逐字相同", a
 });
 t("z 正式設定原樣：B03 用新畫面、B04–B07 也用；B01／B02 開放後走六塊盤全部掛單畫面（L-136）", async () => {
   const { page } = await start(makeBackend(), { liveConfig: true });
-  assert.deepEqual(await page.evaluate(() => [...config.hmcAllOrdersMachines]), ["B01", "B02", ...FLAG]); assert.equal(await page.evaluate(() => config.cardStepTotalEnabled), false);
+  assert.deepEqual(await page.evaluate(() => [...config.hmcAllOrdersMachines]), ["B01", "B02", ...FLAG]); assert.equal(await page.evaluate(() => config.cardStepTotalEnabled), true);
   assert.equal(await cardOf(page, "B03").locator("[data-hmcall-strip-order]").count() >= 2, true);
   for (const code of FLAG) assert.equal(await cardOf(page, code).locator("[data-hmcall-orders]").count(), 1, code);
   for (const code of ["B01", "B02"]) {

@@ -6,7 +6,7 @@
 window.MACHTILE_CONFIG = {
   // L-133 舊 MES 開停狀態小標：只顯示，不參與 APP phase、按鈕或指令；雲端欄位未就緒前預設關。
   enableLegacyMesStateLabel: false,
-  cardStepTotalEnabled: false,
+  cardStepTotalEnabled: true,
   wrongOrderHintEnabled: true,
   // Cloud RPC migration is not live yet. Enable only after PostgREST knows both parameters.
   sendReportedBaseline: true,
@@ -127,7 +127,7 @@ window.MACHTILE_CONFIG = {
   startBackfillEnabled: true,
   reportTotalSemanticsEnabled: true,
   // L-194 不良分「已加工／未加工」兩格：要等雲端 fail_unprocessed 那包上線後才能開；關＝畫面與送出內容照舊。
-  reportDefectKindsEnabled: false,
+  reportDefectKindsEnabled: true,
   reportBackgroundPreviewEnabled: true,
   reportCounterMetaRpcEnabled: false,
   reportQtyJumpWarnEnabled: true,

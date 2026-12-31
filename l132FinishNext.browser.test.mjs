@@ -127,7 +127,7 @@ async function openScenario(options) {
   await finish.click();
   await page.locator("#finishSheet.is-open").waitFor();
   await page.locator("#completedQty").fill("100");
-  await page.locator("#defectQty").fill("0");
+  if (await page.locator("#defectQty").isVisible()) await page.locator("#defectQty").fill("0");
   const operator = page.locator('#reportForm input[type="checkbox"][value="' + USER + '"]');
   if (await operator.count()) await operator.check();
   const submit = page.locator("#reportForm .submit-report");

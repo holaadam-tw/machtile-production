@@ -226,7 +226,7 @@ const finishNext = {
     const { page } = fx;
     await click(fx, '#workOrderGrid .machine-finish-button[data-report-machine="A01"]');
     await page.locator("#finishSheet.is-open").waitFor();
-    await page.locator("#completedQty").fill("100"); await page.locator("#defectQty").fill("0");
+    await page.locator("#completedQty").fill("100"); if (await page.locator("#defectQty").isVisible()) await page.locator("#defectQty").fill("0");
     const operator = page.locator(`#reportForm input[type="checkbox"][value="${user.id}"]`); if (await operator.count()) await operator.check();
     await sleep(800); await click(fx, "#reportForm .submit-report");
     const ok = page.locator('#singleStationReportPanel [data-station-report-confirm="A01"]'); await ok.waitFor({ timeout: 12000 });
