@@ -102,6 +102,8 @@
       start_backfill_button: "確認開工並補報 {{gap}} 件",
       start_backfill_edit: "回去改數字",
       start_backfill_unavailable: "暫時無法核對本道累計已報數量；本次只開工、不自動補報，請改按「報工」。",
+      start_qty_prefilled: "已帶出系統已報 {{reported}} 件（含不良）。跟機台一樣就直接確認，不一樣再改",
+      start_qty_more_hmc: "機台比系統多 {{gap}} 件（系統已報 {{reported}} 件）。這裡只記錄，開工後請再按「報工」補上",
       start_qty_less_warning: "機台數字比系統少，請確認機台上是這張單的數字",
       start_backfill_rejected: "開工未套用，差額沒有補報；請改按報工。",
       start_backfill_blocked: "開工補報被系統擋下，已取消自動補報；請直接按「報工」，照畫面指示處理（例如確認收貨）。",
@@ -1685,6 +1687,8 @@
       start_backfill_button: "Xác nhận bắt đầu và báo bù {{gap}}",
       start_backfill_edit: "Quay lại sửa số lượng",
       start_backfill_unavailable: "Tạm thời không thể đối chiếu tổng số đã báo của công đoạn này; lần này chỉ bắt đầu, không tự động báo bù. Hãy dùng nút báo sản lượng.", /* _draft */
+      start_qty_prefilled: "Đã điền sẵn {{reported}} cái hệ thống đã báo (gồm hàng lỗi). Nếu giống trên máy thì xác nhận, khác thì sửa", // _draft
+      start_qty_more_hmc: "Máy nhiều hơn hệ thống {{gap}} cái (đã báo {{reported}}). Ở đây chỉ ghi nhận; sau khi bắt đầu hãy bấm \"Báo cáo\" để bổ sung", // _draft
       start_qty_less_warning: "Số trên máy thấp hơn hệ thống; hãy xác nhận đây là số của đúng phiếu này",
       start_backfill_rejected: "Lệnh bắt đầu không được áp dụng nên chưa báo bù; hãy dùng nút báo sản lượng.",
       start_backfill_blocked: "Báo bù khi bắt đầu bị hệ thống chặn, đã hủy báo bù tự động; hãy bấm nút báo sản lượng và làm theo hướng dẫn trên màn hình.", /* _draft */

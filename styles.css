@@ -13646,6 +13646,8 @@ body.hmcall-open .machtile-session-badge { display: none; }
 .hmcall-select input { width: 24px; height: 24px; margin: 0; accent-color: var(--green-strong); }
 .hmcall-start-qty { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 180px); align-items: center; gap: 8px; margin-top: 8px; color: #475467; font-size: 15px; font-weight: 800; }
 .hmcall-start-qty input { width: 100%; min-width: 0; min-height: 48px; padding: 4px 10px; border: 2px solid var(--border-strong); border-radius: var(--radius); background: #fff; color: #111; font-size: 22px; font-weight: 800; }
+.hmcall-start-hint small { display: block; margin-top: 4px; color: #475467; font-size: 14px; line-height: 1.4; }
+.hmcall-start-hint small.is-warn { color: #b54708; font-weight: 700; }
 
 .hmcall-strip { margin: 10px 0; padding: 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: #fff; }
 .hmcall-strip > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }
