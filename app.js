@@ -17054,7 +17054,9 @@ async function machtileLoadTakeoverAvailability() {
   try {
     const [policies, , notices, latestStops] = await Promise.all([
       supabaseFetch("stop_reason_policy?select=code,label_zh,label_vi,default_allow,note_required,sort&is_enabled=eq.true&order=sort.asc").catch(() => []),
-      supabaseFetch("rpc/takeover_candidates", { method: "POST", body: JSON.stringify({ p_machine_code: probeMachine }) }),
+      supabaseFetch("rpc/takeover_candidates", { method: "POST", body: JSON.stringify({ p_machine_code: probeMachine }) })
+        // 雲端先查總開關、再查部門：回 NOT_ELIGIBLE＝功能開著，只是這台不歸這個帳號（例：銑床課查 A01），不可以整個關掉
+        .catch((error) => { if (/NOT_ELIGIBLE/i.test(String(error?.message || error))) return []; throw error; }),
       supabaseFetch(`station_stop_notes?select=order_no,index_sn,source_machine,taken_by_machine,taken_by_name,taken_at,status&source_machine=in.(${(configuredMachines.includes("*") ? visibleMachines : configuredMachines).map(encodeURIComponent).join(",")})&status=eq.taken&order=taken_at.desc`),
       supabaseFetch(`station_stop_notes?select=order_no,index_sn,source_machine,allow_takeover,stopped_at,status&source_machine=in.(${(configuredMachines.includes("*") ? visibleMachines : configuredMachines).map(encodeURIComponent).join(",")})&status=eq.stopped&order=stopped_at.desc&limit=200`).catch(() => []),
     ]);
