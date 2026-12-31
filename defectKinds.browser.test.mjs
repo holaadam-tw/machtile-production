@@ -11,7 +11,8 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
 const shot = (page, name) => (shots ? page.screenshot({ path: path.join(shots, `${name}.png`) }) : null);
 const W = (n) => `DEMO-2612-${String(n).padStart(4, "0")}`;
 // kinds＝false：雲端還沒更新，回的資料沒有 fail_unprocessed
-function backend({ kinds = true, seed = {}, at = "2026-12-17T16:50:00+08:00" } = {}) {
+// legacyFail：把舊 MES 已報不良改成這個值（null＝雲端沒給）；app＝舊 MES 還沒有這一道的資料，已報數只在 App
+function backend({ kinds = true, seed = {}, at = "2026-12-17T16:50:00+08:00", legacyFail, app = false } = {}) {
   const be = makeBackend({ at }); be.reasons = REASONS; be.stops = [];
   for (const [wo, value] of Object.entries(seed)) Object.assign(be.of(wo), value);
   const apply = be.apply;
@@ -22,7 +23,7 @@ function backend({ kinds = true, seed = {}, at = "2026-12-17T16:50:00+08:00" } =
   };
   be.hooks.any = (p, body) => {
     if (p === "/rpc/batch_report_progress") return { body: be.orders.filter((o) => body.p_process_ids.includes(pid(o))).map((o) => ({ process_id: pid(o), work_order_no: o.wo, machine_code: o.machine, process_order: o.sn,
-      legacy_input: 0, legacy_output: o.reported, legacy_fail: o.fail, pending_output: 0, pending_fail: 0, pending_count: 0, last_report_at: o.lastReport, actual_start_at: o.started, legacy_updated_at: o.lastReport, legacy_snapshot_at: be.now(), legacy_synced_at: be.now(),
+      legacy_input: app ? null : 0, legacy_output: app ? null : o.reported, legacy_fail: app ? null : legacyFail === undefined ? o.fail : legacyFail, pending_output: 0, pending_fail: 0, pending_count: 0, last_report_at: o.lastReport, actual_start_at: o.started, legacy_updated_at: o.lastReport, legacy_snapshot_at: be.now(), legacy_synced_at: be.now(),
       ...(kinds ? { fail_unprocessed: o.failU || 0 } : {}) })) };
     if (["/rpc/takeover_candidates", "/station_stop_notes"].includes(p)) return { body: [] };
     if (p === "/rpc/machtile_submit_stop_report") {
@@ -86,6 +87,10 @@ const ENTRIES = {
     await form.locator('[data-takeover-reason="RUSH_ORDER"]').click(); await form.locator('[data-takeover-allow="yes"]').click(); if (dk?.np) await shot(page, "zh-停工報工-A01");
     await form.locator("[data-takeover-stop-confirm]").click(); await until(() => be.stops.length === 1, "停工送出"); return be.stops[0]; } },
 };
+const stopOneField = async (page, be, total) => {
+  await cardOf(page, "A01").locator('[data-station-cmd="stop"]').click(); const form = page.locator("#machtileTakeoverSheet"); await form.locator("[data-takeover-fail]").fill("0"); await form.locator("[data-takeover-good]").fill(String(total));
+  await form.locator('[data-takeover-reason="RUSH_ORDER"]').click(); await form.locator('[data-takeover-allow="yes"]').click(); await form.locator("[data-takeover-stop-confirm]").click(); await until(() => be.stops.length === 1, "停工送出"); return be.stops[0];
+};
 for (const [entry, { wo, note, run }] of Object.entries(ENTRIES)) {
   for (const [label, dk, add, want] of CASES) await t(`${entry}｜${label}`, {}, async (page, be) => {
     const before = be.of(wo).reported; assert.deepEqual(got(await run(page, be, before + add, dk), note), want);
@@ -100,6 +105,20 @@ for (const [entry, { wo, note, run }] of Object.entries(ENTRIES)) {
     await Promise.race([attempt, page.waitForTimeout(6000)]);
     assert.equal(be.finals().length + be.stops.length, 0, "0 送出");
     assert.match(squash(await page.locator("body").innerText()), /讀不到已報的未加工不良件數/); await page.evaluate(() => 0); void attempt;
+  });
+  // L-202：已報 98＋5（都是已加工）→ 機台到 150 正確是良品 47；已報不良當 0 會算成 52
+  for (const [label, legacyFail] of [["讀不到就擋", null], ["讀得到就算對", undefined]]) for (const kindsOn of [true, false]) await t(`${entry}｜L-202 已報不良${label}${kindsOn ? "" : "（一格不良）"}`,
+    { cfg: { reportDefectKindsEnabled: kindsOn }, legacyFail, seed: { [wo]: { reported: 98, fail: 5, failU: 0 } } }, async (page, be) => {
+      const sent = () => [...be.finals(), ...be.stops].map((row) => got(row, note));
+      const attempt = (kindsOn || !entry.startsWith("停工") ? run(page, be, 150, null) : stopOneField(page, be, 150)).catch((error) => error);
+      if (legacyFail === undefined) { await attempt; assert.deepEqual(sent(), [{ good: 47, fail: 0, reason: null, note: "" }]); return; }
+      await Promise.race([attempt, page.waitForTimeout(6000)]);
+      assert.deepEqual(sent(), [], "0 送出"); assert.match(squash(await page.locator("body").innerText()), /讀不到|無法核對/); void attempt;
+    });
+  // 舊 MES 還沒有這一道的資料：已報數（98＋5）只在 App，App 自己的不良也要算進去
+  await t(`${entry}｜L-202 舊 MES 還沒資料、App 已報不良要算（一格不良）`, { app: true, cfg: { reportDefectKindsEnabled: false }, seed: { [wo]: { reported: 98, fail: 5 } } }, async (page, be) => {
+    const row = await (entry.startsWith("停工") ? stopOneField(page, be, 150) : run(page, be, 150, null));
+    assert.deepEqual(got(row, note), { good: 47, fail: 0, reason: null, note: "" });
   });
   // 旗標關：雲端有沒有新欄位，畫面都沒有新格子，全部不良照舊從總數扣
   await t(`${entry}｜旗標關＝照舊`, { cfg: { reportDefectKindsEnabled: false }, seed: { [wo]: { reported: 98, fail: 5, failU: 3 } } }, async (page, be) => {

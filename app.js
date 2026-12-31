@@ -17498,7 +17498,12 @@ async function machtileFreshReportedTotals(order) {
   }
   if (adoption.sourceChanged) renderWorkOrders();
   const guard = await machtileOwnMachineBaselineGuard(order, progress, progressRow);
-  const totals = { goodDone: Math.max(0, Number(progress.done)), failDone: progress.legacyKnown && Number.isFinite(Number(progress.totalFail)) ? Math.max(0, Number(progress.totalFail)) : null };
+  // L-202：不良要跟良品用同一個來源（舊 MES 有資料＝舊 MES＋待回寫；還沒資料＝App 自己的累計）。
+  // 那個來源的不良是空的＝不知道，不可以當 0（計數器總數會少扣，良品多報）→ 跟讀不到進度一樣擋下。
+  const rawFail = progress.legacyKnown ? progressRow.legacy_fail : process.qty_defect;
+  const failDone = progress.legacyKnown ? Number(progress.totalFail) : Number(rawFail);
+  if (rawFail === null || rawFail === undefined || rawFail === "" || !Number.isFinite(failDone)) throw new Error(machtileTranslate("takeover_stop_progress_unavailable"));
+  const totals = { goodDone: Math.max(0, Number(progress.done)), failDone: Math.max(0, failDone) };
   if (config.reportDefectKindsEnabled === true) totals.failUnprocessed = progress.totalFailUnprocessed ?? null;   // L-194：null＝雲端沒給，不當 0
   if (guard && Number.isFinite(guard.otherDone)) totals.otherDone = guard.otherDone; // 只有守門機台才有；其他機台物件跟以前完全一樣
   return totals;

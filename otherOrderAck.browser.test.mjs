@@ -36,7 +36,7 @@ async function scenario(name, opts, run) {
   const keyOf = no => no === O.A.no ? "A" : "B";
   const prog = k => { const l = db.synced[k]; const pend = [...db.records.values()].filter(r => r.process_id === O[k].pr && !l.u.includes(r.report_uuid));
     const g = pend.reduce((a, r) => a + r.completed_qty, 0), f = pend.reduce((a, r) => a + r.defect_qty, 0);
-    return { process_id: O[k].pr, machine_code: s.m, legacy_output: l.g, legacy_fail: l.f, pending_output: g, pending_fail: f, pending_count: pend.filter(r => r.completed_qty + r.defect_qty > 0).length, last_report_at: "2026-12-30T03:00:00Z", actual_start_at: "2026-12-30T00:00:00Z" }; };
+    return { process_id: O[k].pr, machine_code: s.m, legacy_output: l.g, legacy_fail: l.f, fail_unprocessed: 0, pending_output: g, pending_fail: f, pending_count: pend.filter(r => r.completed_qty + r.defect_qty > 0).length, last_report_at: "2026-12-30T03:00:00Z", actual_start_at: "2026-12-30T00:00:00Z" }; };
   const context = await browser.newContext({ viewport: { width: 800, height: 1200 }, serviceWorkers: "block" });
   const errors = [];
   await context.route("**/*", async route => {
@@ -113,7 +113,14 @@ async function scenario(name, opts, run) {
     await page.waitForFunction(() => { window.__d = [document.querySelector("#completedQty")?.value, machtileSingleStationReportState.loading, JSON.stringify(machtileBatchState.stationReportSettings), JSON.stringify(reportTotalState), activeReportType]; return true; }); if (process.env.DBG) { await wait(6000); console.log(await page.evaluate(() => [document.querySelector("#completedQty")?.value, machtileSingleStationReportState.loading, JSON.stringify(machtileBatchState.stationReportSettings), JSON.stringify(reportTotalState), activeReportType])); }
     await page.waitForFunction(() => document.querySelector("#completedQty")?.value !== "" && !machtileSingleStationReportState.loading && machtileBatchState.stationReportSettings.status === "loaded", null, { timeout: 20000 });
   };
-  const fill = async (page, total, b = 0) => { if (process.env.DBG) console.log("fill"); await page.locator("#completedQty").fill(String(total)); await page.locator("#defectQty").fill(String(b)); if (b) await page.locator("[data-station-report-reason]:visible, #reportFailReason:visible").first().selectOption("尺寸不良");
+  const fill = async (page, total, b = 0) => { if (process.env.DBG) console.log("fill"); await page.locator("#completedQty").fill(String(total)); 
+    if (await page.locator("#defectQty").isVisible()) { await page.locator("#defectQty").fill(String(b)); if (b) await page.locator("[data-station-report-reason]:visible, #reportFailReason:visible").first().selectOption("尺寸不良"); }
+    else { // L-194 兩格不良：都當已加工
+      const open = page.locator("[data-simple-report-defect]"), one = (n) => page.locator(`#defectKindsField [data-dk-field="${n}"]`);
+      const toggled = (await open.count()) > 0; // 沒有「有不良」勾選框的畫面，兩格直接開著
+      if (toggled && b && !(await open.isChecked())) await open.check();
+      if (!toggled || await open.isChecked()) { await one("processed").fill(String(b)); if (b) await one("reasonProcessed").selectOption("尺寸不良"); }
+    }
     const r = page.locator('input[name="shortCompletionReason"][value="SCRAP"]'); if (await r.isVisible().catch(() => false)) { await r.check(); db.log.push("asked-reason"); } };
   const big = page => page.locator("#reportForm .submit-report").click();
   const hs = ["confirm", "preview-ack"].map(x => `#singleStationReportPanel [data-station-report-${x}="${s.m}"]`).concat(`#singleStationReportPanel [data-zero-finish-confirm="${s.m}"]`).join(",");
@@ -175,6 +182,13 @@ await scenario("N6 同一張單：道次對照讀不到時長按", { soft: true 
 });
 await scenario("N7 同一張單選好不良原因後重新讀資料、重畫，原因要留著", {}, async t => {
   const p = await t.load(); await t.open(p, "B"); await t.fill(p, 40, 1); const r = () => p.evaluate(() => machtileBatchRow("A02").failReasonCode);
+  if (await p.locator("#defectKindsField [data-dk-field]").count()) { // 兩格不良：重讀＝總數跟不良整張清掉（一格版也清總數）→ 不能直接送；重填後送出的件數、原因要對
+    const total = () => p.locator("#completedQty").inputValue(); assert.equal(await total(), "40", "重讀前真的有填");
+    await p.evaluate(async () => { renderAll(); machtileRenderStationReportSurfaces(); await loadFromSupabase(); machtileRenderStationReportSurfaces(); }); await wait(1500);
+    assert.equal(await total(), "", "重讀後總數清空"); await t.big(p); await wait(2500); assert.equal(t.db.finals.length, 0, "沒重填不能送");
+    await t.fill(p, 40, 1); await t.big(p); await t.hold(p); await t.until(() => t.applied("B").length === 1); assert.equal(t.db.finals.length, 1);
+    assert.deepEqual([t.db.finals[0].p_good_qty, t.db.finals[0].p_fail_qty, t.db.finals[0].p_fail_reason_code], [34, 1, "尺寸不良"]); return;
+  }
   const got = [await r()]; await p.evaluate(async () => { renderAll(); machtileRenderStationReportSurfaces(); await loadFromSupabase(); machtileRenderStationReportSurfaces(); }); await wait(1500); got.push(await r()); await p.evaluate(() => switchView("batchLathe")); await wait(2500); got.push(await r()); t.db.log.push(got);
   assert.deepEqual(got, Array(3).fill("尺寸不良"));
 });
