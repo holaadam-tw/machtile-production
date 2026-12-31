@@ -185,7 +185,8 @@ await mkdir(shotDir, { recursive: true });
 
 // ---------------------------------------------------------------- 2. 旗標開（F01＋G01）
 const st = makeState();
-const cfgOn = `${baseConfig},assemblyReportEnabled:true,assemblyReportTenants:["${T}"],assemblyStations:["F01","G01","H01"],assemblyCloseStations:["F01","G01"],assemblyPollIntervalMs:50,enableShortCompletion:true,shortCompletionMachines:["F01","G01"]`;
+const s2Baseline = process.env.ASM_BASELINE_OFF !== "1";
+const cfgOn = `${baseConfig},sendReportedBaseline:${s2Baseline},assemblyReportEnabled:true,assemblyReportTenants:["${T}"],assemblyStations:["F01","G01","H01"],assemblyCloseStations:["F01","G01"],assemblyPollIntervalMs:50,enableShortCompletion:true,shortCompletionMachines:["F01","G01"]`;
 const { context, page, errors } = await openApp(st, cfgOn);
 const entry = page.locator("#dashboardView [data-assembly-entry]");
 await entry.waitFor({ state: "visible" });
@@ -332,6 +333,7 @@ await g1.locator("[data-asm-result].is-ok").waitFor();
 const g1Final = st.reportSubmits.filter((r) => r.p_expected_order_no === "WO-G1" && r.p_preview === false).at(-1);
 ok(g1Final.p_good_qty === 20 && g1Final.p_fail_qty === 2 && g1Final.p_fail_reason_code === "尺寸不良", "G01 不良 2 件＋原因 送出");
 ok(JSON.stringify(g1Final.p_acks) === JSON.stringify(["HIGH_FAIL_RATIO"]) && g1Final.p_manufacture_ii_id === "MII-G1", "確認後正式報工帶 p_acks＝HIGH_FAIL_RATIO");
+if (s2Baseline) ok(g1Final.p_expected_reported_good === 10 && g1Final.p_expected_reported_fail === 0, "L-195 S2：提醒確認後重送帶跳提醒當下的已報數 10／0");
 
 // L-110：組裝共用同一 Factory 代碼契約；數字只顯示 Factory 回覆，改數量會收掉本次確認。
 st.overOrder = true;

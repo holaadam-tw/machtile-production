@@ -589,8 +589,9 @@ async function machtileAsmSubmit(processId) {
       const ctx = { order, valid, mode, shortCompletion, coOperatorIds };
       if (card.kind === "preview-soft") {
         const orderQtyAck = reportCore.orderQtyAckPrompt(followed.row);
+        const reportedBaseline = machtileAsmReportedBaseline(processId);   // L-195 S2：記住跳提醒當下看到的已報數
         machtileAsm.ack = { processId, code: card.guardCode, message: orderQtyAck ? machtileAsmT("station_report_over_order_detail", orderQtyAck) : machtileAsmOperatorText(card.guardCode, true),
-          next: () => reportCore.retryPreviewWithAck(followed.args, followed.row, card.guardCode, crypto.randomUUID(), valid.note), ctx };
+          next: () => reportCore.retryPreviewWithAck(followed.args, followed.row, card.guardCode, crypto.randomUUID(), valid.note, { reportedBaseline }), ctx };
         outcome = { tone: "warn", text: machtileAsmT("asm_needs_confirm") };
       } else if (card.kind !== "previewed") {
         outcome = { tone: "bad", text: `${machtileAsmT("asm_report_failed")}${machtileAsmOperatorText(card.code || card.guardCode, false)}` };
