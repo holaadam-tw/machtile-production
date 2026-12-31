@@ -365,7 +365,16 @@ t("z 正式 config.js：名單有的 B 機才開；B01／B02 永遠不出新區�
 });
 
 const swap = (from, to) => (src) => { assert.equal(src.split(from).length, 2, `找不到要拿掉的防護：${from.slice(0, 60)}`); return src.replace(from, () => to); };
+t("mill 銑床課帳號查 A01 回 NOT_ELIGIBLE：接手功能照開；總開關關掉或別的錯誤仍然關", async () => {
+  for (const [message, want] of [["NOT_ELIGIBLE", "ready"], ["TAKEOVER_DISABLED", "off"], ["OPERATOR_REQUIRED", "missing"], ["MACHINE_NOT_ELIGIBLE", "missing"]]) {
+    const be = backend(); be.candidates = (code) => code === "A01" ? { status: 400, body: { code: "P0001", message, details: null, hint: null } } : null;
+    const { page } = await start(be);
+    assert.deepEqual(await page.evaluate(() => [machtileTakeover.availability, machtileTakeoverActive("B04"), machtileTakeoverActive("B01")]), [want, want === "ready", false], message);
+  }
+});
+
 const MUTATIONS = [
+  ["銑床課查 A01 被拒就整個關掉", "mill", swap("if (/\\bNOT_ELIGIBLE\\b/i.test(String(error?.message || error))) return []; throw error;", "throw error;")],
   ["停工送出前不重讀已報數", "o ", swap("    try { fresh = machtileTakeoverStopTotals(await machtileTakeoverStopFreshTotals(code, viewState.order)); }", "    try { fresh = viewState.totals; }")],
   ["只比良品、不比不良", "o2", swap("viewState.totals.goodDone || fresh.failDone !== viewState.totals.failDone)) {", "viewState.totals.goodDone)) {")],
   ["重讀失敗照送", "o2", swap('catch (error) { notice = error?.message || machtileTranslate("takeover_stop_progress_unavailable"); }', "catch (error) { notice = \"\"; }")],
