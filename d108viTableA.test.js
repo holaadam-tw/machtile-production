@@ -100,9 +100,9 @@ test("new Vietnamese entries remain visibly marked as draft in source", () => {
   }
 });
 
-test("asset version is consistent for d108", () => {
+test("every app asset in index.html carries the same version", () => {
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-  const versions = [...html.matchAll(/202612\d{2}-app-d\d+-r\d+/g)].map((match) => match[0]);
+  const versions = [...html.matchAll(/\d{8}-app-[a-z0-9-]+-r\d+/g)].map((match) => match[0]);
   assert.ok(versions.length > 1);
-  assert.deepEqual([...new Set(versions)], ["20261223-app-d108-r1"]);
+  assert.equal(new Set(versions).size, 1);
 });

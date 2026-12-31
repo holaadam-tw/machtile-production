@@ -6,7 +6,7 @@ import path from "node:path";
 import { appDir, cardOf, fill, idle, launch, makeBackend, open as rawOpen, openAction, openReportPage, pid, problems, rowOf, sendAll, sheet, squash, until } from "./hmcAllOrdersFixture.mjs";
 
 const FLAG = ["B03", "B04", "B05", "B06", "B07"];
-const BASE = process.env.MACHTILE_FLAG_OFF_BASE || "5473044bb295e009cd536588155dfc34d5de9d24";
+const BASE = process.env.MACHTILE_FLAG_OFF_BASE || "5b3ef3a8ebe897551bd3c0b71b977a275d4c656d"; // 12/31 換成當時正式版，下次上線後要跟著換
 const W = (n) => `DEMO-2612-${String(n).padStart(4, "0")}`;
 const EVENING = "2026-12-17T16:50:00+08:00";
 let mutation = null;
