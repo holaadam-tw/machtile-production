@@ -21,7 +21,9 @@
     const reported = number(input.reportedTotal), orderQty = number(input.orderQty);
     if (reported === null || orderQty === null || orderQty <= 0) return no("unknown_quantity");
     const rule = { remainingQty: number(input.settings?.remainingQty) ?? DEFAULTS.remainingQty, remainingPercent: number(input.settings?.remainingPercent) ?? DEFAULTS.remainingPercent, staleDays: number(input.settings?.staleDays) ?? DEFAULTS.staleDays };
-    const remaining = orderQty - reported, remainingPercent = remaining / orderQty * 100;
+    // L-193：還剩幾件要扣掉不良（countedTotal＝良品＋全部不良；沒給＝照良品），沒超報時不小於 0
+    const counted = Math.max(reported, number(input.countedTotal) ?? reported);
+    const remaining = reported > orderQty ? orderQty - reported : Math.max(0, orderQty - counted), remainingPercent = remaining / orderQty * 100;
     if (!(remaining <= rule.remainingQty || remainingPercent <= rule.remainingPercent)) return no("not_near_full", { reported, orderQty, remaining, remainingPercent });
     const candidates = eligibleCandidates(input.candidates, input.current), now = time(input.now), last = time(input.lastReportedAt);
     const stale = now !== null && last !== null && now >= last && now - last >= rule.staleDays * DAY_MS;

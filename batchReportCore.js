@@ -41,6 +41,15 @@
   const FINISH_OVERTIME = Object.freeze({ none: "一般下班 17:00", "2030": "加班收工 20:30" });
   const failReasonCodes = (row) => (row?.failReasonCodes?.length ? row.failReasonCodes : stationCore()?.FAIL_REASON_DEFAULTS || []);
 
+  // L-194：未加工件數一定在 0..這次不良；只寫 production_reports 的路雲端不擋，這裡先驗
+  function defectKindsError(row, bad) {
+    if (row?.defectKinds !== true || !(bad > 0)) return "";
+    if (row.defectKindsError) return row.defectKindsError;
+    const unprocessed = Number(row.badUnprocessed || 0);
+    if (!Number.isInteger(unprocessed) || unprocessed < 0 || unprocessed > bad) return "未加工不良件數不正確，請重新填寫。";
+    return unprocessed > 0 && !String(row.failUnprocessedReasonCode || "").trim() ? "請選未加工不良的原因" : "";
+  }
+
   function validateFailReason(row, bad) {
     const reason = String(row?.failReasonCode || "").trim();
     if (bad === 0 && reason) return { reason: "", error: "沒有不良品時不可帶不良原因" };
@@ -170,6 +179,12 @@
   // 已報（顯示用）：後端 batch_report_progress 的一列 → 舊 MES＋待回寫。
   // 後端在同一個 SQL 快照裡判斷「待回寫」＝不在舊 MES 已寫回清單裡的 App 報工，所以兩者相加不會重複。
   // legacy_* 為 null＝舊 MES 這站還沒有結算列（或還沒開同步）：只顯示 App 待回寫，並標示。
+  // L-194：已報不良裡「未加工」幾件。雲端還沒回這個欄位＝null（不知道，不可以當 0）。
+  const FAIL_UNPROCESSED_KEY = "fail_unprocessed";
+  function failUnprocessedOf(row) {
+    const value = row?.[FAIL_UNPROCESSED_KEY];
+    return Number.isInteger(value) && value >= 0 ? value : null;
+  }
   function displayProgress(row, nowMs = Date.now()) {
     if (!row) {
       return { available: false, legacyKnown: false, legacyOutput: 0, legacyFail: 0, pendingOutput: 0, pendingFail: 0,
@@ -192,6 +207,7 @@
       pendingCount,
       totalOutput: legacyOutput + pendingOutput,
       totalFail: legacyFail + pendingFail,
+      ...(FAIL_UNPROCESSED_KEY in row ? { totalFailUnprocessed: failUnprocessedOf(row) } : {}),
       stalePending: pendingCount > 0 && Number.isFinite(oldest) && nowMs - oldest > STALE_PENDING_MS,
       syncedAt: row.legacy_synced_at || null,
     };
@@ -220,6 +236,7 @@
       pendingFail: p.pendingFail,
       pendingCount: p.pendingCount,
       totalFail: p.totalFail,
+      ...("totalFailUnprocessed" in p ? { totalFailUnprocessed: p.totalFailUnprocessed } : {}),
       label: p.pendingOutput > 0 ? `含舊 MES・待回寫 ${p.pendingOutput}` : "含舊 MES",
     };
   }
@@ -238,7 +255,9 @@
     if (overlay !== null && !Number.isFinite(overlay)) return null;
     const machineDone = overlay === null ? serverMachineDone : Math.max(serverMachineDone, overlay);
     const done = overlay === null ? serverDone : otherDone + machineDone;
-    return { done, machineDone, otherDone, split: done !== machineDone };
+    // L-193：counted＝整道已做（良品＋全部不良），算「還剩幾件」用；後端沒給不良就不帶
+    const fail = row.total_fail === null || row.total_fail === undefined ? NaN : Number(row.total_fail);
+    return { done, machineDone, otherDone, split: done !== machineDone, ...(fail > 0 ? { counted: Math.max(done, serverDone + fail) } : {}) };
   }
 
   function isoOrNull(value) {
@@ -363,6 +382,8 @@
       if (goodN === 0 && badN === 0) return { send: false, empty: true, error: "" };
       if (!Number.isInteger(goodN) || !Number.isInteger(badN)) return { send: false, empty: false, error: "數量要填整數" };
       if (goodN < 0 || badN < 0) return { send: false, empty: false, error: "數量不能是負的" };
+      const kindsError = defectKindsError(row, badN);
+      if (kindsError) return { send: false, empty: false, error: kindsError };
       const failReason = validateFailReason(row, badN);
       if (failReason.error) return { send: false, empty: false, error: failReason.error };
       if (!row?.order?.processId || !row?.order?.workOrderId) return { send: false, empty: false, error: "這台目前沒有派工，不能報工" };
@@ -382,6 +403,8 @@
     if (counter.delta === 0 && badN === 0 && mode === "noon") return { send: false, empty: false, error: "本次增加 0 件，不需報工。" };
     if (!Number.isInteger(counter.current) || !Number.isInteger(counter.delta) || !Number.isInteger(badN)) return { send: false, empty: false, error: "數量要填整數" };
     if (badN < 0) return { send: false, empty: false, error: "數量不能是負的" };
+    const kindsError = defectKindsError(row, badN);
+    if (kindsError) return { send: false, empty: false, error: kindsError };
     const failReason = validateFailReason(row, badN);
     if (failReason.error) return { send: false, empty: false, error: failReason.error };
     if (counter.delta > MAX_QTY_PER_REPORT || badN > MAX_QTY_PER_REPORT) return { send: false, empty: false, error: `一次最多 ${MAX_QTY_PER_REPORT} 件，請確認有沒有多打 0` };
@@ -406,6 +429,7 @@
       String(toInt(row?.legacyGood) ?? toInt(row?.current) ?? 0),
       qty ? String(toInt(row?.bad) ?? 0) : "0",
       qty ? String(row?.failReasonCode || "") : "",
+      ...(row?.defectKinds === true && toInt(row?.badUnprocessed) > 0 ? [String(toInt(row?.badUnprocessed)), String(row?.failUnprocessedReasonCode || "")] : []),
       qty ? String(row?.reportNote || "").trim() : "",
       String(row?.operatorId || ""),
       row?.finished === true ? "finish" : "report",
@@ -471,6 +495,7 @@
         completed_qty: v.good,
         defect_qty: v.bad,
         fail_reason_code: v.bad > 0 ? String(row.failReasonCode || "").trim() : null,
+        ...(row.defectKinds === true && v.bad > 0 ? { fail_unprocessed_qty: toInt(row.badUnprocessed) || 0, fail_unprocessed_reason_code: String(row.failUnprocessedReasonCode || "").trim() || null } : {}),
         has_program_upload: false,
         overtime_plan: overtime,
         pm_abnormal: "",
@@ -587,7 +612,7 @@
   }
 
   return {
-    GROUPS, EXCLUDED_MACHINES, ACTIVE_MACHINE_STATUSES, REPORT_TYPE, MODES, MODE_ORDER, FINISH_OVERTIME, MAX_QTY_PER_REPORT, STALE_PENDING_MS,
+    FAIL_UNPROCESSED_KEY, GROUPS, EXCLUDED_MACHINES, ACTIVE_MACHINE_STATUSES, REPORT_TYPE, MODES, MODE_ORDER, FINISH_OVERTIME, MAX_QTY_PER_REPORT, STALE_PENDING_MS,
     MAX_MACHINE_SECONDS, parseMachineTime, splitSeconds, machineTimeToSend, buildRemark, buildReportPayload,
     latestMachineTimeByProcess,
     catalogGroups, groupFor, groupForView, machineCodeOf, candidateOrdersForMachine, displayProgress, cardProgress, cardStepTotal,

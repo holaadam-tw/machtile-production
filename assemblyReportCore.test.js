@@ -150,6 +150,10 @@ test("defect only on test stations (default G01); assemblyDefectReasons hook ove
 test("shortfall: planned vs reported good + last good; unknown progress is not treated as full", () => {
   assert.deepEqual(core.shortfall({ planned: 50, reportedGood: 22, thisGood: 0 }), { known: true, short: 28, done: 22, planned: 50 });
   assert.equal(core.shortfall({ planned: 30, reportedGood: 15, thisGood: 15 }).short, 0);
+  // 不良也用掉工單量：良 98＋不良 2＝100，不算短交
+  assert.equal(core.shortfall({ planned: 100, reportedGood: 98, reportedFail: 2 }).short, 0);
+  assert.equal(core.shortfall({ planned: 100, reportedGood: 90, thisGood: 8, thisFail: 2 }).short, 0);
+  assert.equal(core.shortfall({ planned: 100, reportedGood: 98 }).short, 2);
   assert.equal(core.shortfall({ planned: 30, reportedGood: 40, thisGood: 0 }).short, 0);
   assert.equal(core.shortfall({ planned: 30, reportedGood: null }).known, false);
   assert.equal(core.shortfall({ planned: 0, reportedGood: null }).short, 0);

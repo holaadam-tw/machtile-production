@@ -94,6 +94,12 @@ function machtileAsmReportedGood(processId) {
   return shown && shown.available ? shown.totalOutput : null;
 }
 
+function machtileAsmReportedFail(processId) {
+  const row = machtileAsm.progressByProcess.get(String(processId));
+  const shown = row && window.MachTileBatchReportCore?.displayProgress ? window.MachTileBatchReportCore.displayProgress(row) : null;
+  return shown && shown.available ? shown.totalFail : null;
+}
+
 function machtileAsmReportedBaseline(processId) {
   if (config.sendReportedBaseline !== true) return {};
   const row = machtileAsm.progressByProcess.get(String(processId));
@@ -545,7 +551,8 @@ async function machtileAsmSubmit(processId) {
       shortCompletion = sc.value;
     } else {
       await machtileAsmLoadProgress([processId]);
-      const sf = core.shortfall({ planned: order.total, reportedGood: machtileAsmReportedGood(processId), thisGood: valid.goodQty });
+      const sf = core.shortfall({ planned: order.total, reportedGood: machtileAsmReportedGood(processId), thisGood: valid.goodQty,
+        reportedFail: machtileAsmReportedFail(processId), thisFail: valid.failQty });
       if (!sf.known) { form.error = machtileAsmT("asm_err_progress_unknown"); machtileAsmRender(); return; }
       if (sf.short > 0) {
         if (typeof machtileShortCompletionEnabled !== "function" || !machtileShortCompletionEnabled(machtileAsm.station)) {

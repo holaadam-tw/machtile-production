@@ -286,7 +286,7 @@
       station_cmd_old_tablet: "這台平板太舊，不能用 App 開工／停工，請改用電子紙", station_cmd_daily_start_intro: "今天這台還沒記今日開工：照機台計數器填，按確認會一起記下來（只記錄，不改舊 MES）。", station_cmd_daily_resend: "重送今日開工（數量 {{quantity}}）", station_cmd_saving: "儲存中…", station_cmd_recorded: "已記錄", station_cmd_daily_qty_status: "今日開工數量 {{quantity}}：{{status}}",
       report_unassigned_entry: "未排機不產生報工入口，請先指派實際機台", report_process_moved: "這道工序已不在此機台，請重新整理後再報工", sticky_report_pick_machine: "請先點機台卡片上的「報工」，才知道要報哪一台、哪一張單。", sticky_report_not_card_order: "{{machine}} 卡片上現在是 {{order}}，不是這一張。要報這張，請先在機台卡片上選它，再按報工。", report_order_left_machine: "這張單已經不在這台，請重新選工單。這次沒有送出；請關掉這個畫面、按「重新整理」，再從卡片選單。", report_step_read_failed: "工序資料讀取失敗，請重新整理。讀到之前先不能送出。", report_step_reading: "工序資料還在讀取，請稍等再送出。", report_bound_step_gone: "這個報工畫面原本那一道已不在這台，先不能送出。請關掉這個畫面，重新點卡片上的報工。", batch_step_changed_refill: "{{code}} 的卡片已換到{{step}}，剛才填的數字是舊那一道的，已清掉，請重新填。", report_order_unassigned: "這張工單尚未指派機台，不能開啟報工入口", report_part_unassigned: "尚未指派工單", report_pending_assignment: "待指派",
       machine_detail_unassigned: "目前沒有指派工單",
-      report_recovery_not_sent: "上一筆沒有送到工廠，按『重送同一筆』", report_recovery_checking: "正在查證上一筆報工…", report_recovery_order_changed: "工單已切換；請勿重送上一筆報工。", report_recovery_offline: "網路不通，恢復後按重送同一筆", report_recovery_online: "網路已恢復，請按重送同一筆",
+      report_recovery_not_sent: "上一筆沒有送到工廠，按『重送同一筆』", report_recovery_checking: "正在查證上一筆報工…", report_recovery_order_changed: "工單已切換；請勿重送上一筆報工。", report_ack_other_order: "剛才那筆是工單 {{order}} 的，還沒有送出。要報那張，請回到那張單重新填。", report_ack_step_unread: "工序資料還沒讀到，這筆還沒有送出。請重新整理後再報。", report_recovery_offline: "網路不通，恢復後按重送同一筆", report_recovery_online: "網路已恢復，請按重送同一筆",
       report_followup_record_unconfirmed: "舊 MES 已套用，但 App 報工紀錄未確認：{{message}}。請勿重送數量。", report_followup_failed: "舊 MES 結果已回來，但 App 後續紀錄失敗：{{message}}。請勿重送數量。", report_original_processing: "原報工仍在處理；請勿建立第二筆。", report_original_unconfirmed: "仍無法確認原報工狀態，請勿重送。{{message}}",
       pause_order_unassigned: "此機台尚未指派工單，無法暫停加工。", pause_reason_prompt: "請輸入暫停原因，例如：換刀、待料、量測、機台異音", pause_marked: "已標記暫停加工", pause_queued: "已排入待送：暫停加工，連線後自動送出", pause_written: "已寫入 Supabase：暫停加工", pause_failed: "暫停失敗：{{message}}",
       report_submit_order_unassigned: "此機台尚未指派工單，請先由主管排入工單。", report_submit_total_required: "請輸入機台顯示總數。", report_guard_not_loaded: "智慧報工設定尚未載入；本次未送出任何報工。", report_demo_sent: "已送出示範{{label}}{{quantity}}", report_queued: "已排入待送{{label}}{{quantity}}，連線後自動送出", report_written: "已寫入 Supabase {{label}}{{quantity}}{{file}}", report_failed: "回報失敗：{{message}}", report_qr_unassigned: "未排機沒有報工 QR，請先在工單指派實際機台", report_result_quantity: "：良品 {{good}} 件，不良 {{bad}} 件", report_result_attachment: "，附件 {{count}} 個", report_result_attachment_pending: "，附件待補",
@@ -859,6 +859,25 @@
       fail_reason_group_unprocessed: "未加工（來的時候就壞）",
       fail_reason_note_first: "請寫原因",
       fail_reason_stop_note: "（不良原因選「其他」，請在這裡寫原因）",
+      defect_kind_processed: "已加工不良（含在機台總數內）",
+      defect_kind_unprocessed: "未加工不良（不含在機台總數內）",
+      defect_kind_reason: "原因",
+      defect_kind_reason_pick: "選擇原因",
+      defect_kind_other: "其他（自己填）",
+      defect_kind_note: "自己填原因",
+      defect_kind_sum_good: "良品 {{good}} = 機台總數 {{total}} − 已報 {{done}}{{note}} − 已加工不良 {{processed}}",
+      defect_kind_sum_done_note: "（另有未加工不良 {{n}} 不在總數內）",
+      defect_kind_sum_bad: "不良共 {{bad}}：已加工 {{processed}}、未加工 {{unprocessed}}（未加工不扣良品）",
+      defect_kind_reported: "其中未加工不良 {{n}}",
+      defect_kind_total_label: "機台目前總數（這張單，含已加工不良）",
+      defect_kind_exceeds_added: "已加工不良比這次多出來的件數還多，請確認",
+      defect_kind_unknown: "讀不到已報的未加工不良件數，有不良時先不能送出，請找生管",
+      defect_kind_mismatch: "已報的未加工不良比已報不良還多，資料對不上，先不能報工，請找生管",
+      defect_kind_err_integer: "不良數要填整數",
+      defect_kind_err_reason_processed: "請選已加工不良的原因",
+      defect_kind_err_note_processed: "請寫已加工不良的原因",
+      defect_kind_err_reason_unprocessed: "請選未加工不良的原因",
+      defect_kind_err_note_unprocessed: "請寫未加工不良的原因",
       report_fail_reason_label: "不良原因（有不良時必選）",
       report_fail_reason_placeholder: "選擇不良原因",
       report_fail_reason_required: "有不良數時，需選擇不良原因",
@@ -1871,7 +1890,7 @@
       station_cmd_old_tablet: "Máy tính bảng này quá cũ để bắt đầu hoặc dừng bằng App; hãy dùng bảng điện tử.", station_cmd_daily_start_intro: "Máy này chưa ghi bắt đầu hôm nay: nhập theo bộ đếm của máy; khi xác nhận sẽ ghi cùng lúc (chỉ ghi nhận, không đổi MES cũ).", station_cmd_daily_resend: "Gửi lại bắt đầu hôm nay (số lượng {{quantity}})", station_cmd_saving: "Đang lưu…", station_cmd_recorded: "Đã ghi", station_cmd_daily_qty_status: "Số lượng bắt đầu hôm nay {{quantity}}: {{status}}", // _draft
       report_unassigned_entry: "Máy chưa phân công không có lối vào báo công; hãy phân công máy thực tế trước.", report_process_moved: "Công đoạn này không còn ở máy này; hãy tải lại rồi báo công.", sticky_report_pick_machine: "Hãy bấm \"Báo công\" trên thẻ máy trước để biết báo cho máy nào, đơn nào.", sticky_report_not_card_order: "Thẻ máy {{machine}} hiện đang là {{order}}, không phải đơn này. Muốn báo đơn này, hãy chọn nó trên thẻ máy trước rồi bấm báo công.", report_order_left_machine: "Đơn này không còn ở máy này, hãy chọn lại đơn. Lần này chưa gửi; hãy đóng màn hình này, bấm \"Làm mới\" rồi chọn đơn từ thẻ máy.", report_step_read_failed: "Không đọc được dữ liệu công đoạn, hãy làm mới. Chưa thể gửi cho đến khi đọc được.", report_step_reading: "Đang đọc dữ liệu công đoạn, hãy chờ một chút rồi gửi.", report_bound_step_gone: "Công đoạn đang mở trên màn hình này không còn ở máy này nên chưa thể gửi. Hãy đóng màn hình này rồi bấm báo công lại trên thẻ máy.", batch_step_changed_refill: "Thẻ máy {{code}} đã chuyển sang {{step}}. Số vừa nhập thuộc công đoạn cũ nên đã bị xóa; hãy nhập lại.", report_order_unassigned: "Lệnh sản xuất này chưa được phân công máy nên không thể mở báo công.", report_part_unassigned: "Chưa phân công lệnh sản xuất", report_pending_assignment: "Chờ phân công", // _draft
       machine_detail_unassigned: "Hiện chưa phân công lệnh sản xuất", /* _draft */
-      report_recovery_not_sent: "Báo công trước chưa đến nhà máy; hãy bấm nút gửi lại cùng lệnh", report_recovery_checking: "Đang kiểm tra báo công trước…", report_recovery_order_changed: "Lệnh sản xuất đã đổi; không gửi lại báo công trước.", report_recovery_offline: "Mất mạng; khi có mạng hãy bấm gửi lại cùng lệnh", report_recovery_online: "Mạng đã khôi phục; hãy bấm gửi lại cùng lệnh", /* _draft */
+      report_recovery_not_sent: "Báo công trước chưa đến nhà máy; hãy bấm nút gửi lại cùng lệnh", report_recovery_checking: "Đang kiểm tra báo công trước…", report_recovery_order_changed: "Lệnh sản xuất đã đổi; không gửi lại báo công trước.", report_ack_other_order: "Báo công vừa rồi là của lệnh {{order}}, chưa được gửi. Muốn báo lệnh đó, hãy mở lại lệnh đó và nhập lại.", report_ack_step_unread: "Chưa đọc được dữ liệu công đoạn, báo công này chưa được gửi. Hãy tải lại trang rồi báo lại.", report_recovery_offline: "Mất mạng; khi có mạng hãy bấm gửi lại cùng lệnh", report_recovery_online: "Mạng đã khôi phục; hãy bấm gửi lại cùng lệnh", /* _draft */
       report_followup_record_unconfirmed: "MES cũ đã áp dụng nhưng chưa xác nhận được bản ghi báo công của App: {{message}}. Không gửi lại số lượng.", report_followup_failed: "Đã có kết quả từ MES cũ nhưng ghi nhận tiếp theo của App thất bại: {{message}}. Không gửi lại số lượng.", report_original_processing: "Báo công ban đầu vẫn đang xử lý; không tạo bản thứ hai.", report_original_unconfirmed: "Vẫn chưa xác nhận được trạng thái báo công ban đầu; không gửi lại. {{message}}", /* _draft */
       pause_order_unassigned: "Máy này chưa được phân công lệnh sản xuất nên không thể tạm dừng gia công.", pause_reason_prompt: "Nhập lý do tạm dừng, ví dụ: thay dao, chờ vật liệu, đo kiểm, tiếng máy bất thường", pause_marked: "Đã đánh dấu tạm dừng gia công", pause_queued: "Đã xếp chờ gửi: tạm dừng gia công; sẽ tự gửi khi có mạng", pause_written: "Đã ghi vào Supabase: tạm dừng gia công", pause_failed: "Tạm dừng thất bại: {{message}}", // _draft
       report_submit_order_unassigned: "Máy này chưa được phân công lệnh sản xuất; hãy nhờ quản lý xếp lệnh trước.", report_submit_total_required: "Hãy nhập tổng số hiển thị trên máy.", report_guard_not_loaded: "Kiểm tra báo công thông minh chưa tải; lần này chưa gửi báo công nào.", report_demo_sent: "Đã gửi bản mô phỏng {{label}}{{quantity}}", report_queued: "Đã xếp chờ gửi {{label}}{{quantity}}; sẽ tự gửi khi có mạng", report_written: "Đã ghi vào Supabase {{label}}{{quantity}}{{file}}", report_failed: "Báo thất bại: {{message}}", report_qr_unassigned: "Máy chưa phân công không có QR báo công; hãy phân công máy thực tế trong lệnh sản xuất.", report_result_quantity: ": hàng tốt {{good}} sản phẩm, hàng lỗi {{bad}} sản phẩm", report_result_attachment: ", {{count}} tệp đính kèm", report_result_attachment_pending: ", tệp đính kèm đang chờ bổ sung", // _draft
@@ -2444,6 +2463,25 @@
       fail_reason_group_unprocessed: "Lỗi chưa gia công (hỏng từ trước)", // _draft
       fail_reason_note_first: "Hãy ghi lý do", // _draft
       fail_reason_stop_note: "(Đã chọn lý do lỗi \"Khác\", hãy ghi lý do ở đây)", // _draft
+      defect_kind_processed: "Lỗi đã gia công (ĐÃ tính trong tổng số máy)", // _draft
+      defect_kind_unprocessed: "Lỗi chưa gia công (KHÔNG tính trong tổng số máy)", // _draft
+      defect_kind_reason: "Lý do", // _draft
+      defect_kind_reason_pick: "Chọn lý do", // _draft
+      defect_kind_other: "Khác (tự ghi)", // _draft
+      defect_kind_note: "Tự ghi lý do", // _draft
+      defect_kind_sum_good: "Hàng đạt {{good}} = Tổng máy {{total}} − đã báo {{done}}{{note}} − lỗi đã gia công {{processed}}", // _draft
+      defect_kind_sum_done_note: " (ngoài ra {{n}} lỗi chưa gia công không tính trong tổng)", // _draft
+      defect_kind_sum_bad: "Tổng lỗi {{bad}}: đã gia công {{processed}}, chưa gia công {{unprocessed}} (lỗi chưa gia công không trừ vào hàng đạt)", // _draft
+      defect_kind_reported: "Trong đó lỗi chưa gia công {{n}}", // _draft
+      defect_kind_total_label: "Tổng số hiện tại trên máy (phiếu này, gồm lỗi đã gia công)", // _draft
+      defect_kind_exceeds_added: "Số lỗi đã gia công nhiều hơn số tăng thêm lần này, hãy kiểm tra", // _draft
+      defect_kind_unknown: "Không đọc được số lỗi chưa gia công đã báo; khi có hàng lỗi thì tạm thời chưa gửi được, hãy báo bộ phận kế hoạch", // _draft
+      defect_kind_mismatch: "Số lỗi chưa gia công đã báo nhiều hơn tổng lỗi đã báo, dữ liệu không khớp; tạm thời chưa báo được, hãy báo bộ phận kế hoạch", // _draft
+      defect_kind_err_integer: "Số lỗi phải là số nguyên", // _draft
+      defect_kind_err_reason_processed: "Hãy chọn lý do lỗi đã gia công", // _draft
+      defect_kind_err_note_processed: "Hãy ghi lý do lỗi đã gia công", // _draft
+      defect_kind_err_reason_unprocessed: "Hãy chọn lý do lỗi chưa gia công", // _draft
+      defect_kind_err_note_unprocessed: "Hãy ghi lý do lỗi chưa gia công", // _draft
       report_fail_reason_label: "Lý do lỗi (bắt buộc khi có sản phẩm lỗi)", // _draft
       report_fail_reason_placeholder: "Chọn lý do lỗi", // _draft
       report_fail_reason_required: "Khi có số lượng lỗi, phải chọn lý do lỗi.", // _draft

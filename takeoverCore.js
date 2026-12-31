@@ -44,16 +44,24 @@
   function stopTotals(totals) {
     const goodDone = Math.max(0, Number(totals?.goodDone) || 0);
     const failDone = totals?.failDone == null ? null : Math.max(0, Number(totals.failDone) || 0);
-    return { goodDone, failDone, machineTotal: totals?.machineTotal === true };
+    if (totals?.kinds !== true) return { goodDone, failDone, machineTotal: totals?.machineTotal === true };
+    // L-194：不良分兩種；failUnprocessed＝已報不良裡未加工的（null＝雲端沒給）
+    const unprocessed = totals.failUnprocessed;
+    return { goodDone, failDone, machineTotal: totals.machineTotal === true, kinds: true,
+      failUnprocessed: Number.isInteger(unprocessed) && unprocessed >= 0 ? unprocessed : null };
   }
   function stopBaseline(totals) {
     const done = stopTotals(totals);
-    return done.goodDone + (done.failDone ?? 0);
+    return done.goodDone + (done.failDone ?? 0) - (done.failUnprocessed ?? 0);
   }
   function stopDeltas(form, totals) {
     const done = stopTotals(totals);
     if (done.machineTotal) {
       const fail = Number(form?.fail_qty);
+      if (done.kinds) {
+        const failUnprocessed = Number(form?.fail_unprocessed_qty || 0);
+        return { good: Number(form?.good_qty) - stopBaseline(done) - (fail - failUnprocessed), fail, failUnprocessed };
+      }
       return { good: Number(form?.good_qty) - stopBaseline(done) - fail, fail };
     }
     return { good: Number(form?.good_qty) - done.goodDone,
@@ -63,14 +71,18 @@
     const policy = normalizePolicies(policies).find((row) => row.code === text(form?.reason_code).toUpperCase());
     const integer = (value) => /^\d+$/.test(text(value)) && Number(value) >= 0;
     const errors = {};
+    const done = stopTotals(totals);
+    // 兩格不良都沒填＝0 件（打錯字時 splitDefects 給 -1，仍會擋）
+    if (done.kinds && text(form?.fail_qty) === "") form = { ...form, fail_qty: "0" };
     if (!integer(form?.good_qty)) errors.good_qty = "required_nonnegative_integer";
     if (!integer(form?.fail_qty)) errors.fail_qty = "required_nonnegative_integer";
-    const done = stopTotals(totals);
     if (done.machineTotal) {
       const fail = Number(form?.fail_qty);
       if (integer(form?.fail_qty) && fail > 0 && done.failDone == null) errors.fail_qty = "fail_done_unknown";
+      else if (done.kinds && done.failUnprocessed === null && ((done.failDone ?? 0) > 0 || fail > 0)) errors.fail_qty = "fail_kind_unknown";
+      else if (done.kinds && (done.failUnprocessed ?? 0) > (done.failDone ?? 0)) errors.fail_qty = "fail_kind_mismatch";
       else if (integer(form?.good_qty) && Number(form.good_qty) < stopBaseline(done)) errors.good_qty = "total_below_baseline";
-      else if (integer(form?.good_qty) && integer(form?.fail_qty) && Number(form.good_qty) - stopBaseline(done) - fail < 0) errors.fail_qty = "fail_exceeds_added";
+      else if (integer(form?.good_qty) && integer(form?.fail_qty) && stopDeltas(form, done).good < 0) errors.fail_qty = "fail_exceeds_added";
     } else {
       if (integer(form?.good_qty) && Number(form.good_qty) < done.goodDone) errors.good_qty = "total_less_than_done";
       if (done.failDone != null && integer(form?.fail_qty) && Number(form.fail_qty) < done.failDone) errors.fail_qty = "total_less_than_done";
@@ -80,14 +92,23 @@
     if (!policy) errors.reason_code = "required";
     if (form?.allow_takeover_touched !== true) errors.allow_takeover = "must_confirm";
     if (policy?.note_required && !text(form?.note)) errors.note = "required";
-    if (!errors.fail_reason_code && delta.fail > 0 && text(form?.fail_reason_code) === "其他" && !text(form?.note)) errors.note = "required";   // L-183：選「其他」要寫原因
+    if (done.kinds) { if (delta.fail > 0 && form?.fail_kinds_error) errors.fail_reason_code = "fail_kinds_incomplete"; }
+    else if (!errors.fail_reason_code && delta.fail > 0 && text(form?.fail_reason_code) === "其他" && !text(form?.note)) errors.note = "required";   // L-183：選「其他」要寫原因
+    // 雲端最多收 500 字；兩段「其他」說明會跟備註併成一句
+    if (!errors.note && stopNote(form, totals, delta).length > 500) errors.note = "note_too_long";
     return { ok: Object.keys(errors).length === 0, errors, policy };
+  }
+  function stopNote(form, totals, delta) {
+    return totals?.kinds === true && delta.fail > 0 ? [text(form?.fail_kinds_note), text(form?.note)].filter(Boolean).join("；") : text(form?.note);
   }
   function stopPayload(form, totals) {
     const delta = stopDeltas(form, totals);
     return { good_qty: delta.good, fail_qty: delta.fail, reason_code: text(form.reason_code).toUpperCase(),
       fail_reason_code: delta.fail > 0 ? text(form.fail_reason_code) || null : null,
-      allow_takeover: form.allow_takeover === true, note: text(form.note) };
+      allow_takeover: form.allow_takeover === true,
+      note: stopNote(form, totals, delta),
+      ...(totals?.kinds === true && delta.failUnprocessed > 0 ? { fail_unprocessed_qty: delta.failUnprocessed,
+        fail_unprocessed_reason_code: text(form.fail_unprocessed_reason_code) || null } : {}) };
   }
   function stopReportPayload({ commandUuid, machineCode, orderNo, indexSn, partNo, manufactureIiId, expectedSimulationId, form, totals } = {}) {
     const stop = stopPayload(form || {}, totals);
@@ -95,7 +116,8 @@
       p_index_sn: Number(indexSn), p_part_no: text(partNo) || null, p_manufacture_ii_id: text(manufactureIiId) || null,
       p_expected_simulation_id: text(expectedSimulationId) || null, p_good_qty: stop.good_qty, p_fail_qty: stop.fail_qty,
       p_fail_reason_code: stop.fail_reason_code, p_stop_reason_code: stop.reason_code,
-      p_allow_takeover: stop.allow_takeover, p_stop_note: stop.note || null };
+      p_allow_takeover: stop.allow_takeover, p_stop_note: stop.note || null,
+      ...("fail_unprocessed_qty" in stop ? { p_fail_unprocessed_qty: stop.fail_unprocessed_qty, p_fail_unprocessed_reason_code: stop.fail_unprocessed_reason_code } : {}) };
   }
   function takeoverPayload({ commandUuid, machineCode, stopNoteId } = {}) {
     return { p_command_uuid: commandUuid, p_machine_code: text(machineCode).toUpperCase(), p_stop_note_id: text(stopNoteId) };

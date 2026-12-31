@@ -44,6 +44,9 @@ const context = {
   machtileZeroFinishPreviewHtml: () => "",
   // 不良原因選單（defectReasons.browser.test.mjs 測真的內容）
   machtileFailReasonOptionsHtml: () => "",
+  // 不良分兩種（旗標預設關；defectKinds.browser.test.mjs 測真的內容）
+  machtileDefectKindsOn: () => false,
+  machtileRowTypedNote: (_code, row) => row.reportNote || "",
 };
 const render = vm.runInNewContext(`${panelSource}\n machtileRenderStationReportPanel`, context);
 const row = (result, note = "") => ({ operatorId: "u1", good: 1, bad: 0, reportNote: note, stationReport: { phase: "finished", result, preview: result, args: {} } });

@@ -74,17 +74,29 @@
     const failReported = finiteCounter(options?.failDone);
     const failRaw = options?.fail;
     const fail = failRaw === null || failRaw === undefined || failRaw === "" ? 0 : Number(failRaw);
-    const base = { total, current: total, reported, failReported, start, fail };
+    // L-194：options.kinds＝不良分兩種。已加工不良在機台總數內、未加工不良不在 → 未加工的不從總數扣（已報的、這次的都一樣）。
+    // 沒帶 kinds＝全部不良都從總數扣（跟以前完全一樣）。
+    const kinds = options?.kinds === true;
+    const unprocessedRaw = kinds ? options.failUnprocessed : 0;
+    const failUnprocessed = unprocessedRaw === null || unprocessedRaw === undefined || unprocessedRaw === "" ? 0 : Number(unprocessedRaw);
+    const unprocessedReported = kinds ? finiteCounter(options.failUnprocessedDone) : 0;
+    const base = { total, current: total, reported, failReported, start, fail, ...(kinds ? { failUnprocessed, unprocessedReported } : {}) };
     const blocked = (code, message, extra = {}) => ({ valid: false, code, message, ...base, baseline: extra.baseline ?? reported, delta: extra.delta ?? null, added: extra.added ?? null, good: null, backfill: 0, today: 0, reports: [] });
     if (total === null) return blocked("TOTAL_REQUIRED", "請填寫機台目前顯示總數（這張單）。");
     if (reported === null) return blocked("REPORTED_REQUIRED", "暫時無法核對已報數量，請稍後再按");
     if (!Number.isInteger(fail) || fail < 0) return blocked("FAIL_INVALID", "良品與這次不良數不可小於 0。");
     if (failReported === null && fail > 0) return blocked("FAIL_REPORTED_REQUIRED", "暫時無法核對已報不良數，請稍後再按");
-    const baseline = reported + (failReported ?? 0);
+    if (kinds) {
+      if (!Number.isInteger(failUnprocessed) || failUnprocessed < 0 || failUnprocessed > fail) return blocked("FAIL_INVALID", "良品與這次不良數不可小於 0。");
+      // 已報裡有幾件未加工讀不到：有不良就擋，不當 0 猜（完全沒有不良時答案一定是 0）
+      if (unprocessedReported === null && ((failReported ?? 0) > 0 || fail > 0)) return blocked("FAIL_KIND_UNKNOWN", "讀不到已報的未加工不良件數，有不良時先不能送出，請找生管");
+      if ((unprocessedReported ?? 0) > (failReported ?? 0)) return blocked("FAIL_KIND_MISMATCH", "已報的未加工不良比已報不良還多，資料對不上，先不能報工，請找生管");
+    }
+    const baseline = reported + (failReported ?? 0) - (unprocessedReported ?? 0);
     if (total < baseline) return blocked("TOTAL_BELOW_REPORTED", "機台數字比系統少，請確認是這張單的數字", { baseline, delta: total - baseline, added: total - baseline });
     const added = total - baseline;
-    const good = added - fail;
-    if (good < 0) return blocked("FAIL_EXCEEDS_ADDED", "不良數比這次多出來的件數還多，請確認", { baseline, added });
+    const good = added - (fail - failUnprocessed);
+    if (good < 0) return blocked("FAIL_EXCEEDS_ADDED", kinds ? "已加工不良比這次多出來的件數還多，請確認" : "不良數比這次多出來的件數還多，請確認", { baseline, added });
     const backfill = start === null ? 0 : Math.min(good, Math.max(0, Math.min(total, start) - baseline));
     const today = good - backfill;
     // reported_before = the counter baseline the backfill was measured from (goodDone + failDone).
@@ -145,5 +157,35 @@
     return after > total * ratio && after - total >= minExcess ? { total, after } : null;
   }
 
-  return { qtySanity, isCycleTimeOnlyReport, latestBaseline, calculate, finishTotal, totalSemantics, efficiencyPayload, backfillRemark, rateReasonableness };
+  // L-194：畫面上的兩格不良 → 送出用的合計、原因、說明。
+  // 合計＝已加工＋未加工；兩種都有時主原因放已加工的，只有未加工才放未加工的；「其他」寫的說明各加前綴併成一句。
+  // error：integer／reason_processed／note_processed／reason_unprocessed／note_unprocessed（沒問題＝空字串）
+  const FAIL_REASON_OTHER = "其他";
+  function splitDefects({ processed, unprocessed, reasonProcessed, reasonUnprocessed, noteProcessed, noteUnprocessed, note } = {}) {
+    const text = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
+    const typed = [text(processed), text(unprocessed)];
+    const general = String(note ?? "").trim();
+    if (typed.some((value) => value !== "" && !/^\d+$/.test(value))) {
+      return { bad: "-1", processed: 0, unprocessed: 0, failReasonCode: "", failUnprocessedReasonCode: "", kindsNote: "", reportNote: general, error: "integer" };
+    }
+    const [p, u] = typed.map((value) => Number(value || 0));
+    const reasonP = p > 0 ? text(reasonProcessed) : "";
+    const reasonU = u > 0 ? text(reasonUnprocessed) : "";
+    const noteP = reasonP === FAIL_REASON_OTHER ? text(noteProcessed) : "";
+    const noteU = reasonU === FAIL_REASON_OTHER ? text(noteUnprocessed) : "";
+    const kindsNote = [noteP && `已加工不良：${noteP}`, noteU && `未加工不良：${noteU}`].filter(Boolean).join("；");
+    const error = p > 0 && !reasonP ? "reason_processed" : reasonP === FAIL_REASON_OTHER && !noteP ? "note_processed"
+      : u > 0 && !reasonU ? "reason_unprocessed" : reasonU === FAIL_REASON_OTHER && !noteU ? "note_unprocessed" : "";
+    return { bad: typed.every((value) => value === "") ? "" : String(p + u), processed: p, unprocessed: u,
+      failReasonCode: p > 0 ? reasonP : reasonU, failUnprocessedReasonCode: reasonU, kindsNote,
+      reportNote: [kindsNote, general].filter(Boolean).join("；"), error };
+  }
+
+  // L-193：還剩幾件＝工單量－良品－全部不良，不小於 0。counted＝機台總數口徑的已做數（可能比良品＋不良新），取大的。
+  function countedDone({ good, fail, counted } = {}) {
+    const number = (value) => (Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0);
+    return Math.max(number(good) + number(fail), number(counted));
+  }
+
+  return { splitDefects, countedDone, qtySanity, isCycleTimeOnlyReport, latestBaseline, calculate, finishTotal, totalSemantics, efficiencyPayload, backfillRemark, rateReasonableness };
 });
