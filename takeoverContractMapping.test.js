@@ -109,5 +109,5 @@ test("rejected stop_report always shows feedback before reopening the legacy sto
 
 test("candidate remaining qty is fed the step's cumulative completion the APP already reads", () => {
   const app = fs.readFileSync(require.resolve("./app.js"), "utf8");
-  assert.match(app, /machtileTakeoverCore\.candidateView\(row, order\?\.total \|\| 0, [^\n]*, order\?\.done\);/);
+  assert.match(app, /machtileTakeoverCore\.candidateView\(row, order\?\.total \|\| 0, [^\n]*, machtileOrderCountedDone\(order\)\);/);
 });

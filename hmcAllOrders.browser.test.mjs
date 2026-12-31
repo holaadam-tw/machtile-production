@@ -602,7 +602,7 @@ const MUTATIONS = [
   ["接單後重試又接一次", "n 接單", swap('      if (sheet.hmcClaim?.claimed) {\n', '      if (sheet.hmcClaim?.claimed) { Object.assign(sheet.hmcClaim, { claimed: false, ready: false });\n')],
   ["接單結果不明不先查", "n3", swap('if (claim.uncertain && !claim.claimed) {', 'if (false) {')],
   ["補報：對到卡片上的別張", "q2", swap('machtileHmcAllOrderCandidates(item.machineCode).find((row) => String(row.processId) === String(item.snap.processId))', 'Object.assign(machtileHmcAllOrderCandidates(item.machineCode)[0], { processId: item.snap.processId })')],
-  ["補報：忽略已經報過的數（重複計數）", "q 開工", swap('    const reportedBaseline = machtileStartBackfillBaseline(totals);\n    if (reportedBaseline >=', '    const reportedBaseline = 0;\n    if (reportedBaseline >=')],
+  ["補報：忽略已經報過的數（重複計數）", "q 開工", swap('    const reportedBaseline = machtileStartBackfillBaseline(totals, item.machineCode);\n    if (reportedBaseline >=', '    const reportedBaseline = 0;\n    if (reportedBaseline >=')],
 ];
 
 await launch();

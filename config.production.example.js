@@ -29,6 +29,8 @@ window.MACHTILE_CONFIG = {
   enablePickStartFlow: false,
   startBackfillEnabled: false,
   reportTotalSemanticsEnabled: false,
+  // L-194 不良分「已加工／未加工」兩格：要等雲端 fail_unprocessed 那包上線後才能開；關＝畫面與送出內容照舊。
+  reportDefectKindsEnabled: false,
   reportCounterMetaRpcEnabled: false,
   outsourceReceiptDialogEnabled: false,
   enableMissingDoc4DeferAck: false,
