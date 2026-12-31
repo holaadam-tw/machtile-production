@@ -8,7 +8,7 @@ const shape = (select) => select.evaluate((s) => [...s.children].map((c) => (c.t
 const browser = await launch();
 let pass = 0; const failed = [];
 async function t(name, reasons, options, fn) {
-  problems.length = 0; const be = makeBackend({ at: "2026-12-17T16:50:00+08:00" }); be.reasons = reasons; const s = await open(be, options);
+  problems.length = 0; const be = makeBackend({ at: "2026-12-17T16:50:00+08:00" }); be.reasons = reasons; const s = await open(be, { ...options, cfg: { reportDefectKindsEnabled: false } });   // 這支驗舊的一格；兩格的同一組題在 defectKinds.browser.test.mjs
   try { await openReportPage(s.page); await fn(s.page, be, rowOf(s.page, W(101))); assert.deepEqual(problems, []); pass += 1; console.log(`PASS ${name}`); }
   catch (error) { failed.push(name); console.log(`FAIL ${name}\n  ${error.stack}`); } finally { await s.close(); }
 }

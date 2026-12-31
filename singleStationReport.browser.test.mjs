@@ -1097,6 +1097,11 @@ const sheetShot = async (op, name) => {
 };
 
 // APP batch 2：停打 800ms 背景預覽；只保留最新 fingerprint，按送出只再送 final；旗標關維持舊流程。
+// 電腦忙時 1.1 秒不一定夠：先等到出現第一筆，再照原本的時間等，確認沒有第二筆。
+const waitFirstPreview = async (op, from) => {
+  for (let i = 0; i < 80 && !calls.commands.slice(from).some(c => c.p_preview); i++) await op.waitForTimeout(100);
+  await op.waitForTimeout(1100);
+};
 const bg = await openOperatorPage();
 await bg.evaluate(() => { config.reportBackgroundPreviewEnabled = true; });
 const bgBusyAt = calls.commands.length;
@@ -1107,13 +1112,13 @@ assert.equal(calls.commands.length, bgBusyAt, "background preview waits while th
 await bg.evaluate(() => { delete machtileStationCmd.pending.A04; });
 const bgBefore = calls.commands.length;
 await bg.locator("#completedQty").fill("959");
-await bg.waitForTimeout(1100);
+await waitFirstPreview(bg, bgBefore);
 assert.equal(calls.commands.slice(bgBefore).filter(c => c.p_preview).length, 1, "background typing debounce sends exactly one preview");
 await bg.locator("#completedQty").fill("959");
 await bg.waitForTimeout(100);
 await bg.locator("#completedQty").fill("960");
 const bgChangedAt = calls.commands.length;
-  await bg.waitForTimeout(1100);
+  await waitFirstPreview(bg, bgChangedAt);
   assert.equal(calls.commands.slice(bgChangedAt).filter(c => c.p_preview).length, 1, "changed value discards/queues stale work and previews only the latest value");
   const bgCappedAt = calls.commands.length;
   await bg.locator("#completedQty").fill("961");
