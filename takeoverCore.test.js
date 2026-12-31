@@ -59,7 +59,7 @@ test("stop rejection tells operators old MES stopped but quantities were not sen
 test("MACHINE_FAULT and OTHER require notes and labels match the cloud contract", () => {
   assert.equal(core.DEFAULT_POLICIES.find((row) => row.code === "MACHINE_FAULT").note_required, true);
   assert.equal(core.DEFAULT_POLICIES.find((row) => row.code === "OTHER").note_required, true);
-  assert.deepEqual(core.DEFAULT_POLICIES.map((row) => row.label_zh), ["機台故障／維修", "換做急單", "刀具／治具問題", "缺料／等料", "品質問題／等檢驗", "其他"]);
+  assert.deepEqual(core.DEFAULT_POLICIES.filter((row) => row.code !== "MACHINE_CHANGE").map((row) => row.label_zh), ["機台故障／維修", "換做急單", "刀具／治具問題", "缺料／等料", "品質問題／等檢驗", "其他"]);
 });
 
 test("start tabs and all takeover surfaces are absent when flag or machine is off", () => {
@@ -67,6 +67,18 @@ test("start tabs and all takeover surfaces are absent when flag or machine is of
   assert.equal(core.enabledForMachine(false, ["A04"], "A04"), false);
   assert.equal(core.enabledForMachine(true, [], "A04"), false);
   assert.equal(core.enabledForMachine(true, ["A04"], "A04"), true);
+});
+
+test("fallback policies include MACHINE_CHANGE without changing the legacy six", () => {
+  assert.equal(core.DEFAULT_POLICIES.length, 7);
+  assert.equal(new Set(core.DEFAULT_POLICIES.map((row) => row.sort)).size, 7);
+  const machineChange = core.DEFAULT_POLICIES.find((row) => row.code === "MACHINE_CHANGE");
+  assert.deepEqual(machineChange, { code: "MACHINE_CHANGE", label_zh: "換機台", label_vi: "Chuyển máy khác", default_allow: true, note_required: false, sort: 25 });
+  assert.deepEqual(core.DEFAULT_POLICIES.filter((row) => row.code !== "MACHINE_CHANGE").map((row) => row.code), ["MACHINE_FAULT", "RUSH_ORDER", "TOOLING", "MATERIAL_WAIT", "QUALITY_HOLD", "OTHER"]);
+  const form = core.initialStopForm(machineChange);
+  form.good_qty = "1"; form.fail_qty = "0"; form.allow_takeover_touched = true;
+  assert.equal(core.validateStop(form).ok, true);
+  assert.equal(form.allow_takeover, true);
 });
 
 test("cloud payloads use dedicated RPC parameter names", () => {
