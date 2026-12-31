@@ -266,15 +266,14 @@
     // The cloud RPC migration is deployed separately. Keep preview and flag-off payloads
     // byte-for-byte compatible; a final request gets the pair only when both displayed
     // reported totals are known non-negative integers.
-    if (preview !== true && x.sendReportedBaseline === true) {
-      const good = x.expectedReportedGood;
-      const fail = x.expectedReportedFail;
-      if (Number.isInteger(good) && good >= 0 && Number.isInteger(fail) && fail >= 0) {
-        args.p_expected_reported_good = good;
-        args.p_expected_reported_fail = fail;
-      }
-    }
-    return args;
+    return preview === true ? args : withReportedBaseline(args, x);
+  }
+
+  function withReportedBaseline(args, baseline) {
+    const good = baseline?.expectedReportedGood;
+    const fail = baseline?.expectedReportedFail;
+    if (baseline?.sendReportedBaseline !== true || !Number.isInteger(good) || good < 0 || !Number.isInteger(fail) || fail < 0) return args;
+    return { ...args, p_expected_reported_good: good, p_expected_reported_fail: fail };
   }
 
   function findOutsourceReceiptSnapshot(value, depth = 0) {
@@ -644,7 +643,8 @@
     }
     const snapshot = buildClientGuardSnapshot(previewCommand, options);
     const retry = retryWithAck({ ...previousArgs, p_report_note: reportNote || null, p_client_guard_snapshot: snapshot }, ack, nextCommandUuid, reportNote, options);
-    return retry;
+    // The preview args never carry the pair. Without it the factory skips its "reported total changed" block (L-195 S2).
+    return withReportedBaseline(retry, options.reportedBaseline);
   }
 
   // Operator view (owner 2026-10-31 單台報工簡化): one plain-language sentence per guard/reject

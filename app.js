@@ -34689,13 +34689,14 @@ async function machtileStationReportRetryPreviewAckRun(code, options = {}) {
   const order = machtileStationReportAckOrder(code, options);   // L-195：先記住是哪張單；等原因、等結果時畫面可能已換到別張
   if (machtileStationReportDropOtherOrder(code, flow, order)) return;
   machtileClaimReportSheet(flow, Boolean(flow.batchOrder));
+  const reportedBaseline = machtileReportedBaselineFields(order, flow);   // 等原因時畫面可能換單，先記住
   let reportNote = machtileStationReportRetryNote(flow.args, row.reportNote, core);
   if (result.guardCode === core.OVER_PREVIOUS_ACK) {
     reportNote = await machtileAskOverPreviousReason(machtileOverPreviousExcess(flow));
     if (!reportNote) return;
   }
   let args;
-  try { args = core.retryPreviewWithAck(flow.args, flow.preview, result.guardCode, crypto.randomUUID(), reportNote, machtileStationReportOptions()); }
+  try { args = core.retryPreviewWithAck(flow.args, flow.preview, result.guardCode, crypto.randomUUID(), reportNote, { ...machtileStationReportOptions(), reportedBaseline }); }
   catch (error) { flow.error = error.message; machtileRenderStationReportSurfaces(); return; }
   await machtileStationReportSendFinal(code, args, { order });
 }

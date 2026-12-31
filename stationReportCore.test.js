@@ -354,6 +354,13 @@ check("preview soft guard requires explicit ack and creates a new report UUID wi
   assert.equal(retry.p_client_guard_snapshot.preview_command_uuid, UUID_PREVIEW);
   assert.equal(retry.p_client_guard_snapshot.available, 208);
   assert.throws(() => core.retryPreviewWithAck(previewArgs, previewCommand, card.guardCode, UUID_PREVIEW), { code: "COMMAND_UUID_REQUIRED" });
+  assert.equal("p_expected_reported_good" in retry, false);
+  // L-195 S2: the confirmed resend carries the total the operator saw; an unknown or bad pair adds nothing.
+  const pair = (good, fail, on = true) => core.retryPreviewWithAck(previewArgs, previewCommand, card.guardCode, UUID_RETRY, null,
+    { reportedBaseline: { sendReportedBaseline: on, expectedReportedGood: good, expectedReportedFail: fail } });
+  assert.deepEqual([pair(56, 1).p_expected_reported_good, pair(56, 1).p_expected_reported_fail], [56, 1]);
+  assert.deepEqual([pair(0, 0).p_expected_reported_good, pair(0, 0).p_expected_reported_fail], [0, 0]);
+  for (const bad of [pair(56, null), pair(-1, 0), pair(56, 1, false)]) assert.deepEqual(bad, retry);
 });
 
 check("old-order preview requires a note on retry and keeps the new note", () => {

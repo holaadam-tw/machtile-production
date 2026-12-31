@@ -207,4 +207,12 @@ await scenario("N14 批次頁乙單提醒後同一列改選甲單再按確認", 
   const h = p.locator(`${root2} [data-station-report-preview-ack="A02"]`); if (await h.count()) await holdB(p); await wait(2500); t.db.log.push(await st(p));
   assert.equal(t.db.finals.length, 0); assert.equal(t.db.records.size, 0);
 });
+await scenario("S2 換人登入、雲端還沒同步、同數量再報一次、提醒都按確認", { soft: true }, async t => {
+  const p = await t.load(); const u = id(700); t.db.cmds.set(u, { command_uuid: u, command_type: "report", status: "applied", good_qty: 51, fail_qty: 1, order: "A" });
+  Object.assign(t.db.mes.A, { g: 61, f: 1, u: [u] });   // 前一個人已報 51/1；雲端還停在 10/0
+  await t.open(p); await t.fill(p, 62, 1); await t.big(p); await t.hold(p); await wait(3000);
+  for (let i = 0; i < 3; i++) { const a = p.locator('#singleStationReportPanel [data-station-report-ack="A02"]'); if (!await a.isVisible().catch(() => false)) break; t.db.log.push("再次確認 " + (i + 1)); await a.click(); await wait(3000); }
+  t.db.log.push(await st(p)); assert.ok(t.db.finals.length >= 1, "有送到工廠"); assert.deepEqual([t.db.mes.A.g, t.db.mes.A.f], [61, 1], "不可以重複算"); assert.equal(t.db.records.size, 0);
+  assert.equal([...t.db.cmds.values()].at(-1).reject_code, "REPORTED_BASELINE_CHANGED");
+});
 await browser.close(); server.close(); console.log(`${pass} ok, ${bad.length} FAIL: ${bad.join("；")}`); process.exit(bad.length ? 1 : 0);
