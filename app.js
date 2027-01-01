@@ -9261,7 +9261,14 @@ async function machtileRefreshFinishGap(order, ready) {
     rows = await supabaseFetch(`legacy_station_progress?select=machine_code,process_order,legacy_output,legacy_fail&work_order_no=eq.${encodeURIComponent(workOrderNo)}&process_order=eq.${processOrder}`);
   } catch { return; }
   if (!Array.isArray(rows) || reportTotalState !== ready || ready.processId !== String(selectedOrder?.processId || "")) return;
-  ready.otherReported = machtileOtherMachinesDone(rows, machine);
+  // 任一別台的良品或不良不完整，就跟讀取失敗一樣，不扣部分件數。
+  const otherRows = rows.filter(row =>
+    (row?.work_order_no === undefined || row.work_order_no === workOrderNo) &&
+    (row?.process_order === undefined || Number(row.process_order) === processOrder) &&
+    String(row?.machine_code || "").trim().toUpperCase() !== machine);
+  const validQty = qty => Number.isInteger(qty) && qty >= 0;
+  if (!otherRows.every(row => validQty(row?.legacy_output) && validQty(row?.legacy_fail))) return;
+  ready.otherReported = machtileOtherMachinesDone(otherRows, machine);
   if (activeReportType === "finish") machtileRenderShortCompletion(selectedOrder);
 }
 

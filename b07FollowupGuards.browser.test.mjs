@@ -10,7 +10,7 @@ import path from "node:path";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 // L-202：直接從指定版本讀入記憶體，紅測與逐欄比較都不切換工作樹。
-const baseApp = execFileSync("git", ["show", "40a17624081a0d822544f60f273cca46f6d23264:app.js"], { cwd: root, maxBuffer: 8 * 1024 * 1024 });
+const baseApp = execFileSync("git", ["show", "5e9ddb7e1031fee580466e3ddf5ea94f370e935b:app.js"], { cwd: root, maxBuffer: 8 * 1024 * 1024 });
 let serveBase = process.env.L202_BASE === "1";
 const moduleSpec = process.env.MACHTILE_PLAYWRIGHT_MODULE ? pathToFileURL(process.env.MACHTILE_PLAYWRIGHT_MODULE).href : "playwright";
 const imported = await import(moduleSpec);
@@ -173,16 +173,16 @@ const gap = async (page, total) => { await page.evaluate(() => setReportType("fi
   await sem.close();
 }
 
-// ④ L-202：先一次收齊 BASE 的五個錯誤，避免第一個斷言遮住其餘四個。
+// ④ L-202：先一次收齊換機台的差額錯誤，避免第一個斷言遮住其餘四個。
 const station = (machine_code, legacy_output, legacy_fail = 0) => ({ machine_code, process_order: 1, legacy_output, legacy_fail });
-const other108 = [own(108)];
+const other108 = [station("B07", 108)];
 const gapText = page => page.locator("#shortCompletionSection").innerText();
 const wrongGaps = [];
 for (const [name, code, stationRows, total, expected] of [
   ["L01", "B04", other108, 0, "差 111 件"],
   ["L02", "B04", other108, 50, "差 61 件"],
   ["L03", "B04", [station("B07", 100, 8)], 50, "差 61 件"],
-  ["L04", "B04", [own(60), station("B03", 48)], 50, "差 61 件"],
+  ["L04", "B04", [station("B07", 60), station("B03", 48)], 50, "差 61 件"],
   ["L13", "A01", [station("A02", 108)], 50, "差 61 件"],
 ]) {
   const page = await open(code, { legacy_output: 0 }, { stationRows });
@@ -207,16 +207,38 @@ assert.deepEqual(wrongGaps, [], "L-202 換機台完工差額");
 for (const [name, reported, stationRows, total, expected, delta] of [
   ["L05a", 0, other108, 111, null, 111],
   ["L05b", 0, other108, 112, null, 112],
-  ["L06", 30, [station("B04", 30), own(108)], 50, "差 61 件", 20],
-  ["L07", 30, [station("B04", 30), own(40)], 50, "差 129 件", 20],
+  ["L06", 30, [station("B04", 30), ...other108], 50, "差 61 件", 20],
+  ["L07", 30, [station("B04", 30), station("B07", 40)], 50, "差 129 件", 20],
   ["L11a", 0, [], 50, "差 169 件", 50],
   ["L11b", 0, [station("B07", 0, 0)], 50, "差 169 件", 50],
   ["L12", 30, [station("B04", 30)], 50, "差 169 件", 20],
 ]) {
   const page = await open("B04", { legacy_output: reported }, { stationRows });
-  const text = await gap(page, total);
-  assert.equal(text.match(/差 -?\d+ 件/)?.[0] ?? null, expected, name);
+  if (expected === null) {
+    // 短交區不單列別台件數，先在同一張表單驗證扣掉 108 件後只差 1 件。
+    assert.match(await gap(page, 110), /差 1 件/, name);
+    await page.locator("#completedQty").fill(String(total));
+    assert.deepEqual(await page.evaluate(() => [
+      reportTotalState.reported, machtileFinishGoodTotal().counted, reportTotalState.otherReported,
+    ]), [0, total, 108], name);
+    assert.ok(await page.locator("#completedQty").isVisible(), name);
+    assert.equal(await page.locator("#completedQty").inputValue(), String(total), name);
+    const preview = page.locator("#reportCounterPreview");
+    assert.ok(await preview.isVisible(), name);
+    assert.ok((await preview.innerText()).includes(`這次良品 ${delta} 件、不良 0 件`), name);
+    const reason = page.locator('#shortCompletionSection input[name="shortCompletionReason"][value="MATERIAL_SHORT"]');
+    assert.ok(await reason.isVisible(), name + " 材料短少可見");
+    assert.match(await gapText(page), /材料短少/, name);
+    assert.ok(await reason.isEnabled(), name);
+    await reason.check();
+    assert.ok(await reason.isChecked(), name);
+    assert.equal(await page.locator("#shortCompletionSection [data-short-completion-gap]").textContent(), "", name);
+  } else {
+    await gap(page, total);
+  }
   assert.equal(await page.locator("#shortCompletionSection").isVisible(), true, name + " 本台仍需選短交原因");
+  const text = (await gapText(page)).replace(/\s+/g, " ");
+  assert.equal(text.match(/差 -?\d+ 件/)?.[0] ?? null, expected, name);
   assert.equal((await calc(page)).good, delta, name);
   await page.close();
 }
@@ -298,7 +320,7 @@ const releaseRead = page => page.evaluate(async () => {
   assert.equal(await page.locator("#shortCompletionNote").inputValue(), "保留原因");
 
   await holdRead(page);
-  legacyStationRows = [own(40)];
+  legacyStationRows = [station("B07", 40)];
   await refresh(page);
   await page.waitForFunction(() => reportTotalState.otherReported === 40);
   await releaseRead(page);
@@ -351,13 +373,49 @@ async function previewFinish(page) {
   await page.close();
 }
 
+// 記下別台差額查詢的結束時間、實際收到的列，以及它要寫入的狀態物件；delayMs 讓回覆晚到。
+const watchGap = (page, delayMs) => page.evaluate(wait => {
+  const watch = window.gapWatch = { runs: 0, rows: null, ready: null, done: null };
+  const originalFetch = supabaseFetch;
+  supabaseFetch = async (path, ...args) => {
+    const rows = await originalFetch(path, ...args);
+    if (!path.startsWith("legacy_station_progress?select=machine_code,process_order,legacy_output,legacy_fail&")) return rows;
+    watch.rows = structuredClone(rows);
+    await new Promise(resolve => setTimeout(resolve, wait));
+    return rows;
+  };
+  const originalRefresh = machtileRefreshFinishGap;
+  machtileRefreshFinishGap = (order, ready) => {
+    watch.runs += 1;
+    watch.ready = ready;
+    return watch.done = originalRefresh(order, ready);
+  };
+}, delayMs);
+
 async function submit50(name, options, expectedGap, hold = false) {
   const page = await open("B04", { legacy_output: 0 }, options);
-  await page.waitForLoadState("networkidle");
+  // 開頁時背景那次刷新在電腦忙的時候會晚到；等查詢次數 1 秒沒再增加，才開始數這一題的。
+  for (let seen = -1; seen !== calls.reads.length;) { seen = calls.reads.length; await page.waitForTimeout(1000); }
   const before = calls.reads.length;
-  assert.match(await gap(page, 50), expectedGap, name);
-  assert.equal(calls.reads.length - before, name === "BASE" ? 0 : 1, name + " 每次重讀只查一次");
+  if (options.unreadable) await watchGap(page, options.delayMs || 0);
+  let text = await gap(page, 50);
+  assert.equal(calls.reads.length - before, 1, name + " 每次重讀只查一次");
   if (hold) await holdRead(page);
+  if (options.unreadable) {
+    // 等別台那筆回覆真的處理完再看畫面，否則「還沒回來」也會被當成「有擋下缺值」。
+    const seen = await page.evaluate(async () => {
+      await window.gapWatch.done;
+      return { runs: window.gapWatch.runs, rows: window.gapWatch.rows, same: window.gapWatch.ready === reportTotalState };
+    });
+    assert.deepEqual(seen, { runs: 1, rows: options.stationRows, same: true }, name + " 別台回覆已處理完，且仍是同一份狀態");
+    text = await gapText(page);
+    // 收齊所有缺值案例，差額錯誤也要繼續驗證可以送出。
+    const actual = text.match(/差 -?\d+ 件/)?.[0];
+    const written = await page.evaluate(() => "otherReported" in reportTotalState);
+    if (actual !== expectedGap || written) invalidResults.push({ name, actual, expectedGap, written });
+  } else {
+    assert.match(text, expectedGap, name);
+  }
   if (name.startsWith("L14")) {
     assert.equal(await page.evaluate(() => "otherReported" in reportTotalState), false, name);
   }
@@ -376,6 +434,18 @@ async function submit50(name, options, expectedGap, hold = false) {
   const { commands, reports, closes } = structuredClone(calls);
   // 保留編號間的參照關係，日期與假預覽時間也照比。
   const [preview, final] = commands;
+  const ids = {
+    preview: preview.p_command_uuid,
+    previewRef: final.p_client_guard_snapshot?.preview_command_uuid,
+    final: final.p_command_uuid,
+    report: reports[0].report_uuid,
+    reportRef: reports[0].report_payload?.station_command_uuid,
+    close: closes[0].p_command_uuid,
+  };
+  for (const [field, uuid] of Object.entries(ids)) {
+    assert.match(uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i, name + " " + field);
+  }
+  assert.equal(new Set([ids.preview, ids.final, ids.close]).size, 3, name + " 三次指令各有編號");
   assert.equal(final.p_client_guard_snapshot.preview_command_uuid, preview.p_command_uuid);
   assert.equal(reports[0].report_uuid, final.p_command_uuid);
   assert.equal(reports[0].report_payload.station_command_uuid, final.p_command_uuid);
@@ -384,14 +454,48 @@ async function submit50(name, options, expectedGap, hold = false) {
   closes[0].p_command_uuid = "close";
   return { commands, reports, closes };
 }
+const testBase = serveBase;
 serveBase = true;
-const reference = await submit50("BASE", { stationRows: other108 }, /差 169 件/);
-serveBase = false;
+const reference = await submit50("BASE", { stationRows: other108 }, /差 61 件/);
+serveBase = testBase;
 assert.deepEqual(await submit50("L20", { stationRows: other108 }, /差 61 件/), reference);
 assert.deepEqual(await submit50("L09", { stationRows: [] }, /差 169 件/), reference);
 assert.deepEqual(await submit50("L14a", { stationFails: true }, /差 169 件/), reference);
 assert.deepEqual(await submit50("L14b", { stationRows: { error: "bad shape" } }, /差 169 件/), reference);
 assert.deepEqual(await submit50("L15", { stationRows: other108 }, /差 61 件/, true), reference);
+
+// ⑧ L-202 r2：別台有任一個數字不可信，就跟讀取失敗一樣，只顯示本台差額。
+const invalidResults = [];
+for (const [name, stationRows] of [
+  ["R01 不良 null", [station("B07", 100, null)]],
+  ["R02 不良缺欄", [own(100)]],
+  ["R03 不良 abc", [station("B07", 100, "abc")]],
+  ["R04 不良負數", [station("B07", 100, -1)]],
+  ["R05 良品缺欄", [{ machine_code: "B07", process_order: 1, legacy_fail: 8 }]],
+  ["R06 第二台不良 null", [station("B03", 60), station("B07", 48, null)]],
+  ["R07 良品 null", [station("B07", null, 8)]],
+  ["R08 良品小數", [station("B07", 100.5, 8)]],
+  ["R09 不良小數", [station("B07", 100, 0.5)]],
+]) {
+  for (const delayMs of [0, 450]) {
+    const label = `${name}，回覆晚 ${delayMs} 毫秒`;
+    assert.deepEqual(await submit50(label, { stationRows, unreadable: true, delayMs }, "差 169 件"), reference, label);
+  }
+}
+assert.deepEqual(invalidResults, [], "別台缺值時不寫入 otherReported，仍可送出");
+
+for (const [name, stationRows, expectedGap, expectedOther] of [
+  ["R10 明確零", [station("B07", 100, 0)], "差 69 件", 100],
+  ["R11 良品加不良", [station("B07", 100, 8)], "差 61 件", 108],
+  ["R12 本台缺值", [station("B04", 0, null), station("B07", 100, 8)], "差 61 件", 108],
+  ["R13 別道次缺值", [{ ...station("B03", 60, null), process_order: 2 }, station("B07", 100, 8)], "差 61 件", 108],
+  ["R14 別張單缺值", [{ ...station("B03", 60, null), work_order_no: "OTHER" }, station("B07", 100, 8)], "差 61 件", 108],
+]) {
+  const page = await open("B04", { legacy_output: 0 }, { stationRows });
+  assert.equal((await gap(page, 50)).match(/差 -?\d+ 件/)?.[0], expectedGap, name);
+  assert.equal(await page.evaluate(() => reportTotalState.otherReported), expectedOther, name);
+  await page.close();
+}
 
 await browser.close();
 server.close();
