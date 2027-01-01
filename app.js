@@ -9248,6 +9248,23 @@ function reportCounterTotalSemantics() {
   );
 }
 
+// L-202：只補完工差額，不參與本台基準、短交判斷或送出。B07 沿用原有的守門查詢。
+const machtileFinishGapMachines = new Set(["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06"]);
+async function machtileRefreshFinishGap(order, ready) {
+  const machine = String(order?.machine || "").trim().toUpperCase();
+  if (!machtileFinishGapMachines.has(machine)) return;
+  const workOrderNo = String(order?.id || "").trim();
+  const processOrder = Number(order?.stationStep);
+  if (!workOrderNo || !Number.isInteger(processOrder) || processOrder < 1) return;
+  let rows;
+  try {
+    rows = await supabaseFetch(`legacy_station_progress?select=machine_code,process_order,legacy_output,legacy_fail&work_order_no=eq.${encodeURIComponent(workOrderNo)}&process_order=eq.${processOrder}`);
+  } catch { return; }
+  if (!Array.isArray(rows) || reportTotalState !== ready || ready.processId !== String(selectedOrder?.processId || "")) return;
+  ready.otherReported = machtileOtherMachinesDone(rows, machine);
+  if (activeReportType === "finish") machtileRenderShortCompletion(selectedOrder);
+}
+
 async function machtileRefreshReportTotalState(order = selectedOrder, options = {}) {
   const processId = String(order?.processId || "");
   reportTotalState = { status: "loading", reported: null, failReported: null, start: null, processId };
@@ -9273,6 +9290,7 @@ async function machtileRefreshReportTotalState(order = selectedOrder, options = 
       completedInput.value = String(machtileReportedCounterBaseline(totals, order?.machine));
       machtileRenderShortCompletion(order);
     }
+    void machtileRefreshFinishGap(order, reportTotalState);
     updateReportCounterPreview();
     machtileRenderFinishReportedState();
     return reportTotalState;
@@ -9620,6 +9638,11 @@ function setReportDefaults(order) {
   if (manualBaseline) manualBaseline.value = "";
   reportCounterBaselineState = { status: "idle", baseline: null, processId: order?.processId || "" };
   reportTotalState = { status: "idle", reported: null, failReported: null, start: null, processId: order?.processId || "" };
+  // 換單後基準尚未讀回，預覽會提前返回，先清掉舊單的差額文字。
+  if (activeReportType === "finish" && machtileFinishGapMachines.has(String(order?.machine || "").trim().toUpperCase())) {
+    const gap = document.querySelector("[data-short-completion-gap]");
+    if (gap) gap.textContent = "";
+  }
   updateReportCounterPreview();
 }
 
@@ -34062,7 +34085,9 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
         machtileBatchState.freshFailReportedByProcess.set(String(order.processId), failReported);
         machtileBatchState.freshFailUnprocessedByProcess.set(String(order.processId), totals.failUnprocessed);
         if (singleOrder) {
+          const sameProcess = reportTotalState.processId === String(order.processId);
           reportTotalState = { ...reportTotalState, status: "ready", reported, failReported, ...("failUnprocessed" in totals ? { failUnprocessed: totals.failUnprocessed } : {}), processId: String(order.processId) };
+          if (!sameProcess && machtileFinishGapMachines.has(String(code).trim().toUpperCase())) delete reportTotalState.otherReported;
         } else {
           // 只有批次列需要重算 row.good；單站表單的良品來自 #completedQty，重算會把它清成空值
           machtileBatchRowModel(code, new Date().toISOString());
