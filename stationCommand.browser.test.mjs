@@ -2284,6 +2284,24 @@ console.log("\n== 390px：補報預覽被擋（例如上一道委外未收貨）
   await context.close();
 }
 
+console.log("\n== 390px：L-202 補報遇到已報不良沒有數字：還沒送過＝取消、送過＝留著 ==");
+for (const good of [0, 68]) {
+  const commandUuid = "dddddddd-dddd-4ddd-8ddd-dddddddddddd", key = "machtile.stationCmdStartBackfill.v1";
+  const queued = { [commandUuid]: { machineCode: "A04", ...(good ? { good } : {}), snap: { qty: 208, processId: id(304), workOrderId: id(104), orderNo: "XX01202502050012", tenantId: T, processStatus: "running" } } };
+  const be = makeBackend({ dailyStartDone: true });
+  be.procExtra["XX01202502050012"] = { qty_completed: 140 };
+  be.progressRows = [{ process_id: id(304), legacy_output: 140, legacy_fail: null, pending_output: 0, pending_fail: 0, pending_count: 0 }];
+  const { context, page } = await newPage(browser, "phone", { backend: be, configExtra: 'stationCommandMachines: ["A04"], startBackfillEnabled: true, enableStationReport: true, stationReportMachines: ["A04"],', preload: { [key]: JSON.stringify(queued) } });
+  const left = () => page.evaluate((k) => Object.keys(JSON.parse(localStorage.getItem(k) || "{}")).length, key);
+  if (!good) await page.waitForFunction(([k, uuid]) => JSON.parse(localStorage.getItem(k) || "{}")[uuid] == null, [key, commandUuid], { timeout: 15000 });
+  else await page.waitForTimeout(8000);
+  ok(await left() === (good ? 1 : 0), good ? "送過、回應不明：不丟，留著重試" : "還沒送過：取消自動補報，報工不再被擋");
+  ok(be.stationReportSubmits.length === 0, "已報不良不明：0 送出");
+  if (good) { be.progressRows[0].legacy_fail = 0; await page.waitForFunction(([k, uuid]) => JSON.parse(localStorage.getItem(k) || "{}")[uuid] == null, [key, commandUuid], { timeout: 20000 });
+    ok(be.reportUpserts.filter((x) => x.p_payload?.report_payload?.start_backfill).length === 1, "數字回來後補送恰好一次"); }
+  await context.close();
+}
+
 console.log("\n== 390px：補報第一次算出的 good 固定，重試不因最新已報較小而改量 ==");
 {
   const commandUuid = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

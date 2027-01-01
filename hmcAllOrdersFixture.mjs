@@ -67,6 +67,7 @@ export function makeBackend({ at = "2026-12-17T08:10:00+08:00", role = "operator
   be.factoryRelease = () => { const job = be.factoryQueue[0]; if (job) job.dueAt = 0; };
   const live = () => orders.filter((o) => !o.off);
   const find = (b) => live().find((o) => o.wo === b.p_expected_order_no && o.sn === Number(b.p_expected_index_sn) && o.machine === b.p_machine_code);
+  be.machineId = (code) => id(200 + ALL.indexOf(code));
   const machine = (code) => ({ id: id(200 + ALL.indexOf(code)), machine_code: code, machine_name: code, machine_type: /^B0[12]$/.test(code) ? "HMC 臥式加工中心" : /^A/.test(code) ? "車床" : "銑床", department_name: /^A/.test(code) ? "車床課" : "銑床課",
     status: live().some((o) => o.machine === code && o.status === "running") ? "running" : "idle", display_order: ALL.indexOf(code) + 1 });
   const proc = (o) => ({ id: pid(o), tenant_id: T, legacy_index_sn: o.sn, process_order: o.sn, process_name: o.process, process_type: "cnc", status: o.status, off_station_at: o.off ? now() : null, qty_completed: o.reported, qty_defect: o.fail, queue_order: o.queue ?? null,

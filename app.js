@@ -17502,7 +17502,13 @@ async function machtileFreshReportedTotals(order) {
   // 那個來源的不良是空的＝不知道，不可以當 0（計數器總數會少扣，良品多報）→ 跟讀不到進度一樣擋下。
   const rawFail = progress.legacyKnown ? progressRow.legacy_fail : process.qty_defect;
   const failDone = progress.legacyKnown ? Number(progress.totalFail) : Number(rawFail);
-  if (rawFail === null || rawFail === undefined || rawFail === "" || !Number.isFinite(failDone)) throw new Error(machtileTranslate("takeover_stop_progress_unavailable"));
+  // defectUnknown＝查得到、但雲端沒給這個數字（不是斷線，重試也不會好）
+  const defectUnknown = () => Object.assign(new Error(machtileTranslate("takeover_stop_progress_unavailable")), { defectUnknown: true });
+  if (rawFail === null || rawFail === undefined || rawFail === "" || !Number.isFinite(failDone)) throw defectUnknown();
+  // App 自己的累計分不出幾件是未加工（沒進過機台）。只有一格不良時會把全部不良從計數器扣掉 → 不猜，擋下；
+  // 兩格的由後面的拆分檢查擋；E～H 組裝本來就不分兩種，照舊。
+  if (!progress.legacyKnown && failDone > 0 && config.reportTotalSemanticsEnabled === true && config.reportDefectKindsEnabled !== true
+    && !/^[EFGH]\d/i.test(String(order.machine || "").trim())) throw defectUnknown();
   const totals = { goodDone: Math.max(0, Number(progress.done)), failDone: Math.max(0, failDone) };
   if (config.reportDefectKindsEnabled === true) totals.failUnprocessed = progress.totalFailUnprocessed ?? null;   // L-194：null＝雲端沒給，不當 0
   if (guard && Number.isFinite(guard.otherDone)) totals.otherDone = guard.otherDone; // 只有守門機台才有；其他機台物件跟以前完全一樣
@@ -19627,7 +19633,8 @@ async function machtileStartBackfillResolve(commandUuid) {
     }
     // 預覽被擋／正式送出被拒＝不是網路問題，重試也不會過；一直留在佇列會讓「報工」永遠顯示「還有報工在送出中」（11/3 現場卡死）。
     // 這種情況直接取消自動補報，讓作業員改按「報工」照畫面指示處理（收貨確認、填原因等）。
-    if (error?.backfillPermanent) {
+    // L-202：已報不良沒有數字也一樣；但送過的（item.good 已定）可能稍後才套用，不可以丟，照舊重試
+    if (error?.backfillPermanent || (error?.defectUnknown && !item.good)) {
       machtileStartBackfillQueueRemove(commandUuid);
       showToast(machtileTranslate("start_backfill_blocked"), "warn");
       return;
@@ -35661,17 +35668,23 @@ async function machtileSubmitBatchReportLocked(unlockSteps) {
   }
   const meta = mode === "dailyStart" ? core.MODES.dailyStart : { label: "報工" };
   const endedAt = new Date().toISOString();
-  if (config.reportTotalSemanticsEnabled === true && mode !== "dailyStart") {
+  const checkTotals = config.reportTotalSemanticsEnabled === true && mode !== "dailyStart";
+  const checkedCodes = new Set();
+  if (checkTotals) {
     try {
-      const orders = group.machines.map((code) => machtileBatchSelectedOrder(code)).filter(Boolean);
-      const totals = await Promise.all(orders.map((order) => machtileFreshReportedTotals(order)));
+      // L-202：只核對真的有填的機台；整列空白的這次不送，它的數字讀不到不可以擋住別台
+      const filled = group.machines.filter((code) => machtileBatchSelectedOrder(code) && !core.validateRow(machtileBatchRowModel(code, endedAt)).empty);
+      filled.forEach((code) => checkedCodes.add(code));
+      const orders = filled.map((code) => machtileBatchSelectedOrder(code));
+      const totals = await Promise.all(orders.map((order, index) => machtileFreshReportedTotals(order)
+        .catch((error) => { throw Object.assign(error, { batchMachine: filled[index] }); })));
       orders.forEach((order, index) => {
         machtileBatchState.freshReportedByProcess.set(String(order.processId), Number(totals[index].goodDone));
         machtileBatchState.freshFailReportedByProcess.set(String(order.processId), machtileReportedFailOrNull(totals[index]));
         machtileBatchState.freshFailUnprocessedByProcess.set(String(order.processId), totals[index].failUnprocessed);
       });
     } catch (error) {
-      machtileBatchState.formError = machtileTranslate("report_total_unavailable");
+      machtileBatchState.formError = `${error?.batchMachine ? `${error.batchMachine}：` : ""}${machtileTranslate("report_total_unavailable")}`;
       machtileRenderBatchReport();
       showToast(machtileBatchState.formError);
       return;
@@ -35687,7 +35700,9 @@ async function machtileSubmitBatchReportLocked(unlockSteps) {
   });
   const toSend = checks.filter(({ v }) => v.send);
   const bad = checks.filter(({ v }) => v.error);
-  machtileBatchState.formError = "";
+  // 核對途中才填的那一台還沒核對過已報數 → 這次不送，再按一次就會核對
+  const unchecked = checkTotals ? toSend.find(({ model }) => !checkedCodes.has(model.machineCode)) : null;
+  machtileBatchState.formError = unchecked ? `${unchecked.model.machineCode}：${machtileTranslate("report_total_unavailable")}` : "";
   if (bad.length || machtileBatchState.formError) {
     machtileRenderBatchReport();
     showToast(machtileBatchState.formError || machtileTranslate("batch_invalid_count", { count: bad.length }));
