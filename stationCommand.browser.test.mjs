@@ -180,6 +180,7 @@ function makeBackend({ tableMissing = false, rpcMissing = false, role = "operato
         return json(200, be.recentReports.filter((r) => r.machine_code === mc && r.expected_order_no === wo && r.expected_index_sn === sn && ["pending", "claimed"].includes(r.status)));
       }
       if (!m) return json(200, []);
+      if (be.stationReportCommands.has(m[1])) return json(200, [be.stationReportCommands.get(m[1])]);   // 報工指令：照存的狀態回
       const row = be.commands.get(m[1]);
       if (!row) return json(200, []);
       if (be.mode === "hold") { if (row.status === "pending") { row.status = "claimed"; row.claimed_at = new Date().toISOString(); } }
@@ -237,6 +238,7 @@ function makeBackend({ tableMissing = false, rpcMissing = false, role = "operato
         } } : { command_uuid: body.p_command_uuid, command_type: "report", status: "applied", requested_at: new Date().toISOString(), applied_at: new Date().toISOString() };
         be.stationReportCommands.set(body.p_command_uuid, row);
       }
+      if (!body.p_preview && be.finalReplyLost > 0) { be.finalReplyLost -= 1; return route.abort("failed"); }   // 工廠收到了，回覆在路上掉了
       return json(200, row);
     }
     if (p === "/rest/v1/rpc/machtile_submit_stop_report") {
@@ -2300,6 +2302,62 @@ for (const good of [0, 68]) {
   if (good) { be.progressRows[0].legacy_fail = 0; await page.waitForFunction(([k, uuid]) => JSON.parse(localStorage.getItem(k) || "{}")[uuid] == null, [key, commandUuid], { timeout: 20000 });
     ok(be.reportUpserts.filter((x) => x.p_payload?.report_payload?.start_backfill).length === 1, "數字回來後補送恰好一次"); }
   await context.close();
+}
+
+console.log("\n== 390px：L-202 開工補報佇列狀態表（算好沒送／可能送過／原指令結果／兩個分頁） ==");
+{
+  const uuid = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", key = "machtile.stationCmdStartBackfill.v1", wo = "XX01202502050012";
+  const snap = { qty: 208, processId: id(304), workOrderId: id(104), orderNo: wo, tenantId: T, processStatus: "running" };
+  const reportUuid = stationCore.startBackfillReportUuid({ tenantId: T, machineCode: "A04", processId: snap.processId, commandUuid: uuid });
+  const legacy = (output, fail) => [{ process_id: id(304), legacy_output: output, legacy_fail: fail, pending_output: 0, pending_fail: 0, pending_count: 0 }];
+  const cfg = 'stationCommandMachines: ["A04"], startBackfillEnabled: true, enableStationReport: true, stationReportMachines: ["A04"], reportTotalSemanticsEnabled: true, reportDefectKindsEnabled: true,';
+  const open = async (item, { rows = legacy(140, 0), setup, config = cfg } = {}) => {
+    const be = makeBackend({ dailyStartDone: true }); be.procExtra[wo] = { qty_completed: 140 }; be.progressRows = rows; setup?.(be);
+    const { context, page } = await newPage(browser, "phone", { backend: be, configExtra: config, preload: item ? { [key]: JSON.stringify({ [uuid]: { machineCode: "A04", snap, ...item } }) } : null });
+    const queue = () => page.evaluate(([k, u]) => JSON.parse(localStorage.getItem(k) || "{}")[u] || null, [key, uuid]);
+    const until = async (test, label, ms = 20000) => { const end = Date.now() + ms; while (!(await test())) { if (Date.now() > end) { ok(false, `${label}（等不到）`); return false; } await page.waitForTimeout(150); } return true; };
+    return { be, context, page, queue, until, gone: (label, ms) => until(async () => await queue() === null, label, ms),
+      finals: () => be.stationReportSubmits.filter((x) => x.p_preview === false).length,
+      saved: () => be.reportUpserts.map((x) => x.p_payload).filter((x) => x?.report_payload?.start_backfill) };
+  };
+  const command = (be, status) => be.stationReportCommands.set(reportUuid, { command_uuid: reportUuid, command_type: "report", status, requested_at: new Date().toISOString(), applied_at: status === "applied" ? new Date().toISOString() : null, reject_code: status === "rejected" ? "STALE_COMMAND" : null });
+  await Promise.all([
+    async () => {   // 送出後回覆遺失，平板接著多 5 件不良、沒有拆分
+      const t = await open({}, { rows: legacy(140, 0), setup: (be) => { be.finalReplyLost = 1; } });
+      await t.until(() => t.finals() === 1, "正式送出"); t.be.progressRows = legacy(null, null); t.be.procExtra[wo] = { qty_completed: 140, qty_defect: 5 };
+      await t.gone("回覆遺失：查到原指令已套用");
+      ok(t.saved().length === 1 && t.saved()[0].completed_qty === 68 && t.saved()[0].report_uuid === reportUuid && t.finals() === 1, "回覆遺失＋之後缺拆分：不丟、不重送，補寫 68 件恰好一次", JSON.stringify([t.finals(), t.saved().map((x) => x.completed_qty)]));
+      await t.context.close();
+    },
+    async () => {   // 兩個分頁：甲先讀、回得慢又缺值；乙後到
+      const t = await open(null, { setup: (be) => { be.finalReplyLost = 1; } }); const b = await t.context.newPage(); await b.goto(t.page.url()); await b.waitForFunction(() => document.querySelectorAll("#workOrderGrid .machine-tile-card").length > 0 && machtileCardPickState.status === "ready");
+      let release; const gate = new Promise((r) => { release = r; }); let held = 0;
+      await t.page.route("**/rpc/batch_report_progress*", async (route) => { held++; await gate; await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(legacy(140, null)) }); });
+      await t.page.evaluate(([k, u, s]) => { localStorage.setItem(k, JSON.stringify({ [u]: { machineCode: "A04", snap: s } })); void machtileStartBackfillResolve(u); }, [key, uuid, snap]);
+      await t.until(() => held > 0, "甲頁扣住"); await b.evaluate((u) => { void machtileStartBackfillResolve(u); }, uuid); await t.page.waitForTimeout(3000); release();
+      await t.gone("兩個分頁處理完", 25000); await t.page.waitForTimeout(3000);
+      ok(t.finals() === t.saved().length && t.finals() <= 1, "兩個分頁：送過就一定有補寫、最多一次，不會被另一頁刪掉", JSON.stringify([t.finals(), t.saved().length]));
+      await t.context.close();
+    },
+    async () => {   // 算好件數、預覽前就斷；之後人已報到 208、不良沒數字
+      const t = await open({}, { setup: (be) => { be.stationReportFailCount = 1; } });
+      await t.until(async () => (await t.queue())?.good === 68, "件數已固定"); t.be.progressRows = legacy(208, null);
+      await t.gone("算好沒送、之後讀不到：取消"); ok(t.finals() === 0 && t.saved().length === 0 && await t.queue() === null, "算好件數但沒送過：取消、0 送出，報工不再被擋");
+      await t.context.close();
+    },
+  ].map((run) => run()));
+  await Promise.all([
+    async () => { const t = await open({ good: 68, sent: Date.now() }, { rows: legacy(208, null), setup: (be) => command(be, "pending") }); await t.page.waitForTimeout(7000);
+      ok((await t.queue())?.good === 68 && t.be.stationReportSubmits.length === 0, "原指令還在排隊：留著、不重送"); command(t.be, "applied"); await t.gone("原指令後來套用");
+      ok(t.finals() === 0 && t.saved().length === 1 && t.saved()[0].completed_qty === 68, "原指令後來套用：只補寫一次、不重送"); await t.context.close(); },
+    async () => { const t = await open({ good: 68, sent: Date.now() }, { setup: (be) => command(be, "rejected") }); await t.gone("原指令被拒"); ok(t.finals() === 0 && t.saved().length === 0, "原指令被拒：取消、不重送、不補寫"); await t.context.close(); },
+    async () => { const t = await open({ good: 68, sent: Date.now() - 180000 }, { rows: legacy(140, null) }); await t.gone("超過兩分鐘雲端沒有這筆"); ok(t.finals() === 0 && t.saved().length === 0, "送出超過兩分鐘、雲端沒有：當作沒送到，取消"); await t.context.close(); },
+    async () => { const t = await open({ good: 68, sent: Date.now() }, { rows: legacy(208, 0) }); await t.page.waitForTimeout(7000); ok((await t.queue())?.good === 68 && t.finals() === 0, "剛送出、雲端還查不到、已報數已到 208：先留著"); await t.context.close(); },
+  ].map((run) => run()));
+  await Promise.all([
+    async () => { const t = await open({ good: 68, sent: Date.now() }, { setup: (be) => { be.failCommandPolls = true; } }); await t.page.waitForTimeout(7000); ok((await t.queue())?.good === 68 && t.finals() === 0, "查原指令斷線：留著、不送"); t.be.failCommandPolls = false; await t.gone("恢復連線"); ok(t.finals() === 1 && t.saved().length === 1, "恢復後用同一個編號送一次"); await t.context.close(); },
+    async () => { const t = await open(null); await t.page.evaluate(([k, u, s]) => { Object.defineProperty(navigator, "locks", { value: undefined, configurable: true }); localStorage.setItem(k, JSON.stringify({ [u]: { machineCode: "A04", snap: s } })); void machtileStartBackfillResolve(u); }, [key, uuid, snap]); await t.gone("沒有瀏覽器鎖"); ok(t.finals() === 1 && t.saved().length === 1, "舊瀏覽器沒有鎖：照舊補一次"); await t.context.close(); },
+  ].map((run) => run()));
 }
 
 console.log("\n== 390px：補報第一次算出的 good 固定，重試不因最新已報較小而改量 ==");
