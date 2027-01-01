@@ -17478,7 +17478,7 @@ async function machtileOwnMachineBaselineGuard(order, progress, progressRow) {
 
 // Monitor 卡片與開工補報共用的「本道累計已報」口徑：work_order_processes 只提供 App fallback，
 // 真正顯示值由 batch_report_progress 經 cardProgress 合併舊 MES 已報與尚待回寫數量。
-async function machtileFreshReportedTotals(order) {
+async function machtileFreshReportedTotals(order, { startBackfill = false } = {}) {
   if (!isUuid(String(order?.processId || ""))) throw new Error(machtileTranslate("takeover_stop_progress_unavailable"));
   const [processRows, progressRows] = await Promise.all([
     supabaseFetch(`work_order_processes?select=id,qty_completed,qty_defect&id=eq.${encodeURIComponent(order.processId)}&limit=1`),
@@ -17500,16 +17500,21 @@ async function machtileFreshReportedTotals(order) {
   const guard = await machtileOwnMachineBaselineGuard(order, progress, progressRow);
   // L-202：不良要跟良品用同一個來源（舊 MES 有資料＝舊 MES＋待回寫；還沒資料＝App 自己的累計）。
   // 那個來源的不良是空的＝不知道，不可以當 0（計數器總數會少扣，良品多報）→ 跟讀不到進度一樣擋下。
+  // 開工補報（startBackfill）不套這條，跟原本完全一樣：它在背景重試，中途改判會丟掉已送出的補報；
+  // 2027-01-01 查正式雲端，兩個不良欄位都規定不可空，只有 App 有不良的進行中工序是 0 筆。
   const rawFail = progress.legacyKnown ? progressRow.legacy_fail : process.qty_defect;
   const failDone = progress.legacyKnown ? Number(progress.totalFail) : Number(rawFail);
-  // defectUnknown＝查得到、但雲端沒給這個數字（不是斷線，重試也不會好）
-  const defectUnknown = () => Object.assign(new Error(machtileTranslate("takeover_stop_progress_unavailable")), { defectUnknown: true });
-  if (rawFail === null || rawFail === undefined || rawFail === "" || !Number.isFinite(failDone)) throw defectUnknown();
-  // App 自己的累計分不出幾件是未加工（沒進過機台）。只有一格不良時會把全部不良從計數器扣掉 → 不猜，擋下；
-  // 兩格的由後面的拆分檢查擋；E～H 組裝本來就不分兩種，照舊。
-  if (!progress.legacyKnown && failDone > 0 && config.reportTotalSemanticsEnabled === true && config.reportDefectKindsEnabled !== true
-    && !/^[EFGH]\d/i.test(String(order.machine || "").trim())) throw defectUnknown();
-  const totals = { goodDone: Math.max(0, Number(progress.done)), failDone: Math.max(0, failDone) };
+  const defectUnknown = () => new Error(machtileTranslate("takeover_stop_progress_unavailable"));
+  if (!startBackfill) {
+    if (rawFail === null || rawFail === undefined || rawFail === "" || !Number.isFinite(failDone)) throw defectUnknown();
+    // App 自己的累計分不出幾件是未加工（沒進過機台）。只有一格不良時會把全部不良從計數器扣掉 → 不猜，擋下；
+    // 兩格的由後面的拆分檢查擋；E～H 組裝本來就不分兩種，照舊。
+    if (!progress.legacyKnown && failDone > 0 && config.reportTotalSemanticsEnabled === true && config.reportDefectKindsEnabled !== true
+      && !/^[EFGH]\d/i.test(String(order.machine || "").trim())) throw defectUnknown();
+  }
+  const totals = { goodDone: Math.max(0, Number(progress.done)), failDone: startBackfill
+    ? (progress.legacyKnown && Number.isFinite(Number(progress.totalFail)) ? Math.max(0, Number(progress.totalFail)) : null)
+    : Math.max(0, failDone) };
   if (config.reportDefectKindsEnabled === true) totals.failUnprocessed = progress.totalFailUnprocessed ?? null;   // L-194：null＝雲端沒給，不當 0
   if (guard && Number.isFinite(guard.otherDone)) totals.otherDone = guard.otherDone; // 只有守門機台才有；其他機台物件跟以前完全一樣
   return totals;
@@ -19522,9 +19527,7 @@ function machtileStartBackfillQueueRead() {
     const snap = machtileStationCmdCore?.pendingDailyStart(item?.snap);
     if (snap && machtileStationCmdCore.isUuid(commandUuid) && item?.machineCode) out[commandUuid] = {
       snap, machineCode: String(item.machineCode).toUpperCase(),
-      // L-202：good＝件數已固定；sent＝正式送出的時間（0＝確定沒送過）。舊資料有件數卻沒有 sent＝不知道（null），當作可能送過
-      ...(Number.isInteger(Number(item.good)) && Number(item.good) > 0
-        ? { good: Number(item.good), sent: Number.isFinite(item.sent) ? item.sent : null } : {}),
+      ...(Number.isInteger(Number(item.good)) && Number(item.good) > 0 ? { good: Number(item.good) } : {}),
     };
   });
   return out;
@@ -19536,13 +19539,6 @@ function machtileStartBackfillQueueRemove(commandUuid) {
   const queue = machtileStartBackfillQueueRead();
   delete queue[commandUuid];
   machtileStartBackfillQueueWrite(queue);
-}
-function machtileStartBackfillQueuePatch(commandUuid, patch) {
-  const queue = machtileStartBackfillQueueRead();
-  if (!queue[commandUuid]) return false;
-  Object.assign(queue[commandUuid], patch);
-  machtileStartBackfillQueueWrite(queue);
-  return true;
 }
 function machtileStartBackfillEnqueue(commandUuid, machineCode, snap) {
   const queue = machtileStartBackfillQueueRead();
@@ -19570,26 +19566,6 @@ async function machtileStartBackfillResolve(commandUuid) {
   }
   machtileStartBackfillRunning.add(commandUuid);
   try {
-    // L-202：佇列存在 localStorage、兩個分頁共用 → 同一台同時只讓一個分頁處理，拿到鎖才重讀佇列
-    const locks = window.navigator.locks;
-    if (!locks?.request) await machtileStartBackfillRun(commandUuid);
-    else await locks.request(`machtile.startBackfill.${item.machineCode}`, { ifAvailable: true }, (lock) => {
-      if (lock) return machtileStartBackfillRun(commandUuid);
-      window.setTimeout(() => void machtileStartBackfillResolve(commandUuid), 1500);
-      return null;
-    });
-  } finally {
-    machtileStartBackfillRunning.delete(commandUuid);
-  }
-}
-async function machtileStartBackfillRun(commandUuid) {
-  const item = machtileStartBackfillQueueRead()[commandUuid];
-  if (!item) return;
-  let sent = item.good ? item.sent : 0;   // 大於 0＝可能送過：只有原指令的結果能決定補寫或取消
-  if (sent === null) { sent = Date.now(); machtileStartBackfillQueuePatch(commandUuid, { sent }); }
-  // 還不知道原指令下場就取消，作業員再報一次會重複計數 → 先留著，下一輪再查
-  const assertNotSent = () => { if (sent) throw new Error("開工補報已送出，等原指令結果"); };
-  try {
     // 同台很多張：用工序 id 找回開工的那一張，不是卡片現在顯示的那張
     const order = machtileHmcAllOrdersEnabled(item.machineCode)
       ? machtileHmcAllOrderCandidates(item.machineCode).find((row) => String(row.processId) === String(item.snap.processId))
@@ -19598,45 +19574,23 @@ async function machtileStartBackfillRun(commandUuid) {
       id: item.snap.orderNo, workOrderId: item.snap.workOrderId, processId: item.snap.processId,
       tenantId: item.snap.tenantId, processStatus: item.snap.processStatus,
     };
-    const reportUuid = machtileStationCmdCore.startBackfillReportUuid({ tenantId: item.snap.tenantId, machineCode: item.machineCode, processId: item.snap.processId, commandUuid });
-    // 正式指令已套用 → 用同一個編號補 App 報工紀錄（伺服器去重）；reported＝當時的已報數
-    const finish = async (good, reported) => {
-      machtileCardQtyOverlayRecord(target, item.machineCode, item.snap.qty, "applied");
-      const actorId = await machtileResolveAppUserId();
-      const payload = machtileStationCmdCore.startBackfillPayload({ ...buildReportPayload("noon"), completed_qty: good, defect_qty: 0 }, commandUuid);
-      const saved = await submitReport(good, 0, `開工補報（前一班未報） ${item.snap.qty} - ${reported} = ${good}`, "noon", { order: target, reportUuid, reportPayload: payload, operators: actorId ? [actorId] : [], noFiles: true, requireStructured: true });
-      if (!saved?.wroteCloud || saved.deadLetter) throw new Error("開工補報正式紀錄尚未送達");
-      machtileStartBackfillQueueRemove(commandUuid);
-      showToast(machtileTranslate("start_backfill_success", { machine: item.machineCode, quantity: good }));
-    };
-    const assertApplied = (result) => {
-      if (["applied", "applied-late"].includes(machtileStationReportCore().resultCard(result).kind)) return;
-      // 正式送出只在「確定被拒／過期」才取消；pending／讀不到可能稍後套用，取消會讓作業員再報一次＝重複計數，所以照舊用同一 reportUuid 重試（冪等）
-      const refused = ["rejected", "expired"].includes(String(result?.status || ""));
-      if (refused) sent = 0;
-      throw Object.assign(new Error("開工補報未套用"), { backfillPermanent: refused, guardCode: result?.reject_code || result?.status || "" });
-    };
-    if (sent) {
-      // 可能送過：先查原指令，不看現在的已報數（那可能已經含這一筆，也可能正好讀不到）
-      const rows = await supabaseFetch(machtileStationReportCore().commandReadPath(reportUuid), { method: "GET" });
-      if (!Array.isArray(rows)) throw new Error(machtileTranslate("takeover_stop_progress_unavailable"));
-      const found = rows.find((row) => String(row?.command_uuid || "").toLowerCase() === reportUuid.toLowerCase());
-      if (found) { assertApplied(found); await finish(item.good, item.snap.qty - item.good); return; }
-      // 送出最久等不到一分鐘；過了兩分鐘雲端還沒有這筆＝沒送到，當作沒送過
-      if (Math.abs(Date.now() - sent) > MACHTILE_REPORT_RECORD_ABSENT_MS) { sent = 0; machtileStartBackfillQueuePatch(commandUuid, { sent }); }
-    }
     const [totals, pending] = await Promise.all([
-      machtileFreshReportedTotals(target),
+      machtileFreshReportedTotals(target, { startBackfill: true }),
       machtileHasPendingReport(item.machineCode, target, { ignoreStartBackfillUuid: commandUuid }),
     ]);
     if (pending) throw new Error(machtileTranslate("takeover_stop_report_pending"));
     const reportedBaseline = machtileStartBackfillBaseline(totals, item.machineCode);
-    if (reportedBaseline >= item.snap.qty) { assertNotSent(); machtileStartBackfillQueueRemove(commandUuid); return; }
+    if (reportedBaseline >= item.snap.qty) { machtileStartBackfillQueueRemove(commandUuid); return; }
     const good = item.good || machtileStationCmdCore.startBackfillDelta(item.snap.qty, reportedBaseline);
     // 第一次算好的 good 之後有人又報了：照舊數量送會超過機台數 → 不補，請作業員改按報工（寧可不補也不多補）
-    if (item.good && item.good > item.snap.qty - reportedBaseline) { assertNotSent(); machtileStartBackfillQueueRemove(commandUuid); showToast(machtileTranslate("start_backfill_unavailable"), "warn"); return; }
+    if (item.good && item.good > item.snap.qty - reportedBaseline) { machtileStartBackfillQueueRemove(commandUuid); showToast(machtileTranslate("start_backfill_unavailable"), "warn"); return; }
     if (good <= 0) { machtileStartBackfillQueueRemove(commandUuid); return; }
-    if (!item.good && !machtileStartBackfillQueuePatch(commandUuid, { good, sent: 0 })) return;
+    if (!item.good) {
+      const queue = machtileStartBackfillQueueRead();
+      if (!queue[commandUuid]) return;
+      queue[commandUuid].good = good;
+      machtileStartBackfillQueueWrite(queue);
+    }
     await machtileLoadStationReportSettings([item.machineCode]);
     await machtileLoadStationReportIdentity([item.machineCode], [item.snap.processId]);
     const context = machtileStationReportContext(target, item.machineCode);
@@ -19645,6 +19599,7 @@ async function machtileStartBackfillRun(commandUuid) {
     if (!context || !core || !client) throw new Error(machtileTranslate("station_report_not_ready"));
     const remark = `開工補報（前一班未報） ${item.snap.qty} - ${reportedBaseline} = ${good}`;
     const previewUuid = machtileStationCmdCore.startBackfillReportUuid({ tenantId: item.snap.tenantId, machineCode: item.machineCode, processId: item.snap.processId, commandUuid, phase: "preview" });
+    const reportUuid = machtileStationCmdCore.startBackfillReportUuid({ tenantId: item.snap.tenantId, machineCode: item.machineCode, processId: item.snap.processId, commandUuid });
     const form = { ...context, goodQty: good, failQty: 0, failReasonCode: null, reportNote: remark, acks: [], clientGuardSnapshot: null };
     const previewArgs = core.buildSubmitArgs(form, previewUuid, true, machtileBatchState.stationReportSettings.failReasonCodesByMachine[item.machineCode] || []);
     // B（owner 2026-12-04）：輪詢間隔讀 config.stationReportTerminalPollMs（500–5000；非法退 2000），
@@ -19660,12 +19615,19 @@ async function machtileStartBackfillRun(commandUuid) {
       sendReportedBaseline: config.sendReportedBaseline === true, expectedReportedGood: totals.goodDone,
       expectedReportedFail: machtileReportedFailOrNull(totals) }, reportUuid, false,
       machtileBatchState.stationReportSettings.failReasonCodesByMachine[item.machineCode] || []);
-    if (!machtileStartBackfillQueuePatch(commandUuid, { sent: Date.now() })) return;   // 每次送出前都記新的時間
-    sent = Date.now();
     let result = await machtileStationReportSubmitCommand(finalArgs); result = Array.isArray(result) ? result[0] : result;
     if (!core.isTerminal(result)) result = await client.waitForTerminal(reportUuid, { intervalMs: terminalPoll.intervalMs, maxAttempts: terminalPoll.maxAttempts });
-    assertApplied(result);
-    await finish(good, reportedBaseline);
+    if (!["applied", "applied-late"].includes(core.resultCard(result).kind)) throw Object.assign(new Error("開工補報未套用"), {
+      // 正式送出只在「確定被拒／過期」才取消；pending／讀不到可能稍後套用，取消會讓作業員再報一次＝重複計數，所以照舊用同一 reportUuid 重試（冪等）
+      backfillPermanent: ["rejected", "expired"].includes(String(result?.status || "")),
+      guardCode: result?.reject_code || result?.status || "" });
+    machtileCardQtyOverlayRecord(target, item.machineCode, item.snap.qty, "applied");
+    const actorId = await machtileResolveAppUserId();
+    const payload = machtileStationCmdCore.startBackfillPayload({ ...buildReportPayload("noon"), completed_qty: good, defect_qty: 0 }, commandUuid);
+    const saved = await submitReport(good, 0, remark, "noon", { order: target, reportUuid, reportPayload: payload, operators: actorId ? [actorId] : [], noFiles: true, requireStructured: true });
+    if (!saved?.wroteCloud || saved.deadLetter) throw new Error("開工補報正式紀錄尚未送達");
+    machtileStartBackfillQueueRemove(commandUuid);
+    showToast(machtileTranslate("start_backfill_success", { machine: item.machineCode, quantity: good }));
   } catch (error) {
     console.warn("start backfill pending", error);
     if (machtileStationReportCore()?.reportedBaselineChanged(error) || error?.guardCode === "REPORTED_BASELINE_CHANGED") {
@@ -19676,14 +19638,15 @@ async function machtileStartBackfillRun(commandUuid) {
     }
     // 預覽被擋／正式送出被拒＝不是網路問題，重試也不會過；一直留在佇列會讓「報工」永遠顯示「還有報工在送出中」（11/3 現場卡死）。
     // 這種情況直接取消自動補報，讓作業員改按「報工」照畫面指示處理（收貨確認、填原因等）。
-    // L-202：已報不良沒有數字也一樣；但可能送過的，要等原指令的結果，不可以丟
-    if ((error?.backfillPermanent || error?.defectUnknown) && !sent) {
+    if (error?.backfillPermanent) {
       machtileStartBackfillQueueRemove(commandUuid);
       showToast(machtileTranslate("start_backfill_blocked"), "warn");
       return;
     }
     showToast(machtileTranslate("start_backfill_failed"), "error");
     window.setTimeout(() => void machtileStartBackfillResolve(commandUuid), 5000);
+  } finally {
+    machtileStartBackfillRunning.delete(commandUuid);
   }
 }
 function machtileStationCmdDelayedStartBackfill(code, record, row) {
