@@ -9248,9 +9248,9 @@ function reportCounterTotalSemantics() {
   );
 }
 
-// L-202：只補完工差額，不參與本台基準、短交判斷或送出。B07 沿用原有的守門查詢。
-const machtileFinishGapMachines = new Set(["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06"]);
-// 每次重讀都換一份，讓同次開表單的舊讀取也無法蓋過新結果。預覽重讀本台不換這份。
+// L-202：只補完工差額，不參與本台基準、短交判斷或送出。B07 的守門查詢只管擋不擋，差額跟其他機台走同一支查詢。
+const machtileFinishGapMachines = new Set(["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06", "B07"]);
+// 開表單、重讀、按預覽都換一份新的，讓舊讀取無法蓋過新結果；別台件數只有 machtileRefreshFinishGap 會寫。
 let machtileFinishGapState = null;
 function machtileFinishGapKey(order) {
   return JSON.stringify([machtileReportSheetOpenToken, String(order?.machine || "").trim().toUpperCase(),
@@ -9263,33 +9263,51 @@ function machtileFinishRemaining(planned, own, other) {
   return planned - own - (other ?? 0);
 }
 
+// 開表單、重讀：先清掉舊差額。按預覽（keep）：新的回來前先沿用同一張表單已讀到的，讀不到才改成不扣。
+function machtileStartFinishGap(order, keep = false) {
+  const request = { key: machtileFinishGapKey(order) };
+  const known = keep ? machtileFinishOtherMachinesDone(order) : undefined;
+  if (known !== undefined) request.other = known;
+  machtileFinishGapState = request;
+  if (!keep && activeReportType === "finish" && machtileFinishGapMachines.has(String(order?.machine || "").trim().toUpperCase())) {
+    const gap = document.querySelector("[data-short-completion-gap]");
+    if (gap) gap.textContent = "";
+  }
+  return request;
+}
+
 async function machtileRefreshFinishGap(order, request) {
   const machine = String(order?.machine || "").trim().toUpperCase();
   if (!machtileFinishGapMachines.has(machine)) return;
   const workOrderNo = String(order?.id || "").trim();
   const processOrder = Number(order?.stationStep);
   if (!workOrderNo || !Number.isInteger(processOrder) || processOrder < 1) return;
-  let rows;
+  let rows = null;
   try {
     rows = await supabaseFetch(`legacy_station_progress?select=machine_code,process_order,legacy_output,legacy_fail&work_order_no=eq.${encodeURIComponent(workOrderNo)}&process_order=eq.${processOrder}`);
-  } catch { return; }
-  if (!Array.isArray(rows) || request !== machtileFinishGapState || !machtileReportSheetOpenToken
+  } catch { /* 讀不到：不扣別台 */ }
+  if (request !== machtileFinishGapState || !machtileReportSheetOpenToken
     || request.key !== machtileFinishGapKey(selectedOrder)) return;
+  const other = machtileFinishOtherFromRows(rows, machine, workOrderNo, processOrder);
+  if (other === undefined) delete request.other; else request.other = other;
+  if (activeReportType === "finish") machtileRenderShortCompletion(selectedOrder);
+}
+
+function machtileFinishOtherFromRows(rows, machine, workOrderNo, processOrder) {
+  if (!Array.isArray(rows)) return undefined;
   // 任一別台的良品或不良不完整，就跟讀取失敗一樣，不扣部分件數。
   const otherRows = rows.filter(row =>
     (row?.work_order_no === undefined || row.work_order_no === workOrderNo) &&
     (row?.process_order === undefined || Number(row.process_order) === processOrder) &&
     String(row?.machine_code || "").trim().toUpperCase() !== machine);
   const validQty = qty => Number.isInteger(qty) && qty >= 0;
-  if (!otherRows.every(row => validQty(row?.legacy_output) && validQty(row?.legacy_fail))) return;
-  request.other = machtileOtherMachinesDone(otherRows, machine);
-  if (activeReportType === "finish") machtileRenderShortCompletion(selectedOrder);
+  if (!otherRows.every(row => validQty(row?.legacy_output) && validQty(row?.legacy_fail))) return undefined;
+  return machtileOtherMachinesDone(otherRows, machine);
 }
 
 async function machtileRefreshReportTotalState(order = selectedOrder, options = {}) {
   const processId = String(order?.processId || "");
-  const gapRequest = { key: machtileFinishGapKey(order) };
-  machtileFinishGapState = gapRequest;
+  const gapRequest = machtileStartFinishGap(order);
   reportTotalState = { status: "loading", reported: null, failReported: null, start: null, processId };
   if (activeReportType === "finish") {
     finishReportedState = { status: "loading", quantity: null, processId };
@@ -9307,8 +9325,6 @@ async function machtileRefreshReportTotalState(order = selectedOrder, options = 
     if (String(selectedOrder?.processId || "") !== processId) return null;
     const start = window.MachTileReportCounterCore.latestBaseline(Array.isArray(rows) ? rows : []);
     reportTotalState = { status: "ready", reported: Number(totals.goodDone), failReported: machtileReportedFailOrNull(totals), start: start?.qty ?? null, processId, ...("failUnprocessed" in totals ? { failUnprocessed: totals.failUnprocessed } : {}) };
-    // B07 只沿用原守門查詢的結果。
-    if (gapRequest === machtileFinishGapState && Number.isFinite(totals.otherDone)) gapRequest.other = totals.otherDone;
     finishReportedState = { status: "ready", quantity: Number(totals.goodDone), processId };
     const completedInput = $("#completedQty");
     if (options.prefill === true && activeReportType === "finish" && completedInput && completedInput.value === "") {
@@ -34121,6 +34137,10 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
       if (await machtileHasPendingReport(code, order)) { block(machtileTranslate("station_report_pending_submit")); return; }
       if (!backgroundStillOwns()) return;
       if (config.reportTotalSemanticsEnabled === true) {
+        // L-202：作業員自己按預覽時，別台件數也一起重讀；不等它，晚到只改文字。
+        if (singleOrder && !options.background && !options.zeroConfirmed && activeReportType === "finish") {
+          void machtileRefreshFinishGap(order, machtileStartFinishGap(order, true));
+        }
         const totals = await machtileFreshReportedTotals(order);
         if (!backgroundStillOwns()) return;
         const reported = Number(totals.goodDone);

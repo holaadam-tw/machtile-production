@@ -12,7 +12,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 // L-202：直接從指定版本讀入記憶體，紅測與逐欄比較都不切換工作樹。
 const baseApp = execFileSync("git", ["show", "5e9ddb7e1031fee580466e3ddf5ea94f370e935b:app.js"], { cwd: root, maxBuffer: 8 * 1024 * 1024 });
 const official = "40a17624081a0d822544f60f273cca46f6d23264";
-const start = "fab5c8b5c0cd1c6a4822916aecc599a1f08e0a15";
+const start = "f7e96254934e1165d9745ba51df5895d4079c003";
 const candidate = process.env.L202_RED === "1" ? start : "worktree";
 let version = "worktree";
 const assets = new Map();
@@ -127,8 +127,8 @@ const hint = async (page, total, fail) => {
 };
 const calc = page => page.evaluate(() => { const c = reportCounterCalculation(); return { valid: c.valid, code: c.code, good: c.delta, baseline: c.baseline, message: c.message }; });
 
-const B04 = { machine_code: "B04", process_order: 1, legacy_output: 108 };
-const own = n => ({ machine_code: "B07", process_order: 1, legacy_output: n });
+const B04 = { machine_code: "B04", process_order: 1, legacy_output: 108, legacy_fail: 0 };
+const own = n => ({ machine_code: "B07", process_order: 1, legacy_output: n, legacy_fail: 0 });
 const blockedText = /B07 這台這張單的已報數（108 件）跟 B04 的一模一樣/;
 
 const station = (machine_code, legacy_output, legacy_fail = 0) => ({ machine_code, process_order: 1, legacy_output, legacy_fail });
@@ -440,7 +440,7 @@ async function submit50(name, options, expectedGap, hold = false) {
   await page.locator('#singleStationReportPanel [data-station-report-confirm="B04"]').dispatchEvent("pointerdown", { pointerType: "mouse", button: 0 });
   await page.waitForFunction(() => machtileBatchRow("B04").stationReport.close?.phase === "applied", null, { timeout: 10000 });
   if (hold) await releaseRead(page);
-  assert.equal(calls.reads.length, readCount, name + " 不重試");
+  assert.equal(calls.reads.length, readCount + (serveBase ? 0 : 1), name + " 按預覽只多讀一次、不重試");
   assert.deepEqual(calls.commands.map(c => [c.p_preview, c.p_good_qty, c.p_fail_qty]), [[true, 50, 0], [false, 50, 0]], name);
   assert.equal(calls.reports.length, 1);
   assert.equal(calls.closes.length, 1);
@@ -463,7 +463,7 @@ assert.deepEqual(await submit50("L15", { stationRows: other108 }, /差 61 件/, 
 const invalidResults = [];
 for (const [name, stationRows] of [
   ["R01 不良 null", [station("B07", 100, null)]],
-  ["R02 不良缺欄", [own(100)]],
+  ["R02 不良缺欄", [{ machine_code: "B07", process_order: 1, legacy_output: 100 }]],
   ["R03 不良 abc", [station("B07", 100, "abc")]],
   ["R04 不良負數", [station("B07", 100, -1)]],
   ["R05 良品缺欄", [{ machine_code: "B07", process_order: 1, legacy_fail: 8 }]],
@@ -531,14 +531,15 @@ const readScreen = page => page.evaluate(([form, dialog, preview]) => ({
   zero: document.querySelector(preview)?.innerText ?? null,
 }), [firstGap, guard, zeroView]);
 
-async function openCase(page, hold) {
-  await page.evaluate(({ guarded, WO, hold }) => {
+async function openCase(page, hold, swap) {
+  await page.evaluate(({ guarded, WO, hold, swap }) => {
     const machines = ["A01", ...guarded];
     Object.assign(config, { enableCloseShortGuard: true, closeShortGuardMachines: guarded,
       enableStandardFinishFlow: true, standardFinishFlowMachines: machines, reportBackgroundPreviewEnabled: true,
       reportDefectKindsEnabled: true, stationReportMachines: machines, finishCloseMachines: machines,
       shortCompletionMachines: machines, stationCommandMachines: machines });
-    const gate = new Promise(resolve => { window.release = resolve; });
+    let held = hold;
+    const gate = new Promise(resolve => { window.release = () => { held = false; resolve(); }; });
     const fetchRows = supabaseFetch;
     window.events = [];
     window.guardResults = [];
@@ -556,7 +557,7 @@ async function openCase(page, hold) {
       events.push(event);
       try { event.rows = await fetchRows(path, ...args); }
       catch (e) { event.failed = true; throw e; }
-      if (hold && events.length === 1) await gate;
+      if (held && (!swap || event === events[0])) await gate;
       return event.rows;
     };
     window.gapTasks = [];
@@ -569,9 +570,9 @@ async function openCase(page, hold) {
       };
     }
     openFinishReport(WO);
-  }, { guarded, WO, hold });
+  }, { guarded, WO, hold, swap });
   await page.waitForFunction(() => activeReportType === "finish" && reportTotalState.status === "ready" && machtileSingleStationReportActive());
-  if (version !== official && machine !== "B07") {
+  if (version !== official) {
     await page.waitForFunction(() => window.gapTasks.length && (window.events[0]?.rows || window.events[0]?.failed));
     if (!hold) await page.evaluate(() => gapTasks[0]);
   }
@@ -591,7 +592,7 @@ async function runCase(test, rev) {
     { direct: true, stationRows: rows, stationFails: down });
   page.setDefaultTimeout(7000);
   const label = name + " " + rev.slice(0, 9);
-  const release = () => page.evaluate(async () => { window.release(); await gapTasks[0]; });
+  const release = () => page.evaluate(async () => { window.release(); await Promise.all(gapTasks); });
   const input = page.locator("#finishSheet #completedQty");
   const preview = page.locator("#singleStationReportPanel [data-station-report-preview]");
   const dialog = page.locator(guard);
@@ -602,7 +603,7 @@ async function runCase(test, rev) {
   const screens = {};
   const behavior = {};
   try {
-    await openCase(page, hold);
+    await openCase(page, hold, swap);
     assert.deepEqual(await page.evaluate(() => [selectedOrder.id, selectedOrder.stationStep, selectedOrder.machine, reportTotalState.reported]), [WO, 1, code, reported]);
     await input.fill(String(total));
     if (defects) {
@@ -720,12 +721,14 @@ async function runCase(test, rev) {
     if (code === "B07") {
       assert.ok(events.length && events[0].phase === "open" && events.some(e => e.phase === "preview"));
       const results = await page.evaluate(() => window.guardResults);
-      assert.deepEqual(events.map(e => e.phase), ["open", "ask", "preview", "confirm"]);
-      assert.deepEqual(results.map(r => r.phase), events.map(e => e.phase));
+      assert.deepEqual(results.map(r => r.phase), ["open", "ask", "preview", "confirm"]);
+      const gapReads = await page.evaluate(() => gapTasks.length);
+      assert.equal(gapReads, rev === official ? 0 : events.filter(e => e.phase !== "confirm").length / 2 + events.filter(e => e.phase === "confirm").length - 1, "差額每次各讀一次");
       assert.equal(calls.reads.length, events.length);
-      behavior.guardReads = { events, reads: calls.reads.slice(), results };
+      assert.equal(events.length, results.length + gapReads);
+      behavior.guardReads = { results };
     } else {
-      assert.equal(events.filter(e => e.phase !== "confirm").length, rev === official ? 0 : 1, "刷新一次，預覽不多查");
+      assert.deepEqual(events.filter(e => e.phase !== "confirm").map(e => e.phase), rev === official ? [] : ["open", ...(ask ? ["ask"] : []), "preview"], "開表單一次、每按一次預覽一次");
       if (rev !== official) {
         if (down) assert.ok(events[0].failed);
         else assert.deepEqual(events[0].rows, rows);
@@ -757,6 +760,68 @@ function checkScreens(test, screens, reference) {
     if (want <= 0) assert.equal(screen.form, "");
   }
 }
+// ⑩ 開表單後別台又報工（或第二次讀不到）：按預覽後，表單、確認窗、零新增預覽都要用這次讀到的。
+const row = code => code === "B07" ? "B04" : "B07";
+async function changedCase({ name, code, first, next, total = 111, reported = 0, gap }) {
+  version = candidate;
+  const load = value => { legacyStationFails = value === "down"; legacyStationRows = Array.isArray(value) ? value.map(([m, g, f]) => station(m, g, f)) : []; };
+  const page = await open(code, { legacy_output: reported, legacy_fail: 0, fail_unprocessed: 0 }, { direct: true, stationRows: [] });
+  try {
+    load(first);
+    await openCase(page, false);
+    await page.locator("#finishSheet #completedQty").fill(String(total));
+    const before = (await readScreen(page)).form;
+    load(next);
+    await page.locator("#singleStationReportPanel [data-station-report-preview]").click();
+    await page.locator(guard).waitFor({ state: "visible" });
+    await page.evaluate(() => Promise.all(gapTasks));
+    const ask = await readScreen(page);
+    console.log("CHANGED", code, name, JSON.stringify({ before, ask }));
+    assert.deepEqual(ask.form.match(/差 -?\d+ 件/g) || [], gap > 0 ? [`差 ${gap} 件`] : [], name + " 表單");
+    assert.equal(ask.title, gap > 0 ? `這張還有 ${gap} 件沒做完` : `這台做了 ${total} 件，加上別台這一道已經做滿`, name + " 確認窗");
+    noSend();
+    if (reported === total) {
+      await page.locator(guard + ' [data-close-short-guard-choice="finish"]').click();
+      await page.locator('input[name="shortCompletionReason"][value="MATERIAL_SHORT"]').check();
+      await page.locator("#singleStationReportPanel [data-station-report-preview]").click();
+      await page.locator(zeroView).waitFor({ state: "visible" });
+      await page.evaluate(() => Promise.all(gapTasks));
+      assert.deepEqual((await readScreen(page)).zero.match(/比計畫少 -?\d+ 件/g) || [], gap > 0 ? [`比計畫少 ${gap} 件`] : [], name + " 零新增預覽");
+      noSend();
+    }
+    // 重讀還沒回來時，舊差額不可以留在畫面上。
+    const loading = await page.evaluate(selector => {
+      machtileCloseShortGuardState.open?.("cancel");
+      const task = machtileRefreshReportTotalState(selectedOrder);
+      const text = document.querySelector(selector).innerText;
+      return task.then(() => Promise.all(gapTasks)).then(() => text);
+    }, firstGap);
+    assert.equal(loading, "", name + " 重讀中不留舊差額");
+    assert.deepEqual((await readScreen(page)).form.match(/差 -?\d+ 件/g) || [], gap > 0 ? [`差 ${gap} 件`] : [], name + " 重讀完");
+    assert.deepEqual(page.errors, []);
+  } finally { legacyStationFails = false; await page.close(); }
+}
+async function changedSuite() {
+  let failed = 0, done = 0;
+  for (const code of ["B04", "B07"]) {
+    const m = row(code);
+    for (const test of [
+      { name: "變多到做滿", first: [[m, 36, 4]], next: [[m, 100, 8]], gap: 0 },
+      { name: "變少", first: [[m, 100, 8]], next: [[m, 36, 4]], gap: 68 },
+      { name: "第二次讀不到", first: [[m, 100, 8]], next: "down", gap: 108 },
+      { name: "第一次讀不到", first: "down", next: [[m, 100, 8]], gap: 0 },
+      { name: "沒變", first: [[m, 100, 8]], next: [[m, 100, 8]], gap: 0 },
+      { name: "第二次缺不良", first: [[m, 100, 8]], next: [[m, 100, 8], ["B05", 3, null]], total: 108, gap: 111 },
+      { name: "零新增變少", first: [[m, 36, 4]], next: [[m, 40, 4]], total: 30, reported: 30, gap: 145 },
+    ]) {
+      done++;
+      try { await changedCase({ ...test, code }); console.log("PASS", code, test.name); }
+      catch (error) { failed++; console.log("FAIL", code, test.name, error.message.split("\n")[0]); }
+    }
+  }
+  console.log("CHANGED TOTAL", done, "FAIL", failed);
+  assert.equal(failed, 0);
+}
 async function oneSourceSuite() {
   const pair = [station("B05", 38, 3), station("B06", 59, 7)];
   const cases = [
@@ -777,7 +842,7 @@ async function oneSourceSuite() {
     { name: "零預覽晚到做滿", reported: 111, total: 111, gap: 0, hold: true, preselect: true },
     { name: "零新增超量", reported: 112, total: 112, gap: -1 },
     ...[["讀取503", []], ["缺良品", [{ machine_code: "B07", process_order: 1, legacy_fail: 8 }]],
-      ["缺不良", [own(100)]], ["沒有別台", []], ["其中一台缺值", [pair[0], station("B06", 59, null)]]]
+      ["缺不良", [{ machine_code: "B07", process_order: 1, legacy_output: 100 }]], ["沒有別台", []], ["其中一台缺值", [pair[0], station("B06", 59, null)]]]
       .flatMap(([name, rows]) => [0, 50].map(reported => ({ name: name + (reported ? "零新增" : ""), reported, rows, down: name === "讀取503", gap: 169 }))),
     ...[["換單", "order"], ["換道", "step"], ["同單同道重開", "reopen"]].map(([name, swap]) => ({ name, swap, hold: true, gap: 129 })),
     { name: "B07守門503", code: "B07", down: true, gap: 169 },
@@ -786,7 +851,7 @@ async function oneSourceSuite() {
   ];
   let failed = 0;
   console.log("Chromium", browser.version(), base, "dev-nologin", official, candidate);
-  for (const test of cases) {
+  for (const test of cases.filter((_, i) => !process.env.L202_SHARD || i % 3 === Number(process.env.L202_SHARD))) {
     try {
       console.log("CASE", JSON.stringify(test));
       const ref = await runCase(test, official);
@@ -814,7 +879,9 @@ try {
     console.log("PASS legacy ① ③ L01–L20 R01–R14");
   }
   serveBase = false;
-  await oneSourceSuite();
+  const part = process.env.L202_PART;
+  if (!part || part === "changed") await changedSuite();
+  if (!part || part === "one") await oneSourceSuite();
 } finally {
   await browser.close();
   server.close();
