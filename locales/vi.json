@@ -833,6 +833,8 @@
   "defect_kind_err_reason_processed": { "value": "Hãy chọn lý do lỗi đã gia công", "_draft": true },
   "defect_kind_err_note_processed": { "value": "Hãy ghi lý do lỗi đã gia công", "_draft": true },
   "defect_kind_err_reason_unprocessed": { "value": "Hãy chọn lý do lỗi chưa gia công", "_draft": true },
+  "defect_kind_confirm_split": { "value": " (đã gia công {{processed}}, chưa gia công {{unprocessed}})", "_draft": true },
+  "op_rej_invalid_stop_reason": { "value": "Lý do dừng máy này chưa được bật; lần này chưa dừng máy và số lượng cũng chưa được gửi. Hãy chọn lý do khác rồi gửi lại.", "_draft": true },
   "defect_kind_err_note_unprocessed": { "value": "Hãy ghi lý do lỗi chưa gia công", "_draft": true },
   "report_fail_reason_label": {
     "value": "Lý do lỗi (bắt buộc khi có sản phẩm lỗi)",

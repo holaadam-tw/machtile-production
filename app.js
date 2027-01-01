@@ -367,6 +367,7 @@ const MACHTILE_DISPLAY_TEXT_KEYS = {
   "這筆仍在生產中，沒有關站；請先停工再試。": "op_rej_still_running",
   "這一道先前已經關站完成，不用再關。請重新整理畫面。": "op_rej_already_closed",
   "管理員帳號還沒對應舊 MES 工號，請找 Claude 設定": "op_rej_admin_legacy_id_missing",
+  "這個停工原因還沒啟用，這次沒有停工，件數也沒有送出。請改選別的原因再送。": "op_rej_invalid_stop_reason",
   "管理員開工／停工尚未開放": "op_rej_admin_submit_disabled",
   "管理員開工／暫停尚未開放": "op_rej_admin_submit_disabled_pause",
   "舊 MES 這台已經是暫停中（或還沒開工），不用再暫停。": "op_rej_already_stopped_pause",
@@ -12585,6 +12586,30 @@ function machtileCardProcessStatusFilter() {
   return (machtilePickStartAnyEnabled() || machtilePausedResumeAnyEnabled()) ? "pending,running,abnormal,waiting_inspection,paused" : "pending,running,abnormal,waiting_inspection";
 }
 
+function machtileLegacyMesStateKey(workOrderNo, machineCode, step) {
+  return `${String(workOrderNo || "").trim()}|${String(machineCode || "").trim().toUpperCase()}|${Number(step)}`;
+}
+// 只供顯示：永不 throw（卡片不可因小標讀取失敗而變成讀不到）。只取最近 15 分鐘有同步的列，早就下機台的舊列不讀。
+async function machtileLoadLegacyMesStates() {
+  const states = new Map();
+  if (config.enableLegacyMesStateLabel !== true) return states;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);   // 小標讀太久就放棄，不讓卡片等它
+  try {
+    const since = encodeURIComponent(new Date(Date.now() - 15 * 60 * 1000).toISOString());
+    const rows = await supabaseFetch(`legacy_station_progress?select=work_order_no,machine_code,process_order,legacy_display_state,legacy_synced_at&legacy_display_state=in.(running,stopped)&legacy_synced_at=gte.${since}&order=legacy_synced_at.desc&limit=1000`, { signal: controller.signal });
+    if (!Array.isArray(rows)) throw new Error("舊 MES 狀態資料格式不正確");
+    for (const row of rows) {
+      const key = machtileLegacyMesStateKey(row.work_order_no, row.machine_code, row.process_order);
+      if (!states.has(key)) states.set(key, { legacy_run_state: row.legacy_display_state, legacy_state_synced_at: row.legacy_synced_at });
+    }
+  } catch (error) {
+    states.clear();
+    console.warn("legacy MES state label: legacy_station_progress unavailable", error);
+  } finally { clearTimeout(timer); }
+  return states;
+}
+
 // stage（選填）＝輕量更新的暫存物件（{ workOrders: 暫存新 workOrders, … }）：讀到 stage.assignedCardOrders／
 // stage.cardProcessReadAt、失敗直接 throw 給呼叫端整批捨棄（不動 state、不設 cardProcessError）。
 async function machtileLoadAssignedCardProcesses(stage = null) {
@@ -12595,18 +12620,18 @@ async function machtileLoadAssignedCardProcesses(stage = null) {
   try {
     const byId = new Map();
     const pageSize = 200;
-    // Flag off retains the pre-L-133 projection, so missing cloud columns cannot break cards.
-    const legacyMesStateSelect = config.enableLegacyMesStateLabel === true
-      ? ",legacy_run_state,legacy_state_synced_at"
-      : "";
+    // L-133：舊 MES 開停工狀態在 legacy_station_progress（工廠橋每輪寫）；開關關不讀，讀不到只是不顯示小標。
+    const legacyMesStatesPromise = machtileLoadLegacyMesStates();
     for (let page = 0; page < 50; page++) {
       // Both embedded parents and processes stay behind the caller's tenant RLS.
       // There is also an actual_machine_id FK: select the assigned machine FK
       // explicitly, otherwise PostgREST returns PGRST201 (ambiguous relationship).
-      const rows = await supabaseFetch(`work_order_processes?select=id,tenant_id,process_order,process_name,process_type,status,off_station_at,qty_completed,queue_order,created_at,actual_start_at,manufacture_ii_id,simulation_id${legacyMesStateSelect},work_orders!inner(id,work_order_no,part_no,part_name,quantity,due_date,status,legacy_mes_source,external_ref),machines!work_order_processes_machine_id_fkey!inner(id,machine_code)&machine_id=not.is.null&off_station_at=is.null&status=in.(${machtileCardProcessStatusFilter()})&work_orders.status=not.in.(completed,shipped,cancelled)&order=id.asc&limit=${pageSize}&offset=${page * pageSize}`, { signal: controller.signal });
+      const rows = await supabaseFetch(`work_order_processes?select=id,tenant_id,process_order,process_name,process_type,status,off_station_at,qty_completed,queue_order,created_at,actual_start_at,manufacture_ii_id,simulation_id,work_orders!inner(id,work_order_no,part_no,part_name,quantity,due_date,status,legacy_mes_source,external_ref),machines!work_order_processes_machine_id_fkey!inner(id,machine_code)&machine_id=not.is.null&off_station_at=is.null&status=in.(${machtileCardProcessStatusFilter()})&work_orders.status=not.in.(completed,shipped,cancelled)&order=id.asc&limit=${pageSize}&offset=${page * pageSize}`, { signal: controller.signal });
       if (!Array.isArray(rows)) throw new Error("工序資料格式不正確");
+      const legacyMesStates = await legacyMesStatesPromise;
       for (const row of rows) {
-        const order = machtileAssignedCardProcess(row, stage ? stage.workOrders : null);
+        const legacyState = legacyMesStates.get(machtileLegacyMesStateKey(row.work_orders?.work_order_no, row.machines?.machine_code, row.process_order));
+        const order = machtileAssignedCardProcess(legacyState ? { ...row, ...legacyState } : row, stage ? stage.workOrders : null);
         if (order) {
           byId.set(order.processId, order);
           if (row.queue_order != null) machtileScheduleState.queueOrderByProcess.set(row.id, row.queue_order);
@@ -17453,7 +17478,7 @@ async function machtileOwnMachineBaselineGuard(order, progress, progressRow) {
 
 // Monitor 卡片與開工補報共用的「本道累計已報」口徑：work_order_processes 只提供 App fallback，
 // 真正顯示值由 batch_report_progress 經 cardProgress 合併舊 MES 已報與尚待回寫數量。
-async function machtileFreshReportedTotals(order) {
+async function machtileFreshReportedTotals(order, { startBackfill = false } = {}) {
   if (!isUuid(String(order?.processId || ""))) throw new Error(machtileTranslate("takeover_stop_progress_unavailable"));
   const [processRows, progressRows] = await Promise.all([
     supabaseFetch(`work_order_processes?select=id,qty_completed,qty_defect&id=eq.${encodeURIComponent(order.processId)}&limit=1`),
@@ -17473,7 +17498,23 @@ async function machtileFreshReportedTotals(order) {
   }
   if (adoption.sourceChanged) renderWorkOrders();
   const guard = await machtileOwnMachineBaselineGuard(order, progress, progressRow);
-  const totals = { goodDone: Math.max(0, Number(progress.done)), failDone: progress.legacyKnown && Number.isFinite(Number(progress.totalFail)) ? Math.max(0, Number(progress.totalFail)) : null };
+  // L-202：不良要跟良品用同一個來源（舊 MES 有資料＝舊 MES＋待回寫；還沒資料＝App 自己的累計）。
+  // 那個來源的不良是空的＝不知道，不可以當 0（計數器總數會少扣，良品多報）→ 跟讀不到進度一樣擋下。
+  // 開工補報（startBackfill）不套這條，跟原本完全一樣：它在背景重試，中途改判會丟掉已送出的補報；
+  // 2027-01-01 查正式雲端，兩個不良欄位都規定不可空，只有 App 有不良的進行中工序是 0 筆。
+  const rawFail = progress.legacyKnown ? progressRow.legacy_fail : process.qty_defect;
+  const failDone = progress.legacyKnown ? Number(progress.totalFail) : Number(rawFail);
+  const defectUnknown = () => new Error(machtileTranslate("takeover_stop_progress_unavailable"));
+  if (!startBackfill) {
+    if (rawFail === null || rawFail === undefined || rawFail === "" || !Number.isFinite(failDone)) throw defectUnknown();
+    // App 自己的累計分不出幾件是未加工（沒進過機台）。只有一格不良時會把全部不良從計數器扣掉 → 不猜，擋下；
+    // 兩格的由後面的拆分檢查擋；E～H 組裝本來就不分兩種，照舊。
+    if (!progress.legacyKnown && failDone > 0 && config.reportTotalSemanticsEnabled === true && config.reportDefectKindsEnabled !== true
+      && !/^[EFGH]\d/i.test(String(order.machine || "").trim())) throw defectUnknown();
+  }
+  const totals = { goodDone: Math.max(0, Number(progress.done)), failDone: startBackfill
+    ? (progress.legacyKnown && Number.isFinite(Number(progress.totalFail)) ? Math.max(0, Number(progress.totalFail)) : null)
+    : Math.max(0, failDone) };
   if (config.reportDefectKindsEnabled === true) totals.failUnprocessed = progress.totalFailUnprocessed ?? null;   // L-194：null＝雲端沒給，不當 0
   if (guard && Number.isFinite(guard.otherDone)) totals.otherDone = guard.otherDone; // 只有守門機台才有；其他機台物件跟以前完全一樣
   return totals;
@@ -17614,7 +17655,7 @@ async function machtileTakeoverSubmitStop(holder, { acks = [] } = {}) {
   viewState.sending = false; viewState.offerLegacyStop = true;
   const ackInvalid = ackList.length && String(result.error?.message || "").includes("STOP_REPORT_ACK_INVALID");
   viewState.error = ackUnsupported || ackInvalid ? machtileTranslate("takeover_stop_ack_unsupported")
-    : (hmc && machtileHmcPlainReason(machtileDisplayText(result.info?.text || ""))) || result.error?.message || machtileTranslate("takeover_send_failed");
+    : ((hmc || result.info?.code === "INVALID_STOP_REASON") && machtileHmcPlainReason(machtileDisplayText(result.info?.text || ""))) || result.error?.message || machtileTranslate("takeover_send_failed");
   machtileTakeoverStopRender(holder, viewState);
 }
 // 工廠拒絕 stop_report＝DUPLICATE_SUSPECTED：重開停工對話框（同一份表單、數量先鎖住）問作業員是不是另外做的。
@@ -19534,7 +19575,7 @@ async function machtileStartBackfillResolve(commandUuid) {
       tenantId: item.snap.tenantId, processStatus: item.snap.processStatus,
     };
     const [totals, pending] = await Promise.all([
-      machtileFreshReportedTotals(target),
+      machtileFreshReportedTotals(target, { startBackfill: true }),
       machtileHasPendingReport(item.machineCode, target, { ignoreStartBackfillUuid: commandUuid }),
     ]);
     if (pending) throw new Error(machtileTranslate("takeover_stop_report_pending"));
@@ -22720,6 +22761,8 @@ function machtileHmcStateTag(order) {
 }
 function machtileLegacyMesStateMarkup(order) {
   if (config.enableLegacyMesStateLabel !== true) return "";
+  // B01／B02 平常不按開工停工（直接報工），舊 MES 狀態會一直停在很久以前的「生產中」→ 不顯示。
+  if (/^B0[12]$/.test(String(order?.machine || "").trim().toUpperCase())) return "";
   const model = window.MachTileLegacyMesStateCore?.labelModel(
     order?.legacyMesState,
     order?.legacyMesStateSyncedAt,
@@ -23485,7 +23528,7 @@ async function machtileHmcPrefillStartQty(code) {
   await Promise.all([...phases.stopped, ...phases.running].filter((order) => machtileHmcStartAsksQty(code, order)).map(async (order) => {
     const key = `order:${machtileHmcAllOrderKey(order)}`;
     try {
-      const reported = machtileStartBackfillBaseline(await machtileFreshReportedTotals(order));
+      const reported = machtileStartBackfillBaseline(await machtileFreshReportedTotals(order), code);
       if (!current() || !Number.isFinite(reported)) return;
       st.actionReported.set(key, reported);
       if (!qtyMap.has(key)) qtyMap.set(key, String(reported));
@@ -35629,17 +35672,23 @@ async function machtileSubmitBatchReportLocked(unlockSteps) {
   }
   const meta = mode === "dailyStart" ? core.MODES.dailyStart : { label: "報工" };
   const endedAt = new Date().toISOString();
-  if (config.reportTotalSemanticsEnabled === true && mode !== "dailyStart") {
+  const checkTotals = config.reportTotalSemanticsEnabled === true && mode !== "dailyStart";
+  const checkedCodes = new Set();
+  if (checkTotals) {
     try {
-      const orders = group.machines.map((code) => machtileBatchSelectedOrder(code)).filter(Boolean);
-      const totals = await Promise.all(orders.map((order) => machtileFreshReportedTotals(order)));
+      // L-202：只核對真的有填的機台；整列空白的這次不送，它的數字讀不到不可以擋住別台
+      const filled = group.machines.filter((code) => machtileBatchSelectedOrder(code) && !core.validateRow(machtileBatchRowModel(code, endedAt)).empty);
+      filled.forEach((code) => checkedCodes.add(code));
+      const orders = filled.map((code) => machtileBatchSelectedOrder(code));
+      const totals = await Promise.all(orders.map((order, index) => machtileFreshReportedTotals(order)
+        .catch((error) => { throw Object.assign(error, { batchMachine: filled[index] }); })));
       orders.forEach((order, index) => {
         machtileBatchState.freshReportedByProcess.set(String(order.processId), Number(totals[index].goodDone));
         machtileBatchState.freshFailReportedByProcess.set(String(order.processId), machtileReportedFailOrNull(totals[index]));
         machtileBatchState.freshFailUnprocessedByProcess.set(String(order.processId), totals[index].failUnprocessed);
       });
     } catch (error) {
-      machtileBatchState.formError = machtileTranslate("report_total_unavailable");
+      machtileBatchState.formError = `${error?.batchMachine ? `${error.batchMachine}：` : ""}${machtileTranslate("report_total_unavailable")}`;
       machtileRenderBatchReport();
       showToast(machtileBatchState.formError);
       return;
@@ -35655,7 +35704,9 @@ async function machtileSubmitBatchReportLocked(unlockSteps) {
   });
   const toSend = checks.filter(({ v }) => v.send);
   const bad = checks.filter(({ v }) => v.error);
-  machtileBatchState.formError = "";
+  // 核對途中才填的那一台還沒核對過已報數 → 這次不送，再按一次就會核對
+  const unchecked = checkTotals ? toSend.find(({ model }) => !checkedCodes.has(model.machineCode)) : null;
+  machtileBatchState.formError = unchecked ? `${unchecked.model.machineCode}：${machtileTranslate("report_total_unavailable")}` : "";
   if (bad.length || machtileBatchState.formError) {
     machtileRenderBatchReport();
     showToast(machtileBatchState.formError || machtileTranslate("batch_invalid_count", { count: bad.length }));
@@ -35697,7 +35748,7 @@ async function machtileSubmitBatchReportLocked(unlockSteps) {
   const summary = toSend.map(({ model, v }) => {
     const machineText = machtileLatheStepText(model.order) ? `${model.machineCode}（${machtileLatheStepText(model.order)}）` : model.machineCode;
     if (mode === "dailyStart") return machtileTranslate("batch_daily_machine_title", { machine: machineText });
-    return `${machineText} 累計 ${v.current}／這次良 ${v.good}／不良 ${v.bad}${model.defectKinds && v.bad > 0 ? `（已加工 ${v.bad - Number(model.badUnprocessed || 0)}、未加工 ${Number(model.badUnprocessed || 0)}）` : ""}${model.finished ? "／完工" : ""}`;
+    return `${machineText} 累計 ${v.current}／這次良 ${v.good}／不良 ${v.bad}${model.defectKinds && v.bad > 0 ? machtileTranslate("defect_kind_confirm_split", { processed: v.bad - Number(model.badUnprocessed || 0), unprocessed: Number(model.badUnprocessed || 0) }) : ""}${model.finished ? "／完工" : ""}`;
   }).join("\n");
   if (!window.confirm(`${meta.label}：送出 ${toSend.length} 台？\n${summary}`)) return;
   if (state.source !== "supabase") {

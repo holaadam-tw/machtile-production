@@ -11,9 +11,11 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
 const shot = (page, name) => (shots ? page.screenshot({ path: path.join(shots, `${name}.png`) }) : null);
 const W = (n) => `DEMO-2612-${String(n).padStart(4, "0")}`;
 // kinds＝false：雲端還沒更新，回的資料沒有 fail_unprocessed
-function backend({ kinds = true, seed = {}, at = "2026-12-17T16:50:00+08:00" } = {}) {
+// legacyFail：把舊 MES 已報不良改成這個值（null＝雲端沒給）；app＝舊 MES 還沒有這一道的資料，已報數只在 App
+function backend({ kinds = true, seed = {}, at = "2026-12-17T16:50:00+08:00", legacyFail, missing = [], app = false } = {}) {
   const be = makeBackend({ at }); be.reasons = REASONS; be.stops = [];
   for (const [wo, value] of Object.entries(seed)) Object.assign(be.of(wo), value);
+  if (missing.includes("A02")) be.orders.push({ ...be.of(W(901)), n: 40, mii: "MII-40", sim: "SIM-40", wo: W(902), machine: "A02", partNo: "QA-A02-1", reported: 10, fail: 0 });
   const apply = be.apply;
   be.apply = (body) => {
     const fresh = !be.cmds.has(body.p_command_uuid), out = apply(body);
@@ -22,9 +24,10 @@ function backend({ kinds = true, seed = {}, at = "2026-12-17T16:50:00+08:00" } =
   };
   be.hooks.any = (p, body) => {
     if (p === "/rpc/batch_report_progress") return { body: be.orders.filter((o) => body.p_process_ids.includes(pid(o))).map((o) => ({ process_id: pid(o), work_order_no: o.wo, machine_code: o.machine, process_order: o.sn,
-      legacy_input: 0, legacy_output: o.reported, legacy_fail: o.fail, pending_output: 0, pending_fail: 0, pending_count: 0, last_report_at: o.lastReport, actual_start_at: o.started, legacy_updated_at: o.lastReport, legacy_snapshot_at: be.now(), legacy_synced_at: be.now(),
+      legacy_input: app ? null : 0, legacy_output: app ? null : o.reported, legacy_fail: app || missing.includes(o.machine) ? null : legacyFail === undefined ? o.fail : legacyFail, pending_output: 0, pending_fail: 0, pending_count: 0, last_report_at: o.lastReport, actual_start_at: o.started, legacy_updated_at: o.lastReport, legacy_snapshot_at: be.now(), legacy_synced_at: be.now(),
       ...(kinds ? { fail_unprocessed: o.failU || 0 } : {}) })) };
     if (["/rpc/takeover_candidates", "/station_stop_notes"].includes(p)) return { body: [] };
+    if (missing.includes("A02") && p === "/v_machine_management_cards") return { body: ["A01", "A02"].map((code, i) => ({ id: be.machineId(code), machine_code: code, machine_name: code, machine_type: "車床", department_name: "車床課", status: "running", display_order: i + 1 })) };
     if (p === "/rpc/machtile_submit_stop_report") {
       be.stops.push(body);
       const o = be.live().find((x) => x.wo === body.p_order_no); Object.assign(o, { reported: o.reported + body.p_good_qty, fail: o.fail + body.p_fail_qty, status: "paused" });
@@ -86,6 +89,20 @@ const ENTRIES = {
     await form.locator('[data-takeover-reason="RUSH_ORDER"]').click(); await form.locator('[data-takeover-allow="yes"]').click(); if (dk?.np) await shot(page, "zh-停工報工-A01");
     await form.locator("[data-takeover-stop-confirm]").click(); await until(() => be.stops.length === 1, "停工送出"); return be.stops[0]; } },
 };
+// L-202：批次頁 A02 有單、但讀不到已報不良
+for (const both of [false, true]) await t(`批次｜L-202 A02 讀不到已報不良、${both ? "A02 也有填＝整批擋下並寫明 A02" : "A02 空白＝A01 照樣送"}`, { missing: ["A02"], seed: { [W(901)]: { reported: 98, fail: 5, failU: 0 } } }, async (page, be) => {
+  await page.evaluate(() => switchView("batchLathe")); const row = (code) => page.locator(`[data-batch-root="lathe"] [data-batch-row="${code}"]`); await row("A01").locator("[data-batch-current]").waitFor();
+  await page.waitForFunction(() => !document.querySelector('[data-batch-root="lathe"] [data-batch-refresh]')?.disabled && machtileBatchState.stationReportSettings.status === "loaded");
+  assert.ok(await page.evaluate(() => machtileBatchSelectedOrder("A02")?.processId), "A02 真的有選到單");
+  for (const code of both ? ["A01", "A02"] : ["A01"]) { await row(code).locator("[data-batch-operator]").selectOption({ index: 1 }); await row(code).locator("[data-batch-current]").fill(code === "A01" ? "150" : "9000"); }
+  await page.locator('[data-batch-root="lathe"] [data-batch-submit]').click();
+  if (!both) { await until(() => be.finals().length === 1, "A01 送出"); await page.waitForTimeout(500); assert.deepEqual(be.finals().map((x) => got(x)), [{ good: 47, fail: 0, reason: null, note: "" }]); return; }
+  await page.waitForFunction(() => /A02：暫時無法核對已報數量/.test(document.body.innerText)); await page.waitForTimeout(1000); assert.equal(be.finals().length, 0, "0 送出");
+});
+const stopOneField = async (page, be, total) => {
+  await cardOf(page, "A01").locator('[data-station-cmd="stop"]').click(); const form = page.locator("#machtileTakeoverSheet"); await form.locator("[data-takeover-fail]").fill("0"); await form.locator("[data-takeover-good]").fill(String(total));
+  await form.locator('[data-takeover-reason="RUSH_ORDER"]').click(); await form.locator('[data-takeover-allow="yes"]').click(); await form.locator("[data-takeover-stop-confirm]").click(); await until(() => be.stops.length === 1, "停工送出"); return be.stops[0];
+};
 for (const [entry, { wo, note, run }] of Object.entries(ENTRIES)) {
   for (const [label, dk, add, want] of CASES) await t(`${entry}｜${label}`, {}, async (page, be) => {
     const before = be.of(wo).reported; assert.deepEqual(got(await run(page, be, before + add, dk), note), want);
@@ -100,6 +117,22 @@ for (const [entry, { wo, note, run }] of Object.entries(ENTRIES)) {
     await Promise.race([attempt, page.waitForTimeout(6000)]);
     assert.equal(be.finals().length + be.stops.length, 0, "0 送出");
     assert.match(squash(await page.locator("body").innerText()), /讀不到已報的未加工不良件數/); await page.evaluate(() => 0); void attempt;
+  });
+  // L-202：已報 98＋5（都是已加工）→ 機台到 150 正確是良品 47；已報不良當 0 會算成 52
+  for (const [label, legacyFail] of [["讀不到就擋", null], ["讀得到就算對", undefined]]) for (const kindsOn of [true, false]) await t(`${entry}｜L-202 已報不良${label}${kindsOn ? "" : "（一格不良）"}`,
+    { cfg: { reportDefectKindsEnabled: kindsOn }, legacyFail, seed: { [wo]: { reported: 98, fail: 5, failU: 0 } } }, async (page, be) => {
+      const sent = () => [...be.finals(), ...be.stops].map((row) => got(row, note));
+      const attempt = (kindsOn || !entry.startsWith("停工") ? run(page, be, 150, null) : stopOneField(page, be, 150)).catch((error) => error);
+      if (legacyFail === undefined) { await attempt; assert.deepEqual(sent(), [{ good: 47, fail: 0, reason: null, note: "" }]); return; }
+      await Promise.race([attempt, page.waitForTimeout(6000)]);
+      assert.deepEqual(sent(), [], "0 送出"); assert.match(squash(await page.locator("body").innerText()), /讀不到|無法核對/); void attempt;
+    });
+  // 舊 MES 還沒有這一道的資料、只有一格不良：App 已報不良 5 件分不出有沒有進過機台（47 或 52）→ 擋下不猜；已報不良 0 就照算
+  for (const fail of [5, 0]) await t(`${entry}｜L-202 舊 MES 還沒資料、App 已報不良 ${fail}（一格不良）`, { app: true, cfg: { reportDefectKindsEnabled: false }, seed: { [wo]: { reported: 98, fail } } }, async (page, be) => {
+    const attempt = (entry.startsWith("停工") ? stopOneField(page, be, 150) : run(page, be, 150, null)).catch((error) => error);
+    if (!fail) { const row = await attempt; assert.deepEqual(got(row, note), { good: 52, fail: 0, reason: null, note: "" }); return; }
+    await Promise.race([attempt, page.waitForTimeout(6000)]);
+    assert.equal(be.finals().length + be.stops.length, 0, "0 送出"); assert.match(squash(await page.locator("body").innerText()), /讀不到|無法核對/); void attempt;
   });
   // 旗標關：雲端有沒有新欄位，畫面都沒有新格子，全部不良照舊從總數扣
   await t(`${entry}｜旗標關＝照舊`, { cfg: { reportDefectKindsEnabled: false }, seed: { [wo]: { reported: 98, fail: 5, failU: 3 } } }, async (page, be) => {
@@ -176,6 +209,26 @@ for (const [name, kinds, want] of [["開工補報：基準扣掉未加工（98�
     else { assert.doesNotMatch(text + label, /補報 \d+ 件/); if (await confirm.isEnabled()) await confirm.click(); await page.waitForTimeout(2500); assert.equal(be.finals().length, 0); }
   });
 }
+// 平板包審查必修 1：B03–B07 一次開工多張的畫面要跟 A 機同一個基準（良 98＋不良 5−未加工 3＝100），按鈕寫幾件就送幾件
+for (const [name, kinds, total, want] of [["102 → 補 2", true, "102", 2], ["150 → 補 50", true, "150", 50], ["100 → 不補", true, "", 0], ["雲端沒回未加工件數 → 不補、照樣能開工", false, "150", null]]) {
+  await t(`B03 多張開工：${name}`, { kinds, at: "2026-12-17T08:10:00+08:00", seed: { [W(301)]: { reported: 98, fail: 5, failU: 3, status: "paused" }, [W(302)]: { off: true } }, open: { flag: ["B01", "B02", "B03", "B04", "B05", "B06", "B07"], dailyStartFlag: ["B03", "B04", "B05", "B06", "B07"] } }, async (page, be) => {
+    await page.locator('[data-hmc-action="start"][data-hmc-machine="B03"]').click(); const submit = sheet(page).locator("[data-hmcall-action-submit]"); await submit.waitFor();
+    const qty = sheet(page).locator("[data-hmcall-action-qty]"); await until(() => qty.count().then((n) => n === 1), "只有一張續做單"); await page.waitForTimeout(1500);
+    assert.equal(await qty.inputValue(), kinds ? "100" : "", "先帶出的機台總數");
+    if (total) await qty.fill(total); await page.waitForTimeout(300);
+    const label = squash(await submit.innerText()); assert.equal(label, want ? `開工 1 張並補報 ${want} 件` : "開工 1 張"); assert.doesNotMatch(squash(await sheet(page).innerText()), /比系統少/);
+    await submit.click(); await until(() => be.commands("start").length === 1, "開工");
+    if (want) { await until(() => be.finals().length === 1, "補報送出", 30000); assert.deepEqual([be.finals()[0].p_good_qty, be.finals()[0].p_fail_qty], [want, 0], "送出的件數＝按鈕寫的件數"); }
+    await page.waitForTimeout(want ? 1500 : 4000); assert.equal(be.finals().length, want ? 1 : 0); assert.equal(be.of(W(301)).status, "running");
+  });
+}
+// 必修 3：雲端名單還沒有「換機台」時，A、B 都要說清楚沒停工、沒送件數，不能叫人去查工單資料
+await t("停工原因還沒啟用：A 機說清楚沒停工", {}, async (page, be) => {
+  const base = be.hooks.any; be.hooks.any = async (p, body, q) => (p === "/rpc/machtile_submit_stop_report" ? (be.stops.push(body), { status: 400, body: { code: "P0001", message: "INVALID_STOP_REASON" } }) : base(p, body, q));
+  await cardOf(page, "A01").locator('[data-station-cmd="stop"]').click(); const form = page.locator("#machtileTakeoverSheet"); await form.locator("[data-takeover-good]").fill("250"); await fillKinds(form, { p: 0, u: 0 });
+  await form.locator('[data-takeover-reason="MACHINE_CHANGE"]').click(); await form.locator('[data-takeover-allow="yes"]').click(); await form.locator("[data-takeover-stop-confirm]").click(); await until(() => be.stops.length === 1, "送過一次"); await page.waitForTimeout(800);
+  assert.equal(be.stops[0].p_stop_reason_code, "MACHINE_CHANGE"); assert.match(squash(await form.innerText()), /這個停工原因還沒啟用，這次沒有停工，件數也沒有送出/); assert.doesNotMatch(await form.innerText(), /INVALID_STOP_REASON|工單資料不完整/); assert.equal(be.of(W(901)).status, "running");
+});
 await t("組裝 E–H 維持原樣", {}, async (page) => { for (const [code, on] of [["F01", false], ["H01", false], ["A05", true], ["B07", true], ["C05", true]]) assert.equal(await page.evaluate((c) => machtileDefectKindsOn(c), code), on, code); });
 // L-193（旗標關也要對）：A05 實例 良 413＋不良 1、工單 414
 for (const on of [false, true]) await t(`L-193 完工：良 413＋不良 1／工單 414 不再說還有 1 件（旗標${on ? "開" : "關"}）`, { cfg: { enableCloseShortGuard: true, closeShortGuardMachines: ["A01"], shortCompletionMachines: ["A01"], reportDefectKindsEnabled: on }, seed: { [W(901)]: { planned: 414, reported: 413, fail: 1 } } }, async (page) => {

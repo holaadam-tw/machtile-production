@@ -6,12 +6,15 @@ import path from "node:path";
 import { appDir, cardOf, id, launch, makeBackend, open as rawOpen, openAction, openReportPage, pid, problems, rowOf, sheet, squash, until } from "./hmcAllOrdersFixture.mjs";
 
 const B = ["B03", "B04", "B05", "B06", "B07"], A = ["A01", "A02", "A03", "A04", "A05"], ALL_HMC = ["B01", "B02", ...B];
-const BASE = process.env.MACHTILE_L180_BASE || "d0b07045c0f70ea840416fca8eeae38066cb603d";
+const BASE = process.env.MACHTILE_L180_BASE || "5b3ef3a8ebe897551bd3c0b71b977a275d4c656d";
 const W = (n) => `DEMO-2612-${String(n).padStart(4, "0")}`;
+// 不良分兩格：正式設定是開。兩種畫面都要跑：預設＝開；MACHTILE_TEST_KINDS=off＝舊的一格。
+const KINDS = process.env.MACHTILE_TEST_KINDS !== "off";
 let mutation = null;
 const opened = [];
 const start = async (be, { cfg = {}, ...options } = {}) => {
-  const value = await rawOpen(be, { flag: ALL_HMC, dailyStartFlag: B, ...(mutation ? { patch: mutation } : {}), ...options, cfg: { takeoverMachines: [...A, ...B], ...cfg } });
+  be.kinds = KINDS;   // 雲端有給「已報不良裡幾件未加工」；沒給時畫面會擋住不送（defectKinds 測試另外驗）
+  const value = await rawOpen(be, { flag: ALL_HMC, dailyStartFlag: B, ...(mutation ? { patch: mutation } : {}), ...options, cfg: { takeoverMachines: [...A, ...B], reportDefectKindsEnabled: KINDS, ...cfg } });
   opened.push(value);
   await value.page.waitForFunction(() => machtileTakeover.availability !== "probing" && machtileDeferredLoadsSettled === true);
   return value;
@@ -104,9 +107,10 @@ const reload = async (page) => {
 };
 const openStop = async (page, wo, code = "B03") => { await openAction(page, "stop", code); if (await sheet(page).isVisible()) await pick(page, wo).click(); await form(page).locator("[data-takeover-stop-order]").waitFor(); };
 const fillStop = async (page, { total, bad = 0, allow = "yes" }) => {
-  const f = form(page); await f.locator("[data-takeover-good]").fill(String(total)); await f.locator("[data-takeover-fail]").fill(String(bad));
+  const f = form(page); await f.locator("[data-takeover-good]").fill(String(total)); if (await f.locator("[data-defect-kinds]").count()) { if (bad) await f.locator('[data-dk-field="processed"]').fill(String(bad)); } else await f.locator("[data-takeover-fail]").fill(String(bad));
   await f.locator('[data-takeover-reason="RUSH_ORDER"]').click(); await f.locator(`[data-takeover-allow="${allow}"]`).click();
 };
+const pickReason = (page, value) => form(page).locator("[data-dk-field=\"reasonProcessed\"], [data-takeover-fail-reason]").first().selectOption(value);
 const send = (page) => form(page).locator("[data-takeover-stop-confirm]").click();
 const openStart = async (page, code = "B06") => { await openAction(page, "start", code); await page.waitForFunction(() => !["loading", "idle"].includes(machtileHmcTakeoverState.status)); await page.waitForTimeout(150); };
 const stopArgs = (b) => [b.p_machine_code, b.p_order_no, b.p_index_sn, b.p_part_no, b.p_manufacture_ii_id, b.p_expected_simulation_id, b.p_good_qty, b.p_fail_qty, b.p_allow_takeover];
@@ -290,17 +294,17 @@ const pages = async (options) => {
   out["名單讀取次數"] = be.requests.filter((x) => x.includes("/rpc/takeover_candidates")).length; return out;
 };
 t("j 名單只有 A 機：B03–B07、B01／B02、A01 的卡片、開工、停工畫面都跟 main 逐字相同，也不多讀名單", async () => {
-  const cfg = { takeoverMachines: A }, before = await pages({ cfg, base: BASE, patch: null }), now = await pages({ cfg });
+  const cfg = { takeoverMachines: A, reportDefectKindsEnabled: false, cardStepTotalEnabled: false }, before = await pages({ cfg, base: BASE, patch: null }), now = await pages({ cfg });
   for (const key of Object.keys(before)) assert.equal(now[key] === before[key], true, `${key} 要跟 main 一樣`);
   assert.doesNotMatch(now["開工 B06"], /別台停工/);
 });
 t("j2 名單加了 B03–B07：B01／B02、A01 仍跟 main 逐字相同；B 機才有新區塊", async () => {
-  const before = await pages({ cfg: { takeoverMachines: A }, base: BASE, patch: null }), now = await pages({});
+  const before = await pages({ cfg: { takeoverMachines: A, reportDefectKindsEnabled: false, cardStepTotalEnabled: false }, base: BASE, patch: null }), now = await pages({ cfg: { reportDefectKindsEnabled: false, cardStepTotalEnabled: false } });
   for (const key of Object.keys(before).filter((x) => /A01|B01|B02/.test(x))) assert.equal(now[key] === before[key], true, `${key} 要跟 main 一樣`);
   assert.match(now["開工 B06"], /別台停工、可以接手的單/); assert.match(now["停工 B03"], /takeover-panel/);
 });
 t("r 停工有不良：原因分已加工／未加工；選「其他」沒寫原因不送，寫了才送", async () => {
-  const be = backend(); be.reasons = ["尺寸不良", "外觀", "刀具崩", "試刀", "材料不良", "前一站做壞", "漏油", "異音", "其他"]; const { page } = await start(be); await openStop(page, W(302)); await fillStop(page, { total: 25, bad: 1 });
+  const be = backend(); be.reasons = ["尺寸不良", "外觀", "刀具崩", "試刀", "材料不良", "前一站做壞", "漏油", "異音", "其他"]; const { page } = await start(be, { cfg: { reportDefectKindsEnabled: false } }); await openStop(page, W(302)); await fillStop(page, { total: 25, bad: 1 });
   await page.waitForFunction(() => /前一站做壞/.test(document.querySelector("[data-takeover-fail-reason]")?.innerHTML || ""), null, { timeout: 5000 });
   const f = form(page), groups = await f.locator("[data-takeover-fail-reason]").evaluate((s) => [...s.children].map((c) => c.tagName === "OPTGROUP" ? [...c.children].map((o) => o.value) : c.value));
   assert.deepEqual(groups, ["", ["尺寸不良", "外觀", "刀具崩", "試刀"], ["材料不良", "前一站做壞"], "其他"]);
@@ -326,7 +330,7 @@ t("o2 只有已報不良變了也不送；重讀不到、別台報工還在等�
 });
 t("o3 正在問「不良偏高再確認」時已報數變了：不沿用那次確認，回到可以改數量；再送不帶確認碼", async () => {
   const be = backend(); be.stopResult = (row) => (row.l180.p_acks ? null : "HIGH_FAIL_RATIO"); const { page } = await start(be); await openStop(page, W(302)); await fillStop(page, { total: 23, bad: 1 });
-  await form(page).locator("[data-takeover-fail-reason]").selectOption("尺寸不良"); await send(page); const again = form(page).locator("[data-takeover-dup-confirm]"); await again.waitFor();
+  await pickReason(page, "尺寸不良"); await send(page); const again = form(page).locator("[data-takeover-dup-confirm]"); await again.waitFor();
   be.of(W(302)).reported += 1; await again.click(); await until(async () => /20 → 21 件/.test(await form(page).innerText()), "提示"); assert.equal(be.stops.length, 1); assert.equal(await again.count(), 0);
   assert.equal(await form(page).locator("[data-takeover-good]").getAttribute("readonly"), null); await send(page); await until(() => be.stops.length === 2, "重送"); assert.equal(be.stops[1].p_acks, undefined); assert.deepEqual([be.stops[1].p_good_qty, be.stops[1].p_fail_qty], [1, 1]);
   await again.waitFor(); await again.click(); await until(() => be.stops.length === 3, "確認"); assert.deepEqual(be.stops[2].p_acks, ["HIGH_FAIL_RATIO"]); await until(() => be.of(W(302)).status === "paused", "套用");

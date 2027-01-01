@@ -5,7 +5,7 @@
 // 用法：node l132EntriesMatrix.browser.test.mjs [--row=代號,代號] [--col=代號,代號] [--off-only] [--no-off]
 import { launch, makeBackend, open, problems, pid, id, user, until } from "./hmcAllOrdersFixture.mjs";
 
-const BASELINE = "7cdcc7c";           // origin/main（開關關閉時的比對基準）
+const BASELINE = "5b3ef3a8ebe897551bd3c0b71b977a275d4c656d"; // 12/31 換成當時正式版，下次上線後要跟著換（開關關閉時的比對基準）
 const READ_DELAY = 700;
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, v = "1"] = a.replace(/^--/, "").split("="); return [k, v]; }));
 const pick = (key) => (args[key] ? new Set(args[key].split(",")) : null);
@@ -226,7 +226,7 @@ const finishNext = {
     const { page } = fx;
     await click(fx, '#workOrderGrid .machine-finish-button[data-report-machine="A01"]');
     await page.locator("#finishSheet.is-open").waitFor();
-    await page.locator("#completedQty").fill("100"); await page.locator("#defectQty").fill("0");
+    await page.locator("#completedQty").fill("100"); if (await page.locator("#defectQty").isVisible()) await page.locator("#defectQty").fill("0");
     const operator = page.locator(`#reportForm input[type="checkbox"][value="${user.id}"]`); if (await operator.count()) await operator.check();
     await sleep(800); await click(fx, "#reportForm .submit-report");
     const ok = page.locator('#singleStationReportPanel [data-station-report-confirm="A01"]'); await ok.waitFor({ timeout: 12000 });
@@ -489,6 +489,8 @@ async function offRun(row, base, twice = false) {
 }
 async function offCell(row) {
   const main = await offRun(row, BASELINE), now = await offRun(row, "");
+  need(main.reads.length && now.reads.length, `讀取是空的，不能算相同（底版 ${main.reads.length} 種、目前 ${now.reads.length} 種）`);
+  need(main.writes.length && now.writes.length, `寫入是空的，不能算相同（底版 ${main.writes.length} 筆、目前 ${now.writes.length} 筆）`);
   need(JSON.stringify(now.writes) === JSON.stringify(main.writes), `寫入不同：${main.writes.map((w, i) => (w === now.writes[i] ? "" : `第 ${i + 1} 筆 main=${w} 目前=${now.writes[i]}`)).filter(Boolean).join("；")}（main ${main.writes.length} 筆、目前 ${now.writes.length} 筆）`);
   const more = now.reads.filter((x) => !main.reads.includes(x)), less = main.reads.filter((x) => !now.reads.includes(x));
   need(!more.length && !less.length, `讀取不同：多 ${more}；少 ${less}`);

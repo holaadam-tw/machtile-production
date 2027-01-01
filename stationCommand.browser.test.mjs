@@ -2284,6 +2284,20 @@ console.log("\n== 390px：補報預覽被擋（例如上一道委外未收貨）
   await context.close();
 }
 
+console.log("\n== 390px：L-202 開工補報跟原本一樣：平板有不良、舊 MES 還沒資料時不丟、補 68 件一次 ==");
+for (const good of [0, 68]) {
+  const commandUuid = "dddddddd-dddd-4ddd-8ddd-dddddddddddd", key = "machtile.stationCmdStartBackfill.v1";
+  const queued = { [commandUuid]: { machineCode: "A04", ...(good ? { good } : {}), snap: { qty: 208, processId: id(304), workOrderId: id(104), orderNo: "XX01202502050012", tenantId: T, processStatus: "running" } } };
+  const be = makeBackend({ dailyStartDone: true });
+  be.procExtra["XX01202502050012"] = { qty_completed: 140, qty_defect: 5 };
+  be.progressRows = [{ process_id: id(304), legacy_output: null, legacy_fail: null, pending_output: 0, pending_fail: 0, pending_count: 0 }];
+  const { context, page } = await newPage(browser, "phone", { backend: be, configExtra: 'stationCommandMachines: ["A04"], startBackfillEnabled: true, enableStationReport: true, stationReportMachines: ["A04"], reportTotalSemanticsEnabled: true, reportDefectKindsEnabled: true,', preload: { [key]: JSON.stringify(queued) } });
+  await page.waitForFunction(([k, uuid]) => JSON.parse(localStorage.getItem(k) || "{}")[uuid] == null, [key, commandUuid], { timeout: 15000 });
+  const saved = be.reportUpserts.map((x) => x.p_payload).filter((x) => x?.report_payload?.start_backfill);
+  ok(saved.length === 1 && saved[0].completed_qty === 68, `${good ? "件數已算好" : "還沒算"}：補 68 件恰好一次`, JSON.stringify(saved.map((x) => x.completed_qty)));
+  await context.close();
+}
+
 console.log("\n== 390px：補報第一次算出的 good 固定，重試不因最新已報較小而改量 ==");
 {
   const commandUuid = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

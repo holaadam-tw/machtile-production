@@ -4,7 +4,7 @@
 // 逐字比對的基準＝環境變數 MACHTILE_FLAG_OFF_BASE（預設 a8cc6dd，這個功能之前的版本）。
 import assert from "node:assert/strict";
 import { cardOf, fill, id, idle, launch, makeBackend, open as rawOpen, openAction, openReportPage, pid, problems, rowOf, sendAll, sheet, squash, toConfirm, until } from "./hmcAllOrdersFixture.mjs";
-const BASE = process.env.MACHTILE_FLAG_OFF_BASE || "a8cc6dd";
+const BASE = process.env.MACHTILE_FLAG_OFF_BASE || "5b3ef3a8ebe897551bd3c0b71b977a275d4c656d"; // 12/31 換成當時正式版，下次上線後要跟著換
 const W = (n) => `DEMO-2612-${String(n).padStart(4, "0")}`;
 const MORNING = "2026-12-17T08:10:00+08:00", EVENING = "2026-12-17T16:50:00+08:00";
 let mutation = null;
@@ -259,7 +259,7 @@ t("h 同一張單兩道同時在這台：各算各的", async () => {
   assert.deepEqual(be.appRecords.map((r) => r.process_id).sort(), [pid(one), pid(be.of(W(101), 3))].sort());
 });
 t("t 不良：要選原因；良品＝增加量扣不良；收起不良就不帶", async () => {
-  const be = makeBackend({ at: EVENING }); const { page } = await open(be); await openReportPage(page); const row = rowOf(page, W(101));
+  const be = makeBackend({ at: EVENING }); const { page } = await open(be, { cfg: { reportDefectKindsEnabled: false } }); await openReportPage(page); const row = rowOf(page, W(101));
   await row.locator("[data-hmcall-bad-toggle]").click(); await row.locator("[data-hmcall-total]").fill("108"); await row.locator("[data-hmcall-bad]").fill("2");
   assert.match(await status(page, W(101)), /請選不良原因/); assert.ok(await submitBtn(page).isDisabled()); await row.locator("[data-hmcall-reason]").selectOption("尺寸不良");
   await rowOf(page, W(102)).locator("[data-hmcall-bad-toggle]").click(); await rowOf(page, W(102)).locator("[data-hmcall-bad]").fill("3"); await rowOf(page, W(102)).locator("[data-hmcall-bad-toggle]").click(); await fill(page, W(102), 45);
@@ -564,17 +564,19 @@ const lines = (a, b) => { const x = a.split("\n"), y = b.split("\n"), i = x.find
 const isL147LatestStopsRead = (request) => request.startsWith("GET /station_stop_notes?")
   && request.includes("select=order_no,index_sn,source_machine,allow_takeover,stopped_at,status")
   && request.includes("status=eq.stopped");
+// 固定等 1 秒在電腦忙時會讀到還沒畫完的畫面（12/31 i2 假紅）：連續兩次一樣才算畫好；一直在變就直接失敗
+async function settled(page, read, what) { let last = ""; for (let n = 0; n < 24; n += 1) { const now = await read(); if (now && now === last) return now; last = now; await page.waitForTimeout(400); } throw new Error(`${what}：畫面一直沒有穩定或是空的`); }
 t("i 旗標關：整頁（卡片、批次頁）跟之前的版本逐字相同", async () => {
   const run = async (opts) => { const be = makeBackend({ at: EVENING }); const { page } = await open(be, { flag: null, ...opts }); await page.waitForTimeout(1200); const cards = await dom(page); await page.evaluate(() => machtileSetCardPick("B01", machtileMachineCardOrders().find((o) => o.machine === "B01").processId)); await page.waitForTimeout(500); const picked = await dom(page); await page.evaluate(() => openReport("", { machine: "B01", reportType: "noon" })); await page.waitForTimeout(1200); const sheetDom = await dom(page); await page.evaluate(() => { closeReport(); switchView("batchMill"); }); await page.waitForTimeout(1500); const batch = await dom(page); assert.match(batch, /DEMO-2612-030/); return [cards, picked, sheetDom, batch, be.requests.filter((r) => !r.includes("/line_notification_log") && !isL147LatestStopsRead(r)).map((r) => r.replace(/=gte\.[^&]*|cb=\d+/g, "")).sort().join("\n")]; };
-  const before = await run({ base: BASE }), now = await run({}), empty = await run({ flag: [] }); for (const i of [0, 1, 2, 3, 4]) { assert.equal(lines(now[i], before[i]), ""); assert.equal(lines(empty[i], before[i]), ""); }
+  const before = await run({ base: BASE }), now = await run({}), empty = await run({ flag: [] }); assert.equal(before.length, 5); for (const i of [0, 1, 2, 3, 4]) { assert.ok(before[i] && now[i] && empty[i], `第 ${i} 項：兩邊都要有東西`); assert.equal(lines(now[i], before[i]), ""); assert.equal(lines(empty[i], before[i]), ""); }
 });
 t("i2 旗標開：A01 與 B03–B07 每台卡片、報工頁逐字相同；B03 指令相同", async () => {
   const unchanged = ["A01", "B03", "B04", "B05", "B06", "B07"];
   const run = async (opts) => { const be = makeBackend({ at: EVENING }); const { page } = await open(be, opts); await page.waitForTimeout(800); const out = []; for (const code of unchanged) out.push(await cardOf(page, code).evaluate((e) => e.outerHTML)); await page.evaluate(() => machtileSetCardPick("B03", machtileMachineCardOrders().find((o) => o.machine === "B03").processId)); await page.waitForTimeout(400); out.push(await cardOf(page, "B03").evaluate((e) => e.outerHTML));
-    for (const code of unchanged) { await page.evaluate((c) => openReport("", { machine: c, reportType: "noon" }), code); await page.waitForTimeout(1000); out.push(await page.locator("#reportSheet").evaluate((e) => e.outerHTML)); await page.evaluate(() => closeReport()); }
+    for (const code of unchanged) { await page.evaluate((c) => openReport("", { machine: c, reportType: "noon" }), code); await page.waitForTimeout(1000); out.push(await settled(page, () => page.locator("#reportSheet").evaluate((e) => e.outerHTML), `${code} 報工頁`)); await page.evaluate(() => closeReport()); }
     await page.evaluate(() => switchView("batchMill")); await page.waitForTimeout(1500); const batch = await page.locator("#batchMillView").innerHTML(); assert.match(batch, /DEMO-2612-030/); out.push(batch); await page.evaluate(() => switchView("dashboard"));
     await page.evaluate(() => machtileStationCmdOpen("stop", "B03")); await page.waitForTimeout(700); out.push(await cmdSheet(page).evaluate((e) => e.outerHTML)); await confirmCmd(page).click(); await page.waitForTimeout(700); out.push(JSON.stringify(be.commands().map(({ p_command_uuid, ...c }) => c))); return out; };
-  const before = await run({ base: BASE, flag: null }), now = await run({}); assert.equal(now.length, before.length); now.forEach((v, i) => assert.equal(lines(v, before[i]), "", `第 ${i} 項`)); assert.match(now.at(-1), /DEMO-2612-030/);
+  const before = await run({ base: BASE, flag: null }), now = await run({}); assert.equal(now.length, before.length); assert.ok(now.length > 6 && [...now, ...before].every(Boolean), "兩邊都要有東西"); now.forEach((v, i) => assert.equal(lines(v, before[i]), "", `第 ${i} 項`)); assert.match(now.at(-1), /DEMO-2612-030/);
 });
 
 async function hold(page, done, ms = 40000) { const at = Date.now(); while (Date.now() - at < ms) { if (await done()) return; const b = page.locator('[data-station-report-confirm="B01"]').first(); if (await b.isVisible().catch(() => false)) { await b.dispatchEvent("pointerdown", { button: 0, pointerId: 1, isPrimary: true }); await page.waitForTimeout(1300); await b.dispatchEvent("pointerup", { button: 0, pointerId: 1 }).catch(() => {}); } await page.waitForTimeout(250); } throw new Error("完工送不出去"); }

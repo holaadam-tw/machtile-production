@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { cardOf, launch, makeBackend, open, pid, problems, sheet, until } from "./hmcAllOrdersFixture.mjs";
 const FLAG = ["B03", "B04", "B05", "B06", "B07"], AT = "2026-12-17T14:20:00+08:00";
+const BASE = "5b3ef3a8ebe897551bd3c0b71b977a275d4c656d"; // 12/31 換成當時正式版，下次上線後要跟著換
 const W = (n) => `DEMO-2612-${String(n).padStart(4, "0")}`;
 const MUTATIONS = {
   // 依序送出改回同時送
@@ -81,7 +82,7 @@ t("a 一次送 4 張：依序送、每張等工廠結果、不撞在途、數量
   const qty = sheet(page).locator("[data-hmcall-action-qty]"); assert.equal(await qty.count(), 2);
   await qty.nth(0).fill("18"); await qty.nth(1).fill("27");
   await check(page, "data-hmcall-pick-row", W(303)); await check(page, "data-hmcall-pool-row", W(201));
-  assert.equal(await sheet(page).locator("[data-hmcall-action-submit]").innerText(), "開工 4 張");
+  assert.equal(await sheet(page).locator("[data-hmcall-action-submit]").innerText(), "開工 4 張並補報 15 件");
   // 畫面上的進度字一路記下來（頁面內 MutationObserver），結束後再比
   await page.evaluate(() => { window.__heads = []; new MutationObserver(() => { const text = document.querySelector("#hmcAllOrdersSheet [data-hmcall-batch-head]")?.textContent || ""; if (text && window.__heads.at(-1) !== text) window.__heads.push(text); }).observe(document.body, { subtree: true, childList: true, characterData: true }); });
   await page.evaluate(() => { void machtileHmcSubmitBatchStart(); void machtileHmcSubmitBatchStart(); });
@@ -162,7 +163,7 @@ t("d 昨天開工、今天還在做：卡片報工／停工／完工可按、報
 
 t("e A01、B01、B02 跟底版逐字不變（測試旗標與正式設定各比一次；正式設定再比 A01 開工／停工確認卡）", async () => {
   for (const liveConfig of [false, true]) {
-    const base = await start(makeBackend({ at: AT }), { flag: liveConfig ? FLAG : null, base: "54a6da49", patch: null, liveConfig });
+    const base = await start(makeBackend({ at: AT }), { flag: liveConfig ? FLAG : null, base: BASE, patch: null, liveConfig });
     const now = await start(makeBackend({ at: AT }), { liveConfig });
     for (const code of ["A01", "B01", "B02"]) assert.equal(await cardOf(now.page, code).evaluate((e) => e.outerHTML), await cardOf(base.page, code).evaluate((e) => e.outerHTML), `${code} 逐字不變（liveConfig=${liveConfig}）`);
     await base.close(); await now.close();
@@ -170,7 +171,7 @@ t("e A01、B01、B02 跟底版逐字不變（測試旗標與正式設定各比�
   // 正式設定：A01 開工（先停工）、停工（在做）確認卡文字逐字相同（A 機照舊寫舊 MES，不動）
   for (const [kind, status] of [["start", "paused"], ["stop", "running"]]) {
     const texts = [];
-    for (const options of [{ base: "54a6da49", patch: null }, {}]) {
+    for (const options of [{ base: BASE, patch: null }, {}]) {
       const be = makeBackend({ at: AT }); be.of("DEMO-2612-0901").status = status;
       const s = await start(be, { liveConfig: true, ...options });
       await cardOf(s.page, "A01").locator(`[data-station-cmd="${kind}"]`).click();
@@ -179,6 +180,7 @@ t("e A01、B01、B02 跟底版逐字不變（測試旗標與正式設定各比�
       await s.page.waitForFunction(() => (!machtileStationCmd.sheet || !machtileStationCmd.sheet.loading) && /DEMO-2612-0901/.test(document.querySelector(".station-cmd-panel")?.innerText || ""));
       texts.push(await panel.innerText()); await s.close();
     }
+    assert.ok(texts[0] && texts[1], `A01 ${kind} 視窗：兩邊都要有東西`);
     assert.equal(texts[1], texts[0], `A01 ${kind} 視窗逐字不變`);
   }
 });
@@ -247,15 +249,15 @@ t("h 開工送出回應斷線（工廠其實收到）：之後查到套用，數
 });
 
 // ---- Genspark 審查（r6）回歸 ----
-// B01／B02 開全部掛單畫面時（測試旗標含 B01、B02）：沒有開工中的單、或有「看不到狀態」的單，卡片與報工畫面都要跟 r21 逐字相同
-t("i B01、B02 沒有開工中的單／有看不到狀態的單：卡片與報工畫面跟 r21 逐字相同（Genspark #1 #2）", async () => {
+// B01／B02 開全部掛單畫面時（測試旗標含 B01、B02）：沒有開工中的單、或有「看不到狀態」的單，卡片與報工畫面都要跟底版（正式版）逐字相同
+t("i B01、B02 沒有開工中的單／有看不到狀態的單：卡片與報工畫面跟底版（正式版）逐字相同（Genspark #1 #2）", async () => {
   const flag = ["B01", "B02", ...FLAG];
   const seed = () => { const be = makeBackend({ at: AT }); be.orders.filter((o) => o.machine === "B01").forEach((o) => { o.status = "paused"; });
     for (const n of [111, 112]) be.add({ machine: "B01", wo: W(n), partNo: `QA-B01-${n}`, part: "未開工單", status: "pending", started: null, reported: 0 });
     return be; };
   for (const blind of [false, true]) {
     const shots = [];
-    for (const options of [{ base: "54a6da49", patch: null }, {}]) {
+    for (const options of [{ base: BASE, patch: null }, {}]) {
       const s = await start(seed(), { flag, ...options });
       // blind＝把「看不到狀態」強制打開（r22 已拿掉這條路，但 B01/B02 在 r21 一律不算 unknown；畫面不可因此改變）
       if (blind) await s.page.evaluate(() => { window.machtileHmcCloudBlind = () => true; renderWorkOrders(); });
@@ -264,6 +266,7 @@ t("i B01、B02 沒有開工中的單／有看不到狀態的單：卡片與報�
       await s.page.evaluate(() => machtileOpenHmcAllOrders("B01")); await s.page.waitForFunction(() => machtileHmcAllOrdersState.open && !machtileHmcAllOrdersState.loading);
       shots.push({ cards, report: await sheet(s.page).evaluate((e) => e.innerHTML) }); await s.close();
     }
+    for (const shot of shots) assert.ok(shot.report.includes("data-hmcall") && shot.cards.every((card) => card.length > 200), "B01、B02：兩邊都要有東西");
     assert.equal(shots[1].cards[0], shots[0].cards[0], `B01 卡片逐字不變（blind=${blind}）`);
     assert.equal(shots[1].cards[1], shots[0].cards[1], `B02 卡片逐字不變（blind=${blind}）`);
     assert.equal(shots[1].report, shots[0].report, `B01 報工畫面逐字不變（blind=${blind}）`);

@@ -6,7 +6,7 @@ import path from "node:path";
 import { appDir, cardOf, fill, idle, launch, makeBackend, open as rawOpen, openAction, openReportPage, pid, problems, rowOf, sendAll, sheet, squash, until } from "./hmcAllOrdersFixture.mjs";
 
 const FLAG = ["B03", "B04", "B05", "B06", "B07"];
-const BASE = process.env.MACHTILE_FLAG_OFF_BASE || "5473044bb295e009cd536588155dfc34d5de9d24";
+const BASE = process.env.MACHTILE_FLAG_OFF_BASE || "5b3ef3a8ebe897551bd3c0b71b977a275d4c656d"; // 12/31 換成當時正式版，下次上線後要跟著換
 const W = (n) => `DEMO-2612-${String(n).padStart(4, "0")}`;
 const EVENING = "2026-12-17T16:50:00+08:00";
 let mutation = null;
@@ -255,7 +255,7 @@ t("o 旗標全關整頁、只開 B03 時其他台，都跟底版逐字相同", a
 });
 t("z 正式設定原樣：B03 用新畫面、B04–B07 也用；B01／B02 開放後走六塊盤全部掛單畫面（L-136）", async () => {
   const { page } = await start(makeBackend(), { liveConfig: true });
-  assert.deepEqual(await page.evaluate(() => [...config.hmcAllOrdersMachines]), ["B01", "B02", ...FLAG]); assert.equal(await page.evaluate(() => config.cardStepTotalEnabled), false);
+  assert.deepEqual(await page.evaluate(() => [...config.hmcAllOrdersMachines]), ["B01", "B02", ...FLAG]); assert.equal(await page.evaluate(() => config.cardStepTotalEnabled), true);
   assert.equal(await cardOf(page, "B03").locator("[data-hmcall-strip-order]").count() >= 2, true);
   for (const code of FLAG) assert.equal(await cardOf(page, code).locator("[data-hmcall-orders]").count(), 1, code);
   for (const code of ["B01", "B02"]) {

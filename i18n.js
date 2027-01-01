@@ -878,6 +878,8 @@
       defect_kind_err_note_processed: "請寫已加工不良的原因",
       defect_kind_err_reason_unprocessed: "請選未加工不良的原因",
       defect_kind_err_note_unprocessed: "請寫未加工不良的原因",
+      defect_kind_confirm_split: "（已加工 {{processed}}、未加工 {{unprocessed}}）",
+      op_rej_invalid_stop_reason: "這個停工原因還沒啟用，這次沒有停工，件數也沒有送出。請改選別的原因再送。",
       report_fail_reason_label: "不良原因（有不良時必選）",
       report_fail_reason_placeholder: "選擇不良原因",
       report_fail_reason_required: "有不良數時，需選擇不良原因",
@@ -2482,6 +2484,8 @@
       defect_kind_err_note_processed: "Hãy ghi lý do lỗi đã gia công", // _draft
       defect_kind_err_reason_unprocessed: "Hãy chọn lý do lỗi chưa gia công", // _draft
       defect_kind_err_note_unprocessed: "Hãy ghi lý do lỗi chưa gia công", // _draft
+      defect_kind_confirm_split: " (đã gia công {{processed}}, chưa gia công {{unprocessed}})", // _draft
+      op_rej_invalid_stop_reason: "Lý do dừng máy này chưa được bật; lần này chưa dừng máy và số lượng cũng chưa được gửi. Hãy chọn lý do khác rồi gửi lại.", // _draft
       report_fail_reason_label: "Lý do lỗi (bắt buộc khi có sản phẩm lỗi)", // _draft
       report_fail_reason_placeholder: "Chọn lý do lỗi", // _draft
       report_fail_reason_required: "Khi có số lượng lỗi, phải chọn lý do lỗi.", // _draft

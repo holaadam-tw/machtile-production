@@ -464,6 +464,8 @@
     ADMIN_LEGACY_ID_MISSING: "管理員帳號還沒對應舊 MES 工號，請找 Claude 設定",
     ADMIN_SUBMIT_DISABLED: "管理員開工／停工尚未開放",
     FORBIDDEN: "這個管理員帳號的角色資料不一致，請找管理員檢查。",
+    // 雲端名單還沒有這個原因（例：換機台）：寫入前就拒絕，不是工單資料壞了
+    INVALID_STOP_REASON: "這個停工原因還沒啟用，這次沒有停工，件數也沒有送出。請改選別的原因再送。",
   });
   const INVALID_INPUT_TEXT = "卡片上的工單資料不完整（機台、工單號、第幾道或料號），請重新整理；還是不行請找生管。";
 
