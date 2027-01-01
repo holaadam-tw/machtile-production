@@ -768,6 +768,7 @@
       short_completion_reason_invalid: "短交原因或說明不符合規則，未關站。",
       short_completion_warning: "下一道已有人接，數量未調整，請通知生管。",
       close_short_guard_title: "這張還有 {{quantity}} 件沒做完",
+      close_short_guard_step_full: "這台做了 {{own}} 件，加上別台這一道已經做滿",
       close_short_guard_title_unknown: "這張還沒做完",
       close_short_guard_body: "按完工＝這台這一道結束，別台不能接手。要讓別台接著做，請按「只停工」。",
       close_short_guard_stop: "只停工（讓別台接）",
@@ -2374,6 +2375,7 @@
       short_completion_reason_invalid: "Lý do hoặc mô tả giao thiếu không hợp lệ; công đoạn chưa đóng.", // _draft
       short_completion_warning: "Công đoạn tiếp theo đã được nhận; số lượng chưa điều chỉnh. Vui lòng báo kế hoạch sản xuất.", // _draft
       close_short_guard_title: "Lệnh này còn {{quantity}} sản phẩm chưa làm xong", // _draft
+      close_short_guard_step_full: "Máy này đã làm {{own}} sản phẩm. Tính cả các máy khác, công đoạn này đã đủ số lượng.", // _draft
       close_short_guard_title_unknown: "Lệnh này vẫn chưa làm xong", // _draft
       close_short_guard_body: "Bấm Hoàn tất = kết thúc công đoạn này trên máy này; máy khác không thể tiếp quản. Muốn máy khác làm tiếp, hãy bấm “Chỉ dừng máy”.", // _draft
       close_short_guard_stop: "Chỉ dừng máy (để máy khác tiếp quản)", // _draft

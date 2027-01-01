@@ -9250,7 +9250,20 @@ function reportCounterTotalSemantics() {
 
 // L-202：只補完工差額，不參與本台基準、短交判斷或送出。B07 沿用原有的守門查詢。
 const machtileFinishGapMachines = new Set(["A01", "A02", "A03", "A04", "A05", "B01", "B02", "B03", "B04", "B05", "B06"]);
-async function machtileRefreshFinishGap(order, ready) {
+// 每次重讀都換一份，讓同次開表單的舊讀取也無法蓋過新結果。預覽重讀本台不換這份。
+let machtileFinishGapState = null;
+function machtileFinishGapKey(order) {
+  return JSON.stringify([machtileReportSheetOpenToken, String(order?.machine || "").trim().toUpperCase(),
+    String(order?.id || "").trim(), Number(order?.stationStep), String(order?.processId || "")]);
+}
+function machtileFinishOtherMachinesDone(order) {
+  if (machtileReportSheetOpenToken && machtileFinishGapState?.key === machtileFinishGapKey(order)) return machtileFinishGapState.other;
+}
+function machtileFinishRemaining(planned, own, other) {
+  return planned - own - (other ?? 0);
+}
+
+async function machtileRefreshFinishGap(order, request) {
   const machine = String(order?.machine || "").trim().toUpperCase();
   if (!machtileFinishGapMachines.has(machine)) return;
   const workOrderNo = String(order?.id || "").trim();
@@ -9260,7 +9273,8 @@ async function machtileRefreshFinishGap(order, ready) {
   try {
     rows = await supabaseFetch(`legacy_station_progress?select=machine_code,process_order,legacy_output,legacy_fail&work_order_no=eq.${encodeURIComponent(workOrderNo)}&process_order=eq.${processOrder}`);
   } catch { return; }
-  if (!Array.isArray(rows) || reportTotalState !== ready || ready.processId !== String(selectedOrder?.processId || "")) return;
+  if (!Array.isArray(rows) || request !== machtileFinishGapState || !machtileReportSheetOpenToken
+    || request.key !== machtileFinishGapKey(selectedOrder)) return;
   // 任一別台的良品或不良不完整，就跟讀取失敗一樣，不扣部分件數。
   const otherRows = rows.filter(row =>
     (row?.work_order_no === undefined || row.work_order_no === workOrderNo) &&
@@ -9268,12 +9282,14 @@ async function machtileRefreshFinishGap(order, ready) {
     String(row?.machine_code || "").trim().toUpperCase() !== machine);
   const validQty = qty => Number.isInteger(qty) && qty >= 0;
   if (!otherRows.every(row => validQty(row?.legacy_output) && validQty(row?.legacy_fail))) return;
-  ready.otherReported = machtileOtherMachinesDone(otherRows, machine);
+  request.other = machtileOtherMachinesDone(otherRows, machine);
   if (activeReportType === "finish") machtileRenderShortCompletion(selectedOrder);
 }
 
 async function machtileRefreshReportTotalState(order = selectedOrder, options = {}) {
   const processId = String(order?.processId || "");
+  const gapRequest = { key: machtileFinishGapKey(order) };
+  machtileFinishGapState = gapRequest;
   reportTotalState = { status: "loading", reported: null, failReported: null, start: null, processId };
   if (activeReportType === "finish") {
     finishReportedState = { status: "loading", quantity: null, processId };
@@ -9290,14 +9306,16 @@ async function machtileRefreshReportTotalState(order = selectedOrder, options = 
       }, { retries: 2, delayMs: 1000 });
     if (String(selectedOrder?.processId || "") !== processId) return null;
     const start = window.MachTileReportCounterCore.latestBaseline(Array.isArray(rows) ? rows : []);
-    reportTotalState = { status: "ready", reported: Number(totals.goodDone), failReported: machtileReportedFailOrNull(totals), start: start?.qty ?? null, processId, ...("failUnprocessed" in totals ? { failUnprocessed: totals.failUnprocessed } : {}), ...(Number.isFinite(totals.otherDone) ? { otherReported: totals.otherDone } : {}) };
+    reportTotalState = { status: "ready", reported: Number(totals.goodDone), failReported: machtileReportedFailOrNull(totals), start: start?.qty ?? null, processId, ...("failUnprocessed" in totals ? { failUnprocessed: totals.failUnprocessed } : {}) };
+    // B07 只沿用原守門查詢的結果。
+    if (gapRequest === machtileFinishGapState && Number.isFinite(totals.otherDone)) gapRequest.other = totals.otherDone;
     finishReportedState = { status: "ready", quantity: Number(totals.goodDone), processId };
     const completedInput = $("#completedQty");
     if (options.prefill === true && activeReportType === "finish" && completedInput && completedInput.value === "") {
       completedInput.value = String(machtileReportedCounterBaseline(totals, order?.machine));
       machtileRenderShortCompletion(order);
     }
-    void machtileRefreshFinishGap(order, reportTotalState);
+    void machtileRefreshFinishGap(order, gapRequest);
     updateReportCounterPreview();
     machtileRenderFinishReportedState();
     return reportTotalState;
@@ -9644,6 +9662,7 @@ function setReportDefaults(order) {
   const manualBaseline = $("#reportCounterManualBaseline");
   if (manualBaseline) manualBaseline.value = "";
   reportCounterBaselineState = { status: "idle", baseline: null, processId: order?.processId || "" };
+  machtileFinishGapState = null;
   reportTotalState = { status: "idle", reported: null, failReported: null, start: null, processId: order?.processId || "" };
   // 換單後基準尚未讀回，預覽會提前返回，先清掉舊單的差額文字。
   if (activeReportType === "finish" && machtileFinishGapMachines.has(String(order?.machine || "").trim().toUpperCase())) {
@@ -18252,19 +18271,29 @@ function machtileCloseShortGuardReasonSelected(order) {
 }
 
 // 確認卡：回傳 "stop"／"finish"／"cancel"
-function machtileCloseShortGuardAsk(code, gap, { allowTakeover = false } = {}) {
+function machtileFinishGuardTitle(remaining, own) {
+  return remaining > 0
+    ? machtileTranslate(machtileCloseShortGuardCore.KEYS.title, { quantity: remaining })
+    : machtileTranslate("close_short_guard_step_full", { own });
+}
+
+function machtileCloseShortGuardAsk(code, gap, { allowTakeover = false, finishOrder, own } = {}) {
   const keys = machtileCloseShortGuardCore.KEYS;
   machtileCloseShortGuardState.open?.("cancel");
   return new Promise((resolve) => {
     const holder = document.createElement("div");
     holder.id = "machtileCloseShortGuard";
+    // 開表單前的接手提示沒有本次報工資料，保留原文，也不接收背景刷新。
+    if (finishOrder) holder.dataset.finishGapKey = machtileFinishGapKey(finishOrder);
+    const title = finishOrder ? machtileFinishGuardTitle(gap, own)
+      : machtileTranslate(Number.isFinite(gap) ? keys.title : keys.titleUnknown, { quantity: gap });
     holder.className = "station-cmd-overlay close-short-guard-overlay";
     holder.dataset.machine = code;
     holder.setAttribute("role", "dialog");
     holder.setAttribute("aria-modal", "true");
     holder.setAttribute("aria-labelledby", "machtileCloseShortGuardTitle");
     holder.innerHTML = `<section class="station-cmd-panel is-stop close-short-guard-panel">
-        <h2 id="machtileCloseShortGuardTitle" data-close-short-guard-title>${escapeHtml(machtileTranslate(Number.isFinite(gap) ? keys.title : keys.titleUnknown, { quantity: gap }))}</h2>
+        <h2 id="machtileCloseShortGuardTitle" data-close-short-guard-title>${escapeHtml(title)}</h2>
         <p class="station-cmd-notice is-warn" data-close-short-guard-body>${escapeHtml(machtileTranslate(keys.body))}</p>
         <div class="station-cmd-actions">
           <button type="button" class="station-cmd-confirm" data-close-short-guard-choice="stop">${escapeHtml(machtileTranslate(allowTakeover ? keys.stop : keys.stopNoTakeover))}</button>
@@ -18376,7 +18405,8 @@ async function machtileCloseShortGuardCheck(code, order = selectedOrder) {
     reasonSelected: machtileCloseShortGuardReasonSelected(order), acked: machtileCloseShortGuardState.ack === key, shortCompletionEnabled });
   if (decision.action === "proceed") return "proceed";
   if (decision.action === "need_reason") return needReason();
-  const choice = await machtileCloseShortGuardAsk(code, decision.gap);
+  const remaining = machtileFinishRemaining(planned, total, machtileFinishOtherMachinesDone(order));
+  const choice = await machtileCloseShortGuardAsk(code, remaining, { finishOrder: order, own: total });
   const next = core.afterChoice({ choice, shortCompletionEnabled, reasonSelected: machtileCloseShortGuardReasonSelected(order) });
   if (next.action === "stop") { machtileCloseShortGuardGoStop(code, order); return "stop"; }
   if (next.action === "cancel") return "cancel";
@@ -18385,12 +18415,6 @@ async function machtileCloseShortGuardCheck(code, order = selectedOrder) {
   return "proceed";
 }
 
-// 換機台的道：整道剩餘＝計畫 − 本台良品 − 別台已報（B04 108）。只改顯示；是否短交仍照本台 total < planned（送出語意不變）。
-function machtileFinishOtherMachinesDone(order) {
-  if (reportTotalState?.status !== "ready" || reportTotalState.processId !== String(order?.processId || "")) return 0;
-  const other = Number(reportTotalState.otherReported);
-  return Number.isFinite(other) && other > 0 ? other : 0;
-}
 function machtileRenderShortCompletion(order = selectedOrder) {
   const form = document.getElementById("reportForm");
   if (!form) return;
@@ -18416,9 +18440,21 @@ function machtileRenderShortCompletion(order = selectedOrder) {
     && Number.isFinite(total) && planned > 0 && total < planned && !machtileFinishStepFilled(order);
   section.hidden = !visible;
   section.classList.toggle("is-hidden", !visible);
+  if (activeReportType !== "finish" || !Number.isFinite(counted)) return;
+  const remaining = machtileFinishRemaining(planned, counted, machtileFinishOtherMachinesDone(order));
+  // 只更新這張表單已開的文字，不重建按鍵或打斷長按。
+  const key = machtileFinishGapKey(order);
+  const guard = document.getElementById("machtileCloseShortGuard");
+  if (guard?.dataset.finishGapKey === key) {
+    guard.querySelector("[data-close-short-guard-title]").textContent = machtileFinishGuardTitle(remaining, counted);
+  }
+  const preview = form.querySelector("[data-zero-finish-gap]");
+  if (preview?.dataset.zeroFinishGap === key) {
+    preview.hidden = remaining <= 0;
+    preview.querySelector("span").textContent = remaining > 0 ? machtileTranslate("zero_finish_preview_gap", { quantity: remaining }) : "";
+  }
   if (!visible) return;
   const gap = section.querySelector("[data-short-completion-gap]");
-  const remaining = planned - counted - machtileFinishOtherMachinesDone(order);
   // 換機台的道整道已湊滿（別台已報＋本台 ≥ 計畫）：不顯示「差 N 件」（差 ≤0 沒意義）；是否短交仍只看本台 total
   if (gap) gap.textContent = remaining > 0 ? machtileTranslate("short_completion_question", { quantity: remaining }) : "";
 }
@@ -31366,6 +31402,7 @@ function closeReport() {
   Object.assign(machtileBackgroundPreview, { timer: null, queued: false, fingerprint: "", count: 0, formKey: "" });
   const closingSheetToken = machtileReportSheetOpenToken;
   machtileReportSheetOpenToken = "";
+  machtileFinishGapState = null;
   machtileReportOpenIdentity = null;
   machtileHmcFinishOpenState = null;
   machtileCloseOutsourceReceiptDialogForSheet(closingSheetToken);   // 報工畫面關掉，收貨框一起關＝取消、不送
@@ -34002,10 +34039,8 @@ function machtileZeroFinishSignature(flow, order) {
     single.shortCompletion || null, (single.operators || []).slice().sort(), single.reportNote || ""]);
 }
 function machtileZeroFinishShowPreview(code, order, flow, counterResult, signature) {
-  const planned = Number(order?.total || order?.quantity || 0);
   const good = Number(flow.singleReport.previewReported);
   flow.zeroPreview = { signature, good, fail: flow.singleReport.previewFailReported ?? null,
-    gap: planned > 0 && Number.isFinite(good) ? Math.max(0, planned - good - Number(flow.singleReport.previewFailReported || 0) - machtileFinishOtherMachinesDone(order)) : 0,
     shortCompletion: flow.singleReport.shortCompletion || null, operators: flow.singleReport.operators || [] };
   flow.phase = "zero-preview"; flow.error = ""; flow.result = null; flow.preview = null; flow.args = null;
   machtileClearReportSubmitError();
@@ -34016,6 +34051,8 @@ function machtileZeroFinishPreviewHtml(code, order, flow, context) {
   const view = flow.phase === "zero-preview" ? flow.zeroPreview : null;
   if (!view) return "";
   const t = (key, params) => escapeHtml(machtileTranslate(key, params));
+  const { planned, total, counted = total } = machtileFinishGoodTotal(order);
+  const remaining = machtileFinishRemaining(planned, counted, machtileFinishOtherMachinesDone(order));
   const names = view.operators.map((id) => machtileBatchState.users.find((user) => String(user.id) === String(id))?.name || id).join("、");
   const reasonKey = { MATERIAL_SHORT: "short_completion_material", SCRAP: "short_completion_scrap", OTHER: "short_completion_other" }[view.shortCompletion?.reason_code];
   const reason = reasonKey ? `${machtileTranslate(reasonKey)}${view.shortCompletion.note ? `（${view.shortCompletion.note}）` : ""}` : "";
@@ -34025,7 +34062,7 @@ function machtileZeroFinishPreviewHtml(code, order, flow, context) {
       <div>${escapeHtml(order?.id || "")}<br>${escapeHtml(order?.partNo || context?.expectedPartNo || "")} ${escapeHtml(order?.partName || "")}</div>
       <div>${t("station_report_step", { step: context?.expectedIndexSn || "?", process: order?.process || "" })}</div>
       <div>${t("zero_finish_preview_total", { good: view.good, fail: view.fail ?? "—" })}</div>
-      ${view.gap > 0 ? `<div>${t("zero_finish_preview_gap", { quantity: view.gap })}${reason ? `<br>${t("zero_finish_preview_reason", { reason })}` : ""}</div>` : ""}</div>
+      <div data-zero-finish-gap="${escapeHtml(machtileFinishGapKey(order))}"${remaining > 0 ? "" : " hidden"}><span>${remaining > 0 ? t("zero_finish_preview_gap", { quantity: remaining }) : ""}</span>${reason ? `<br>${t("zero_finish_preview_reason", { reason })}` : ""}</div></div>
     <div class="station-report-actions"><button type="button" class="primary-action station-report-action station-report-hold" data-zero-finish-confirm="${escapeHtml(code)}"><span>${t("zero_finish_hold_confirm")}</span><i aria-hidden="true"></i></button><button type="button" class="secondary-action station-report-action" data-station-report-cancel-preview="${escapeHtml(code)}">${t("zero_finish_back")}</button></div></div>`;
 }
 function machtileZeroFinishConfirm(code) {
@@ -34092,9 +34129,7 @@ async function machtileStationReportSubmitPreview(code, options = {}) {
         machtileBatchState.freshFailReportedByProcess.set(String(order.processId), failReported);
         machtileBatchState.freshFailUnprocessedByProcess.set(String(order.processId), totals.failUnprocessed);
         if (singleOrder) {
-          const sameProcess = reportTotalState.processId === String(order.processId);
           reportTotalState = { ...reportTotalState, status: "ready", reported, failReported, ...("failUnprocessed" in totals ? { failUnprocessed: totals.failUnprocessed } : {}), processId: String(order.processId) };
-          if (!sameProcess && machtileFinishGapMachines.has(String(code).trim().toUpperCase())) delete reportTotalState.otherReported;
         } else {
           // 只有批次列需要重算 row.good；單站表單的良品來自 #completedQty，重算會把它清成空值
           machtileBatchRowModel(code, new Date().toISOString());
