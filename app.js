@@ -9269,11 +9269,14 @@ function machtileStartFinishGap(order, keep = false) {
   const known = keep ? machtileFinishOtherMachinesDone(order) : undefined;
   if (known !== undefined) request.other = known;
   machtileFinishGapState = request;
-  if (!keep && activeReportType === "finish" && machtileFinishGapMachines.has(String(order?.machine || "").trim().toUpperCase())) {
-    const gap = document.querySelector("[data-short-completion-gap]");
-    if (gap) gap.textContent = "";
-  }
+  if (!keep) machtileClearFinishGapTexts(order);
   return request;
+}
+
+// 畫面上所有的差額文字（表單、零新增預覽卡）一起清；填的數量、原因、按鍵不動。讀完由 machtileRenderShortCompletion 一起填回。
+function machtileClearFinishGapTexts(order) {
+  if (activeReportType !== "finish" || !machtileFinishGapMachines.has(String(order?.machine || "").trim().toUpperCase())) return;
+  for (const gap of document.querySelectorAll("[data-short-completion-gap], [data-zero-finish-gap] > span")) gap.textContent = "";
 }
 
 async function machtileRefreshFinishGap(order, request) {
@@ -9681,10 +9684,7 @@ function setReportDefaults(order) {
   machtileFinishGapState = null;
   reportTotalState = { status: "idle", reported: null, failReported: null, start: null, processId: order?.processId || "" };
   // 換單後基準尚未讀回，預覽會提前返回，先清掉舊單的差額文字。
-  if (activeReportType === "finish" && machtileFinishGapMachines.has(String(order?.machine || "").trim().toUpperCase())) {
-    const gap = document.querySelector("[data-short-completion-gap]");
-    if (gap) gap.textContent = "";
-  }
+  machtileClearFinishGapTexts(order);
   updateReportCounterPreview();
 }
 

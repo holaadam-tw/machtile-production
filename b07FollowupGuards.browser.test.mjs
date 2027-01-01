@@ -762,7 +762,7 @@ function checkScreens(test, screens, reference) {
 }
 // ⑩ 開表單後別台又報工（或第二次讀不到）：按預覽後，表單、確認窗、零新增預覽都要用這次讀到的。
 const row = code => code === "B07" ? "B04" : "B07";
-async function changedCase({ name, code, first, next, total = 111, reported = 0, gap }) {
+async function changedCase({ name, code, first, next, reload, total = 111, reported = 0, gap, after = gap }) {
   version = candidate;
   const load = value => { legacyStationFails = value === "down"; legacyStationRows = Array.isArray(value) ? value.map(([m, g, f]) => station(m, g, f)) : []; };
   const page = await open(code, { legacy_output: reported, legacy_fail: 0, fail_unprocessed: 0 }, { direct: true, stationRows: [] });
@@ -789,15 +789,28 @@ async function changedCase({ name, code, first, next, total = 111, reported = 0,
       assert.deepEqual((await readScreen(page)).zero.match(/比計畫少 -?\d+ 件/g) || [], gap > 0 ? [`比計畫少 ${gap} 件`] : [], name + " 零新增預覽");
       noSend();
     }
-    // 重讀還沒回來時，舊差額不可以留在畫面上。
-    const loading = await page.evaluate(selector => {
+    // 重讀還沒回來時，舊差額不可以留在畫面上（表單和零新增預覽卡都要看）；填的數量、原因、按鍵要留著。
+    if (reload) load(reload);
+    const loading = await page.evaluate(([selector, zeroSelector]) => {
       machtileCloseShortGuardState.open?.("cancel");
+      const card = document.querySelector(zeroSelector);
+      const keep = () => JSON.stringify([document.querySelector("#finishSheet #completedQty").value,
+        document.querySelector('input[name="shortCompletionReason"]:checked')?.value, card?.isConnected, card?.querySelectorAll("button").length]);
+      const had = keep();
       const task = machtileRefreshReportTotalState(selectedOrder);
-      const text = document.querySelector(selector).innerText;
-      return task.then(() => Promise.all(gapTasks)).then(() => text);
-    }, firstGap);
-    assert.equal(loading, "", name + " 重讀中不留舊差額");
-    assert.deepEqual((await readScreen(page)).form.match(/差 -?\d+ 件/g) || [], gap > 0 ? [`差 ${gap} 件`] : [], name + " 重讀完");
+      const now = { state: reportTotalState.status, form: document.querySelector(selector).innerText, zero: card ? card.innerText : null, kept: keep() === had };
+      return task.then(() => Promise.all(gapTasks)).then(() => now);
+    }, [firstGap, zeroView]);
+    console.log("RELOAD", code, name, JSON.stringify(loading));
+    assert.equal(loading.state, "loading", name + " 真的在重讀");
+    assert.equal(loading.form, "", name + " 重讀中不留舊差額");
+    assert.equal(loading.zero !== null, reported === total, name + " 零新增預覽卡在不在");
+    if (loading.zero !== null) assert.doesNotMatch(loading.zero, /比計畫少/, name + " 重讀中零新增預覽不留舊差額");
+    assert.equal(loading.kept, true, name + " 重讀中數量、原因、按鍵不變");
+    const done = await readScreen(page);
+    assert.deepEqual(done.form.match(/差 -?\d+ 件/g) || [], after > 0 ? [`差 ${after} 件`] : [], name + " 重讀完");
+    if (reported === total) assert.deepEqual(done.zero.match(/比計畫少 -?\d+ 件/g) || [], after > 0 ? [`比計畫少 ${after} 件`] : [], name + " 重讀完零新增預覽");
+    noSend();
     assert.deepEqual(page.errors, []);
   } finally { legacyStationFails = false; await page.close(); }
 }
@@ -813,7 +826,10 @@ async function changedSuite() {
       { name: "沒變", first: [[m, 100, 8]], next: [[m, 100, 8]], gap: 0 },
       { name: "第二次缺不良", first: [[m, 100, 8]], next: [[m, 100, 8], ["B05", 3, null]], total: 108, gap: 111 },
       { name: "零新增變少", first: [[m, 36, 4]], next: [[m, 40, 4]], total: 30, reported: 30, gap: 145 },
-    ]) {
+      { name: "零新增重讀又變少", first: [[m, 36, 4]], next: [[m, 36, 4]], reload: [[m, 100, 8]], total: 30, reported: 30, gap: 149, after: 81 },
+      { name: "零新增重讀讀不到", first: [[m, 36, 4]], next: [[m, 36, 4]], reload: "down", total: 30, reported: 30, gap: 149, after: 189 },
+      { name: "一般重讀又變少", first: [[m, 36, 4]], next: [[m, 36, 4]], reload: [[m, 100, 8]], total: 50, gap: 129, after: 61 },
+    ].filter(x => !process.env.L202_CASE || x.name.includes(process.env.L202_CASE))) {
       done++;
       try { await changedCase({ ...test, code }); console.log("PASS", code, test.name); }
       catch (error) { failed++; console.log("FAIL", code, test.name, error.message.split("\n")[0]); }
