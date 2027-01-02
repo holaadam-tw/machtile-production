@@ -101,6 +101,14 @@ test("locale files have matching keys and every Vietnamese entry is marked draft
   assert.match(i18n.dictionaries.vi.close_short_guard_title_unknown, /chưa làm xong/);
 });
 
+test("L-202 完工防呆整道做滿，兩種語言都帶本台做掉的量", () => {
+  const i18n = freshI18n();
+  const key = "close_short_guard_step_full";
+  assert.equal(i18n.t(key, { own: 111 }), "這台做了 111 件，加上別台這一道已經做滿");
+  i18n.setLanguage("vi");
+  assert.match(i18n.t(key, { own: 112 }), /^Máy này đã làm 112 sản phẩm.*đã đủ số lượng\.$/);
+});
+
 test("UI fix: preview-offline sentence exists in zh/vi and verdict wording has no engineer words", () => {
   const i18n = freshI18n();
   assert.equal(i18n.dictionaries["zh-Hant"].simple_report_preview_offline, "沒有網路，這筆還沒報進去，請再按一次。");
